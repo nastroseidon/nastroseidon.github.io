@@ -232,3 +232,51 @@ input.invalid,.affixedit input.invalid{border-color:var(--red);box-shadow:0 0 0 
 @media(max-width:650px){.seasonstrip{margin-bottom:8px}.seasonstrip>details>summary{padding:10px 12px}.seasonstrip>details>*:not(summary){margin-left:12px;margin-right:12px}.seasonstrip>details>summary strong{font-size:.95rem}.seasonlist>li{padding:9px 10px}}
 .seasonstrip .small{font-size:.8rem}
 .seasonreason{font-size:.88rem;margin-top:0}
+/* 0.18.0: what changed, data freshness, farming guide, stash scan, sharing, update banner */
+.pill.unconf{border-color:#a07a3c;color:var(--yellow);background:#3a2e1a55}
+.chgstrip{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;margin:0 0 12px;padding:12px 16px;background:linear-gradient(155deg,#33201a,#1b1415);border:1px solid #a0603f;color:var(--text);cursor:pointer}
+.chgstrip strong{font-size:1.02rem;color:var(--gold2)}.chgstrip .chgsummary{font-size:.85rem;color:#eab0a7}.chgstrip .chgcta{font-size:.78rem;color:var(--gold);margin-top:2px}
+.chglist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.chg{border:1px solid #5a403a;background:#211819;padding:10px 12px;border-left-width:4px}
+.chg.k-removed,.chg.k-nerf{border-left-color:var(--red)}.chg.k-buff{border-left-color:#5e8b68}.chg.k-changed{border-left-color:var(--gold)}.chg.k-added{border-left-color:#776660}
+.chghead{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.chghead .pill{margin:0}.chghead strong{flex:1 1 100%;font-size:.95rem}
+.chg p{margin:5px 0 0;font-size:.86rem}.chgdiff del{color:#d79b93;text-decoration-color:#d79b9399}.chgdiff ins{color:var(--green);text-decoration:none}
+.chgstatus{color:var(--yellow);font-size:.78rem!important}
+.chgwhere{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}.chgchip{font-size:.7rem;border:1px solid #6b5047;padding:1px 7px;border-radius:10px;color:#e0cbbd}.chgchip.w-equipped,.chgchip.w-target{border-color:#a0603f;color:var(--gold2)}
+.freshness{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:3px 12px;margin:8px 0 12px;font-size:.82rem}.freshness dt{color:var(--gold);font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;padding-top:2px}.freshness dd{margin:0}.freshness dd.warn{color:var(--yellow)}
+.freshness.compact{font-size:.76rem;margin:4px 0 0}
+.datafresh{font-size:.68rem!important;opacity:.85}.datafresh.stale{color:var(--yellow)}
+.dashfarm{margin-top:18px}.dashfarm h2{margin:4px 0 6px}.farmintro{margin:0 0 4px;font-size:.8rem}
+.farmroutes{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.farmroute{border:1px solid #6b4a3e;background:#2a1d1a;padding:11px 13px}.routehead{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.routehead strong{color:var(--gold2)}.routehead b{font-size:.72rem;color:var(--gold);font-weight:600;white-space:nowrap}
+.farmroute p{margin:5px 0 7px;font-size:.84rem}.routechips{display:flex;flex-wrap:wrap;gap:5px}.routechips span{font-size:.7rem;border:1px solid #5d453e;padding:1px 7px;border-radius:10px;color:#e0cbbd}
+.farmpiece{border:1px solid #5a403a;background:#211819;padding:11px 13px;margin-bottom:8px}.farmpiece.blocked{opacity:.8;border-style:dashed}
+.farmtop{display:flex;justify-content:space-between;align-items:center;font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}.farmtop .pill{margin:0}
+.farmpiece>strong{display:block;margin-top:3px}.farmpiece>strong small{font-weight:400;color:var(--muted)}
+.farmbest{margin:6px 0 2px;color:var(--gold2);font-size:.88rem}.farmwhere{margin:0 0 4px;font-size:.82rem;color:var(--muted)}
+.farmpiece .acqlist{margin:6px 0 2px;font-size:.82rem}
+.linkish{background:none;border:0;padding:4px 0 0;color:var(--gold);font-size:.78rem;cursor:pointer}
+.stashups{margin:0 0 12px}.stashups .listgroup{margin-top:0}
+.stashup{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:#1f2a1f55;border:1px solid #4f7558;padding:9px 11px;margin-bottom:6px;color:var(--text);cursor:pointer}
+.su-delta{flex:0 0 auto;min-width:44px;text-align:center;font-weight:700;color:var(--green);font-size:1.05rem}
+.su-body{display:flex;flex-direction:column;min-width:0;flex:1}.su-body small{font-size:.74rem;color:var(--muted)}.su-go{font-size:.74rem;color:var(--gold);white-space:nowrap}
+.stashnone{font-size:.78rem;color:var(--muted);margin:0 0 10px}
+.stashsummary{border:1px solid #5a403a;background:#211819;padding:9px 12px;margin:10px 0;font-size:.85rem}.stashsummary.found{border-color:#4f7558;background:#1f2a1f55}
+.bestuse{display:block;font-size:.74rem;color:var(--muted)}.bestuse.up{color:var(--green)}
+.whatsnew h3 small{font-weight:400;color:var(--muted);font-size:.75rem}.whatsnew ul{padding-left:18px;font-size:.86rem;display:grid;gap:4px}
+.updatebanner{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:45;width:min(560px,calc(100% - 24px));display:flex;gap:10px;align-items:center;justify-content:space-between;background:#3b2822;border:1px solid var(--gold);padding:10px 12px;box-shadow:0 10px 30px #000a}
+.ubtext{display:flex;flex-direction:column;min-width:0}.ubtext strong{color:var(--gold2);font-size:.92rem}.ubtext span{font-size:.78rem;color:#e0cbbd;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.ubactions{display:flex;gap:6px;align-items:center;flex:0 0 auto}.ubactions button{padding:7px 10px;font-size:.8rem}.ubclose{background:none;border:0;color:var(--muted);font-size:1rem;padding:4px 6px!important}
+@media(max-width:650px){
+  .chgstrip{padding:10px 12px;margin-bottom:8px}.chgstrip strong{font-size:.95rem}
+  .dashfarm{margin-top:4px;padding:12px 0;background:none;border:0}
+  .farmroutes{grid-template-columns:1fr}
+  .updatebanner{flex-direction:column;align-items:stretch}.ubactions{justify-content:flex-end}
+  .freshness{grid-template-columns:1fr;gap:0}.freshness dd{margin-bottom:6px}
+}
+/* The sidebar scrolls on short phone screens so its bottom (backup, version, data dates) stays reachable */
+.rail{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+@media(max-width:950px){.rail{height:100dvh;min-height:0}.railbottom{padding-bottom:max(22px,env(safe-area-inset-bottom))}}
+.ownednote{display:block;width:100%;text-align:left;margin:6px 0 0;padding:7px 10px;background:#1f2a1f55;border:1px solid #4f7558;color:var(--green);font-size:.8rem;cursor:pointer}
+.seasonstrip details>.freshness{margin:6px 16px 14px!important}
+@media(max-width:650px){.seasonstrip details>.freshness{margin:6px 12px 12px!important}}

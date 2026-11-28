@@ -21,9 +21,9 @@ export function catalogEntry(catalog,target,classIndex=null){
   return (forClass.find(i=>i.slot===target.slot)||forClass.find(i=>i.typeName!=='Charm')||forClass[0]||byName[0]);
 }
 
-const targetRarity=(t,entry)=>entry?.rarity||(t?.rarity&&t.rarity!=='Unknown'?t.rarity:t?.identityRequired?'Unique':t?.aspect?'Legendary':null);
-const gaCount=t=>(t?.greaterAffixTargets?.length||t?.greaterAffixPriority?.length||(t?.affixes||[]).filter(a=>a.greaterAffix).length||0);
-const tempersOf=t=>(t?.tempers?.length?t.tempers.map(x=>x.name):t?.temper?String(t.temper).split('/').map(s=>s.trim()):[]).filter(Boolean);
+export const targetRarity=(t,entry)=>entry?.rarity||(t?.rarity&&t.rarity!=='Unknown'?t.rarity:t?.identityRequired?'Unique':t?.aspect?'Legendary':null);
+export const gaCount=t=>(t?.greaterAffixTargets?.length||t?.greaterAffixPriority?.length||(t?.affixes||[]).filter(a=>a.greaterAffix).length||0);
+export const tempersOf=t=>(t?.tempers?.length?t.tempers.map(x=>x.name):t?.temper?String(t.temper).split('/').map(s=>s.trim()):[]).filter(Boolean);
 const socketsOf=t=>(t?.sockets||[]).map(s=>s.name).filter(Boolean);
 
 /** How to obtain a target item. Returns [{label, text}] lines. */

@@ -1,0 +1,88 @@
+{
+ "version": "0.18.0",
+ "date": "2026-11-28",
+ "summary": "What changed alerts, data freshness, update banner, backup and sharing, farming guide and stash scan",
+ "entries": [
+  {
+   "version": "0.18.0",
+   "date": "2026-11-28",
+   "summary": "What changed alerts, data freshness, update banner, backup and sharing, farming guide and stash scan",
+   "details": [
+    "What changed (season change alerts): after each data refresh the character dashboard shows a \"What changed\" card when something touches that character: items and aspects removed, unique powers and aspects nerfed or buffed, affix ranges that moved, and the season's notes (for Season 16: the Blood Wave upgrade 30%→20% and Blood Orb healing are nerfs, Skirmisher Warriors and Shadow Mages are buffs). Each change says where it hits you: equipped slot, build target, skill, stash, Codex or your class. Your things are listed first (removed, then nerfed, changed, buffed), everything else is folded below. \"Got it\" hides the card until the next refresh; the season panel always has a \"What changed\" button.",
+    "Data freshness labels: the sidebar shows the game data version and when the item data and season facts were last refreshed, and the season panel and What changed view show the same. It says plainly when the next season isn't in the game data yet (Season 16 is 3.3.0; the data is still 3.2.1). Numbers from test-server (PTR) notes are marked \"Unconfirmed · test server\" until the season rules mark them confirmed against the live patch notes. Season notes in src/season-rules.mjs now record their effect, the names they touch and their source.",
+    "Update banner (home-screen app): the web edition checks for a new version when it opens and when you come back to it (at most every 30 minutes). When one is ready a banner says so, with What's new and Update now (which installs it and reloads; your data stays on the phone). After an update the app says which version you're on and what changed. The web build publishes version.json from this change log.",
+    "Backup and sharing: \"Backup & Share\" in the sidebar saves the whole armory to a file (on iPhone through the share sheet, so it can go to Files or iCloud Drive) and shows when you last backed up. \"Import File\" takes a full backup, a character file or a shared build file and asks before replacing anything. The new Share button on the character dashboard makes a link for the build (a Maxroll build becomes a short link that re-imports it from Maxroll; other builds travel compressed inside the link) and saves the character with its builds and items to a file. A character file can replace the saved character or be added as a copy. Opening a build link in the armory offers to add it to a character.",
+    "Farming guide: a new Farm tab on the character dashboard. \"Where to farm first\" groups the pieces you still need by where they drop, the place that covers the most pieces first (a boss's loot table, Set Charms, Mythics, Legendary bases…). Then each piece in priority order: the best way to get it, where it drops, which Torment tier drops it more often (from the game data's tier notes: Set Charms from Torment III, Unique Charms from Torment VIII, Temper Manuals from Torment II), and what makes the guide's version better (Greater Affixes on Ancestral items, tempers, masterwork). Pieces you already have the right item for say to improve it instead, and runewords say they aren't in this season.",
+    "Stash scan: the Needs tab lists \"Upgrades you already own\": items in the shared stash, your inventory or on another character in the same stash that score at least 3 points higher than what is equipped, biggest gain first, each with Compare. The Shared Stash page scores every stored item against every character in that stash and marks the upgrades ▲ with who it's for, which slot and the gain."
+   ]
+  },
+  {
+   "version": "0.17.1",
+   "date": "2026-11-28",
+   "summary": "Upgrade plans list steps in order and score only what crafting can reach",
+   "details": [
+    "Steps in order: \"Improve this item\" (and the Compare view) now numbers each step in the order to do it in game: 1 Occultist enchant (re-enchant until it rolls well before spending other materials), 2 Occultist imprint, 3 Blacksmith tempers, 4 Horadric Cube (only when you've recorded a recipe), 5 Blacksmith masterwork, 6 Jeweler sockets.",
+    "Best score counts only what the steps can reach: the \"best reachable\" score assumes each highlighted step lands a top roll, and leaves out anything crafting can't give. Those are listed separately as \"Not reachable by crafting\": Greater Affixes (drops only), a second or third missing affix (one enchant per item), enchants on Mythics, and a different unique."
+   ]
+  },
+  {
+   "version": "0.17.0",
+   "date": "2026-11-28",
+   "summary": "Season check for Season 16, and item data with ranges that refreshes itself",
+   "details": [
+    "Season check (phone and desktop): the character dashboard shows what the character's season, or the next announced one, takes away. For a Season 15 seasonal character it now says Season 16 starts Dec 1 and lists every build target and equipped item that won't exist there (runewords such as Insight, Enigma and Stealth), with the reason, the uniques the game data offers for that slot and class, the other Season 16 changes that matter (Blood Wave upgrade 30%→20%, Blood Orbs, Skirmishers, Horadric items) and the sources. Eternal characters aren't flagged. Season facts live in src/season-rules.mjs.",
+    "How to get it for a runeword now says \"Not this season\" instead of pointing at rune crafting.",
+    "Item data with ranges: the catalog now has every affix's roll range at the top item power (900 in the current game data, e.g. Critical Strike Chance 6.5–8.5%, Attack Speed 8–10%), unique powers with their ranges (Banished Lord's Talisman 87–100%[x]), and all 968 legendary aspects with their rank 1 value and gain per Codex rank. All of it is computed from the game data's own formulas, not typed in.",
+    "Ranges on scanned items: an item at the top item power gets its missing [min–max] ranges from the game data, so roll quality is scored against real ranges. Lower item power items keep unknown ranges rather than a wrong one, and a range read from the tooltip always wins.",
+    "Keeps itself current: a daily GitHub Action (.github/workflows/catalog-refresh.yml) rebuilds the catalog from the current game data. When the game data version changes it bumps the version, runs the tests and opens a draft pull request listing items removed and added, changed powers and aspects, and moved ranges. It never merges by itself. node scripts/update_catalog.mjs does the same by hand."
+   ]
+  },
+  {
+   "version": "0.16.0",
+   "date": "2026-11-28",
+   "summary": "Build fit score for each character, with move up / stay / drop back advice",
+   "details": [
+    "Build fit (0-100) on every character card and at the top of the character dashboard. It uses the same scale and colours as the item score: each equipped slot is graded against the active variant's target with the item scorer, empty slots count as 0 and charms count half (70% of the score), plus Paragon points against the points the variant spends (15%) and skill ranks when you've recorded them (15%). Parts with nothing recorded are left out rather than counted as zero. The Character Archive can sort by Build fit.",
+    "Variant check: the dashboard scores the character against every saved variant of the build (Starter, Midgame, Endgame, Push…) and says whether to move up (the next variant already scores 60 or more), stay, or drop back (the current variant scores under 40 and the previous one is at least 15 points better). It lists why, the biggest gear gaps for the next variant and the Paragon shortfall, shows each variant's score, and offers a one-tap switch when moving. On a phone the details sit behind a \"Why?\" button so the tabs stay near the top.",
+    "Paragon uses your Paragon level as the point count unless the character's setup records allocated points; the reason says so."
+   ]
+  },
+  {
+   "version": "0.15.1",
+   "date": "2026-11-27",
+   "summary": "Needs list split into Equipment, Jewelry, and Charms & Seals",
+   "details": [
+    "Needs tab (phone and desktop) is now in sections: Equipment (weapon and armor), Jewelry (rings and amulet), Charms & Seals, then any other goals. Each section has a count. Inside a section items stay in priority order and keep their overall #rank, so you can still see what matters most across the whole list. The Missing / Upgrades filters hide any section with nothing left to show."
+   ]
+  },
+  {
+   "version": "0.15.0",
+   "date": "2026-11-27",
+   "summary": "Compare a charm against every charm slot, with set-bonus warnings",
+   "details": [
+    "Replace which charm? Scanning a charm or comparing a saved one (phone and desktop) now shows every filled charm slot plus the first open one. Each card shows that charm's set, its build score and how many points the new charm would add. Tap a card to compare against it. The scores, affix table, verdict and Equip button follow your pick, and equipping puts the charm in that slot. Before, charms were only ever compared with Charm 1.",
+    "Set-bonus warnings: a card warns when swapping that charm out would break a talisman set bonus the build lists (for example \"Breaks Word of the Blood Binder 2-piece bonus\"), or would leave a set the build doesn't list with fewer pieces. It also shows when the new charm would complete a bonus. The best-swap pick avoids breaking a bonus unless the score gain is large."
+   ]
+  },
+  {
+   "version": "0.14.0",
+   "date": "2026-11-27",
+   "summary": "Compare a ring against both equipped rings",
+   "details": [
+    "Replace which ring? When you scan a ring or compare a saved ring (phone and desktop), both equipped rings are shown side by side, each with its score for the build and how many points this ring would add if it replaced it. The best swap is picked for you; tap the other ring to compare against it instead. The scores, affix table, verdict and Equip button all follow the ring you choose, and equipping puts the new ring in that slot.",
+    "Fix: the Mac app's local server now serves the Claude item reader to the browser. Before, reading an item with Claude on the Mac failed to load and fell back to text recognition."
+   ]
+  },
+  {
+   "version": "0.13.1",
+   "date": "2026-11-27",
+   "summary": "Lists sorted A to Z with still-needed items first",
+   "details": [
+    "Codex of Power is split into *Still needed* and *Unlocked*, each A to Z with a count. Ticking an aspect moves it to Unlocked straight away.",
+    "Also A to Z: active Talisman sets, stash items and unassigned storage, the character lists on the stash, item uses and season rollover, the builds on an item's uses, and the Build Library (archived builds last).",
+    "Variant checklists show what's needed first, then what needs verifying, then what's met, keeping the guide's order inside each group.",
+    "Left in their own order on purpose: the Needs queue (highest impact first), stat/affix priority, skill bar, Paragon boards, rotation, history and the guide's own lists (elixirs, seasonal powers, class mechanics)."
+   ]
+  }
+ ]
+}
