@@ -161,7 +161,25 @@ export function applyCatalogItem(item,entry,catalog,{classIndex=null}={}){
     out.power.template=entry.power;
   }
   out.catalogMatch={key:entry.key,name:entry.name,affixCount:entry.affixCount,fixed:fixedLabels,lootSource:entry.lootSource||null,score:entry.matchScore??null};
-  return out;
+  return fillCatalogRanges(out,catalog,[...(entry.implicits||[]),...(entry.fixed||[]),...(catalog.pools?.[entry.type]||[])]);
+}
+
+/**
+ * Fill missing [min-max] ranges from the catalog's game-data ranges. The catalog quotes ranges at the
+ * highest item power (catalog.rangePower), so only items at that power get them; lower items keep unknown
+ * ranges rather than a wrong one. keys: the catalog affix keys this item can carry (fixed + type pool).
+ */
+export function fillCatalogRanges(item,catalog,keys){
+  const power=Number(item?.itemPower),top=Number(catalog?.rangePower);
+  if(!top||!(power>=top))return item;
+  const byLabel=new Map();
+  for(const k of keys||[]){const a=catalog.affixes?.[k];if(a?.min!=null&&!byLabel.has(norm(a.label)))byLabel.set(norm(a.label),a)}
+  item.affixes=(item.affixes||[]).map(x=>{
+    if(!x.name||x.kind==='temper'||(x.min!=null&&x.max!=null))return x;
+    const a=byLabel.get(norm(x.name));
+    return a&&a.max>a.min?{...x,min:a.min,max:a.max,rangeSource:'game data'}:x;
+  });
+  return item;
 }
 
 /** Every affix label a class can roll on any item type (for tempers and items with no type chosen). */
@@ -214,5 +232,5 @@ export function snapToTypePool(item,catalog,{classIndex=null}={}){
     const unknown=pool.length&&a.name&&!pool.includes(a.name);
     return outOfRange||unknown?{...a,check:outOfRange?'value outside its range':'not an affix this item type can roll'}:a;
   });
-  return out;
+  return type?fillCatalogRanges(out,catalog,catalog.pools?.[type.type]):out;
 }

@@ -27,11 +27,16 @@ const tempersOf=t=>(t?.tempers?.length?t.tempers.map(x=>x.name):t?.temper?String
 const socketsOf=t=>(t?.sockets||[]).map(s=>s.name).filter(Boolean);
 
 /** How to obtain a target item. Returns [{label, text}] lines. */
-export function howToGet(target,{catalog,classIndex=null,codex=[]}={}){
+export function howToGet(target,{catalog,classIndex=null,codex=[],seasonBlock=null}={}){
   const lines=[];if(!target)return lines;
   const entry=catalogEntry(catalog,target,classIndex),rarity=targetRarity(target,entry),rules=catalog?.rules||{};
   const typeName=entry?.typeName||target.itemType||null;
-  if(entry?.runeword){
+  // seasonBlock(entry|target) -> reason text when the character's season doesn't have this item (src/season.mjs)
+  const blocked=seasonBlock?seasonBlock(entry||target):null;
+  if(blocked)lines.push({label:'Not this season',text:blocked});
+  if(entry?.runeword&&blocked){
+    lines.push({label:'Runeword',text:target.name+' is a runeword ('+entry.runeword+(typeName?' on a '+typeName:'')+'). Plan a replacement for this slot.'});
+  }else if(entry?.runeword){
     lines.push({label:'Runeword',text:target.name+' is a runeword: '+entry.runeword+(typeName?' on a '+typeName:'')+'. The game data lists this rune combination; make it with the Jeweler’s rune crafting and check the exact steps there.'});
   }else if(rarity==='Mythic'){
     lines.push({label:'Mythic Unique',text:'Drops in Torment difficulties'+(rules.tiers?.[0]?.notes?.find(n=>/mythic/i.test(n))?' ('+rules.tiers[0].notes.find(n=>/mythic/i.test(n))+')':'')+'.'});
