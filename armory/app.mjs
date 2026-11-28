@@ -8,6 +8,11 @@ import {howToGet,nextStep,nextTargetFor,equippedMatches,catalogEntry} from './sr
 import {githubClient,runSync} from './src/sync.mjs';
 import {seasonFor,unavailableReason,seasonImpact,diffSize} from './src/season.mjs';
 import {SEASON_RULES} from './src/season-rules.mjs';
+import {changeAlerts,dataFreshness,noteStatus,changeKey} from './src/change-alerts.mjs';
+import {farmingGuide} from './src/farming.mjs';
+import {stashScan,bestUses} from './src/stash-scan.mjs';
+import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
+import {compareVersions,updateInfo} from './src/updates.mjs';
 import {importSavedGuide} from './src/importers/guide-pages.mjs';
 import {searchItems,matchItemName,identifyItem,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool} from './src/catalog-match.mjs';
 
@@ -62,6 +67,8 @@ async function syncNow({quiet=false}={}){
   })();
   return syncRun;
 }
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkForUpdate()});
+window.addEventListener('hashchange',()=>openShareLink());
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-lastAutoSync>60000){lastAutoSync=Date.now();syncNow({quiet:true})}});
 function syncDialog(){
   const c=syncConfig()||{};
@@ -130,9 +137,221 @@ function seasonPanel(c){
   const reasons=[...new Set(impact.affected.map(a=>a.reason))],shared=reasons.length===1?reasons[0]:null;
   const rows=impact.affected.map(a=>'<li><div class="seasonitem"><strong>'+esc(slotNames[a.slot]||a.slot)+': '+esc(a.name)+'</strong><span class="pill bad">'+esc(whereLabel[a.where])+'</span></div>'+(shared?'':'<p>'+esc(a.reason)+'</p>')+(a.alternatives.length?'<details class="seasonalts"><summary>'+a.alternatives.length+' uniques for this slot in the game data</summary><ul>'+a.alternatives.map(x=>'<li><strong>'+esc(x.name)+'</strong> <small>'+esc(x.rarity+' '+x.typeName)+'</small>'+(x.power?'<p>'+esc(x.power)+'</p>':'')+'</li>').join('')+'</ul></details>':'')+'</li>').join('');
   const changes=itemCatalog?.changes,count=diffSize(changes);
-  const data=itemCatalog?'<p class="muted small">Item data: game data '+esc(itemCatalog.gameDataVersion||'?')+(itemCatalog.rangePower?' · affix ranges at item power '+esc(itemCatalog.rangePower):'')+(count?' · '+count+' changes from '+esc(changes.from||'the previous data'):'')+'.</p>':'';
+  const data=itemCatalog?'<p class="muted small">Item data: game data '+esc(itemCatalog.gameDataVersion||'?')+(itemCatalog.rangePower?' · affix ranges at item power '+esc(itemCatalog.rangePower):'')+(count?' · '+count+' changes from '+esc(changes.from||'the previous data'):'')+'.</p>'+freshnessHtml(c,true):'';
+  const noteSeason={season:impact.season,starts:impact.starts};
+  const noteLi=x=>{const n=typeof x==='string'?{text:x}:x,st=noteStatus(n,noteSeason);return '<li>'+(st.status==='unconfirmed'?'<span class="pill unconf" title="'+esc(st.detail)+'">'+esc(st.label)+'</span> ':'')+esc(n.text)+'</li>'};
+  const hasPtr=impact.notes.some(x=>noteStatus(x,noteSeason).status==='unconfirmed');
   const sources=impact.sources.length?'<p class="small">Sources: '+impact.sources.map(x=>sourceAnchor(x.url,x.label)).join(' · ')+'</p>':'';
-  return '<section class="seasonstrip'+(n?' alert':'')+'"><details'+(n?' open':'')+'><summary><span class="eyebrow">SEASON '+esc(impact.season)+' · '+esc(impact.name||'')+' · '+esc(when)+'</span><strong>'+esc(headline)+'</strong></summary>'+(shared?'<p class="seasonreason">'+esc(shared)+'</p>':'')+(rows?'<ul class="seasonlist">'+rows+'</ul>':'')+(impact.notes.length?'<h3 class="listgroup">Other changes this season</h3><ul class="seasonnotes">'+impact.notes.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')+sources+data+'</details></section>';
+  return '<section class="seasonstrip'+(n?' alert':'')+'"><details'+(n?' open':'')+'><summary><span class="eyebrow">SEASON '+esc(impact.season)+' · '+esc(impact.name||'')+' · '+esc(when)+'</span><strong>'+esc(headline)+'</strong></summary>'+(shared?'<p class="seasonreason">'+esc(shared)+'</p>':'')+(rows?'<ul class="seasonlist">'+rows+'</ul>':'')+(impact.notes.length?'<h3 class="listgroup">Other changes this season</h3><ul class="seasonnotes">'+impact.notes.map(noteLi).join('')+'</ul>'+(hasPtr?'<p class="muted small">Numbers marked unconfirmed come from test-server (PTR) notes and can change before launch.</p>':''):'')+'<div class="toolbar">'+button('What changed for '+c.name,'what-changed',c.id,'secondary')+'</div>'+sources+data+'</details></section>';
+}
+
+// ----- What changed after a data refresh (catalog diff + season notes), flagged against the player's own things
+const SEEN_KEY='sanctuaryArmory.seenChanges';
+function currentChangeKey(){return changeKey({catalog:itemCatalog,rules:SEASON_RULES})}
+function changesSeen(){try{return localStorage.getItem(SEEN_KEY)===currentChangeKey()}catch{return false}}
+function markChangesSeen(){try{localStorage.setItem(SEEN_KEY,currentChangeKey())}catch{}}
+function alertsFor(c){
+  const changes=itemCatalog?.changes&&diffSize(itemCatalog.changes)?itemCatalog.changes:null;
+  return changeAlerts({changes,season:seasonFor(SEASON_RULES,c),character:c,build:build(c),items:state.items,codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c.id)});
+}
+const changeKindLabel={removed:'Removed',nerf:'Nerfed',buff:'Buffed',changed:'Changed',added:'New'};
+const changeKindCls={removed:'bad',nerf:'bad',buff:'good',changed:'',added:'prov'};
+const changeWhereLabel={equipped:'Equipped',target:'Build target',skill:'Skill',stash:'In your stash',codex:'In your Codex',class:'Your class'};
+function changeWhereHtml(a){
+  const seen=new Set(),chips=[];
+  for(const w of a.where){
+    const label=changeWhereLabel[w.kind]+(w.kind==='skill'&&w.name?': '+w.name:w.kind==='class'?'':w.detail?': '+(slotNames[w.detail]||w.detail):w.name&&w.kind!=='codex'?': '+w.name:'');
+    if(seen.has(label))continue;seen.add(label);chips.push('<span class="chgchip w-'+w.kind+'">'+esc(label)+'</span>');
+  }
+  return chips.length?'<div class="chgwhere">'+chips.join('')+'</div>':'';
+}
+function changeHtml(a){
+  return '<li class="chg k-'+a.kind+'"><div class="chghead"><span class="pill '+changeKindCls[a.kind]+'">'+changeKindLabel[a.kind]+'</span>'+(a.status==='unconfirmed'?'<span class="pill unconf">'+esc(a.statusLabel)+'</span>':a.status==='announced'?'<span class="pill prov">Announced</span>':'')+'<strong>'+esc(a.title)+'</strong></div>'
+    +(a.before!=null?'<p class="chgdiff"><del>'+esc(a.before)+'</del><span aria-hidden="true"> → </span><ins>'+esc(a.after)+'</ins></p>':'')+(a.text?'<p class="chgtext">'+esc(a.text)+'</p>':'')
+    +(a.status==='unconfirmed'?'<p class="chgstatus">'+esc(a.statusDetail)+'</p>':'')+changeWhereHtml(a)+'</li>';
+}
+function freshnessHtml(c,compact=false){
+  const f=dataFreshness({catalog:itemCatalog,rules:SEASON_RULES,season:c?seasonFor(SEASON_RULES,c):null});
+  const rows=[f.catalog&&['Item data',(f.catalog.version?'Game data '+f.catalog.version:'Unknown version')+(f.catalog.builtAt?' · refreshed '+shortDate(f.catalog.builtAt.slice(0,10)):'')+(f.catalog.stale?' · over two weeks old':''),f.catalog.stale?'warn':''],
+    f.rules&&['Season facts','Updated '+shortDate(f.rules.updated)+' (hand-checked from Blizzard and patch notes)',''],
+    f.season&&['Season '+f.season.season,f.season.label,f.season.live?'':'warn']].filter(Boolean);
+  if(!rows.length)return '';
+  return '<dl class="freshness'+(compact?' compact':'')+'">'+rows.map(([k,v,cls])=>'<dt>'+esc(k)+'</dt><dd class="'+cls+'">'+esc(v)+'</dd>').join('')+'</dl>';
+}
+function changesStrip(c){
+  if(changesSeen())return '';
+  const r=alertsFor(c);if(!r.counts.mine)return '';
+  const parts=[['removed','removed'],['nerf','nerfed'],['buff','buffed'],['changed','changed']].filter(([k])=>r.counts[k]).map(([k,l])=>r.counts[k]+' '+l);
+  return '<button type="button" class="chgstrip" data-action="what-changed" data-id="'+esc(c.id)+'"><span class="eyebrow">WHAT CHANGED'+(r.season?' · SEASON '+esc(r.season):'')+'</span><strong>'+r.counts.mine+' change'+(r.counts.mine===1?'':'s')+' touch your build</strong><span class="chgsummary">'+esc(parts.join(' · '))+'</span><span class="chgcta">See what changed ›</span></button>';
+}
+function whatChangedDialog(id){
+  const c=state.characters.find(x=>x.id===id)||char();if(!c)return;
+  const r=alertsFor(c),mine=r.alerts.filter(a=>a.mine),other=r.alerts.filter(a=>!a.mine);
+  const head=(r.from&&r.version&&r.from!==r.version?'<p>Game data '+esc(r.from)+' → '+esc(r.version)+'.</p>':'')+freshnessHtml(c);
+  openModal('What changed','FOR '+String(c.name).toUpperCase()+(r.season?' · SEASON '+r.season:''),head
+    +'<h3 class="listgroup">Your build, items and aspects <span>'+mine.length+'</span></h3>'+(mine.length?'<ul class="chglist">'+mine.map(changeHtml).join('')+'</ul>':'<p class="muted">Nothing in the latest data touches '+esc(c.name)+'’s items, aspects or skills.</p>')
+    +(other.length?'<details class="sectionbox"><summary>Other changes ('+other.length+')</summary><ul class="chglist">'+other.map(changeHtml).join('')+'</ul></details>':'')
+    +'<p class="muted small">Buffed and nerfed are read from the numbers that changed; a reworked effect shows as changed. Check the source before spending materials.</p><div class="toolbar"><button class="primary" id="changesSeen">Got it</button></div>');
+  $('changesSeen').onclick=()=>{markChangesSeen();closeModal();render()};
+}
+
+// ----- Farming guide: where each missing piece drops and the best way to get it
+function farmHtml(c,b){
+  const season=seasonFor(SEASON_RULES,c);
+  const g=farmingGuide({needs:priorityQueue(b,c.equipment,state.items),build:b,catalog:itemCatalog,classIndex:classIndexOf(c,b),seasonBlock:season?e=>unavailableReason(season,e,itemCatalog):null,codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c.id)});
+  const owned=new Map(stashScan({character:c,build:b,characters:state.characters,items:state.items}).upgrades.map(u=>[u.slot,u]));
+  if(!g.pieces.length)return '<div class="empty">'+(Object.keys(b?.slots||{}).length?'Nothing left to farm: every target slot is on target.':'Import the build’s gear targets to get a farming guide.')+'</div>';
+  const piece=p=>'<article class="farmpiece'+(p.source.unavailable?' blocked':'')+'"><div class="farmtop"><span>'+esc(slotNames[p.slot]||p.slot)+'</span><span class="pill '+(p.status==='missing'?'bad':'prov')+'">'+(p.status==='missing'?'Missing':'Upgrade')+'</span></div><strong>'+esc(p.name)+(p.aspect?' <small>with '+esc(p.aspect)+'</small>':'')+'</strong><p class="farmbest">'+esc(p.source.best)+'</p><p class="farmwhere">'+esc(p.source.where)+'</p>'+(p.source.extras.length?acqLines(p.source.extras):'')+(owned.get(p.slot)?'<button type="button" class="ownednote" data-action="stash-compare" data-id="'+esc(owned.get(p.slot).item.id+'|'+p.slot)+'">✓ You already own '+esc(owned.get(p.slot).item.name)+' (+'+owned.get(p.slot).delta+' for this slot, '+esc(stashFrom(owned.get(p.slot),c))+'). Compare ›</button>':'')+'<button type="button" class="linkish" data-action="item-detail" data-id="'+esc(p.slot)+'" data-slot="'+esc(p.slot)+'">Item details ›</button></article>';
+  const routes=g.routes.length?'<h3 class="listgroup">Where to farm first</h3><div class="farmroutes">'+g.routes.map(r=>'<div class="farmroute"><div class="routehead"><strong>'+esc(r.label)+'</strong><b>'+r.pieces.length+' piece'+(r.pieces.length===1?'':'s')+'</b></div><p>'+esc(r.best)+'</p><div class="routechips">'+r.pieces.map(p=>'<span>'+esc(slotNames[p.slot]||p.slot)+': '+esc(p.name)+'</span>').join('')+'</div></div>').join('')+'</div>':'';
+  const farm=g.pieces.filter(p=>!p.source.unavailable&&!p.source.improve);
+  return '<p class="muted small farmintro">Where each piece you still need drops, from the game data’s loot tables and Torment tier notes. Boss summoning costs aren’t in the game data, so they aren’t listed.</p>'+routes
+    +(farm.length?'<h3 class="listgroup">Each piece, highest impact first <span>'+farm.length+'</span></h3>'+farm.map(piece).join(''):'')
+    +(g.improve.length?'<h3 class="listgroup">Improve what you have <span>'+g.improve.length+'</span></h3>'+g.improve.map(piece).join(''):'')
+    +(g.unavailable.length?'<h3 class="listgroup">Not this season <span>'+g.unavailable.length+'</span></h3>'+g.unavailable.map(piece).join(''):'');
+}
+
+// ----- Stash scan: items the player already owns that beat what this character wears
+function stashFrom(u,c){return u.from.kind==='worn'?'worn by '+u.from.name:u.from.kind==='stash'?'in the shared stash':'in '+c.name+'’s inventory'}
+function stashUpgradesHtml(c,b){
+  const r=stashScan({character:c,build:b,characters:state.characters,items:state.items});
+  if(!r.checked)return '';
+  if(!r.upgrades.length)return '<p class="stashnone">Stash scan: none of the '+r.checked+' item'+(r.checked===1?'':'s')+' you own beats what '+esc(c.name)+' wears.</p>';
+  return '<section class="stashups"><h3 class="listgroup">Upgrades you already own <span>'+r.upgrades.length+'</span></h3>'+r.upgrades.map(u=>'<button type="button" class="stashup" data-action="stash-compare" data-id="'+esc(u.item.id+'|'+u.slot)+'"><span class="su-delta">+'+u.delta+'</span><span class="su-body"><strong>'+esc(u.item.name)+'</strong><small>'+esc(slotNames[u.slot]||u.slot)+' · scores '+u.score+' vs '+(u.current?esc(u.current.name)+' '+(u.currentScore??'—'):'an empty slot')+'</small><small>'+esc(stashFrom(u,c))+'</small></span><span class="su-go">Compare ›</span></button>').join('')+'</section>';
+}
+function bestUseHtml(u){
+  if(!u||u.delta==null)return '';
+  return '<small class="bestuse'+(u.upgrade?' up':'')+'">'+(u.upgrade?'▲ Upgrade for ':'Best fit: ')+esc(u.character.name)+' · '+esc(slotNames[u.slot]||u.slot)+' · '+u.score+'/100'+(u.upgrade?' (+'+u.delta+')':'')+'</small>';
+}
+function stashScanSummary(uses,items){
+  if(!items.length)return '';
+  const ups=items.filter(i=>uses.get(i.id)?.upgrade);
+  return '<div class="stashsummary'+(ups.length?' found':'')+'"><strong>Stash scan</strong> · '+(ups.length?ups.length+' of '+items.length+' stored item'+(items.length===1?' is an upgrade':'s are upgrades')+' for a character here. They’re marked ▲ below.':'Scored '+items.length+' stored item'+(items.length===1?'':'s')+' against every character here: none beats what they wear.')+'</div>';
+}
+
+// ----- Backup and sharing
+const BACKUP_KEY='sanctuaryArmory.lastBackup';
+function lastBackup(){try{return Number(localStorage.getItem(BACKUP_KEY))||null}catch{return null}}
+const fileSlug=s=>String(s||'armory').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'armory';
+async function saveJsonFile(name,data,{share=false}={}){
+  const text=JSON.stringify(data,null,1),file=new File([text],name,{type:'application/json'});
+  // On a phone the share sheet saves to Files, AirDrops or messages the file
+  if(share&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],title:name});return true}catch(e){if(e?.name==='AbortError')return false}}
+  const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);return true;
+}
+async function exportArmoryBackup(){
+  const ok=await saveJsonFile('sanctuary-armory-backup-'+new Date().toISOString().slice(0,10)+'.json',{...state,exportedWithVersion:APP_VERSION},{share:ON_WEB});
+  if(ok){try{localStorage.setItem(BACKUP_KEY,String(Date.now()))}catch{}toast('Backup saved.')}
+}
+function backupDialog(){
+  const last=lastBackup(),c=char();
+  openModal('Backup & share','YOUR DATA','<section class="sectionbox"><h3>Whole armory</h3><p>Every character, build, item and history entry in one file. Keep it somewhere safe (Files, iCloud Drive, email to yourself).</p><p class="muted small">Last backup on this device: '+(last?esc(ago(last)):'never')+'.'+(syncConfig()?.token?' Sync to GitHub is on, which keeps a copy too.':'')+'</p><div class="toolbar"><button class="primary" id="bkAll">Save backup file</button><button class="secondary" id="bkImport">Import a file…</button></div><p class="muted small">Import takes a full backup, a character file or a shared build file. You choose what happens before anything is replaced.</p></section>'
+    +(c?'<section class="sectionbox"><h3>'+esc(c.name)+'</h3><p>Share the build as a link, or save just this character with its builds and items.</p><div class="toolbar">'+button('Share '+c.name+'’s build','share-character',c.id,'secondary')+'</div></section>':''));
+  $('bkAll').onclick=exportArmoryBackup;$('bkImport').onclick=()=>$('restoreFile').click();
+}
+async function shareDialog(id){
+  const c=state.characters.find(x=>x.id===id)||char();if(!c)return;
+  const saved=savedBuild(c),variant=saved?.variants?.find(v=>v.id===saved.activeVariantId),owned=state.builds.filter(b=>b.characterId===c.id).length;
+  openModal('Share & back up',String(c.name).toUpperCase(),'<section class="sectionbox"><h3>Share this build</h3>'+(saved?'<p><strong>'+esc(saved.name)+'</strong>'+(variant?' · '+esc(variant.name):'')+'</p><div id="shareLinkBox"><p class="muted">Making the link…</p></div>':'<p class="muted">'+esc(c.name)+' has no saved build yet.</p>')+'<p class="muted small">A build link carries the guide’s targets only: never your characters, items or history.</p></section>'
+    +'<section class="sectionbox"><h3>Back up '+esc(c.name)+'</h3><p>Saves '+esc(c.name)+', '+owned+' build'+(owned===1?'':'s')+' and the items '+esc(c.name)+' owns or wears to a file. Import it on another device, or keep it as a backup.</p><div class="toolbar"><button class="secondary" id="shareCharFile">Save character file</button></div></section>');
+  $('shareCharFile').onclick=()=>saveJsonFile(fileSlug(c.name)+'-character.json',exportCharacter(state,c.id,{appVersion:APP_VERSION}),{share:ON_WEB});
+  if(!saved)return;
+  try{
+    const r=await encodeBuildLink(saved,ON_WEB?{base:location.href}:{}),box=$('shareLinkBox');if(!box)return;
+    if(r.tooLong){
+      box.innerHTML='<p>This build has no Maxroll link and is too large for a message link ('+Math.round(r.length/1000)+'k characters). Share it as a file instead; it opens with Import a file.</p><div class="toolbar"><button class="primary" id="shareBuildFile">Share build file</button></div>';
+      $('shareBuildFile').onclick=()=>saveJsonFile(fileSlug(saved.name)+'-build.json',shareableBuild(saved),{share:ON_WEB});
+    }else{
+      box.innerHTML='<label class="field"><span class="fieldlabel">'+(r.kind==='planner'?'Link (opens the Maxroll planner in the armory)':'Link (the build travels inside it)')+'</span><input id="shareLink" readonly value="'+esc(r.link)+'"></label><div class="toolbar"><button class="primary" id="shareLinkBtn">'+(navigator.share?'Share link…':'Copy link')+'</button>'+(navigator.share?'<button class="secondary" id="copyLinkBtn">Copy</button>':'')+'</div>';
+      const copy=async()=>{try{await navigator.clipboard.writeText(r.link);toast('Link copied.')}catch{$('shareLink').select();toast('Select the link and copy it.')}};
+      $('shareLinkBtn').onclick=async()=>{if(navigator.share){try{await navigator.share({title:saved.name,text:saved.name+' for Sanctuary Armory',url:r.link})}catch{}}else copy()};
+      if($('copyLinkBtn'))$('copyLinkBtn').onclick=copy;
+    }
+  }catch(error){const box=$('shareLinkBox');if(box)box.innerHTML='<p class="notice">Couldn’t make a link: '+esc(error.message)+'</p>'}
+}
+function sharedBuildDialog(shared){
+  const compatible=state.characters.filter(c=>!shared.classId||c.classId===shared.classId);
+  openModal('Shared build','ADD TO YOUR BUILD LIBRARY','<p><strong>'+esc(shared.name)+'</strong></p><p class="muted">'+esc(classLabel(shared.classId))+(shared.season?' · Season '+esc(shared.season):'')+' · '+(shared.variants?.length||0)+' variant'+(shared.variants?.length===1?'':'s')+(shared.activeVariantName?' · shared at '+esc(shared.activeVariantName):'')+'</p><form id="sharedForm">'+select('Character','characterId',[...compatible.map(c=>({value:c.id,label:c.name+' · '+poolLabel(c)})),{value:'__new',label:'+ New '+classLabel(shared.classId||'unknown')+' character'}],char()&&compatible.some(c=>c.id===char().id)?char().id:compatible[0]?.id||'__new')+'<div id="sharedNewBox"'+(compatible.length?' hidden':'')+'>'+field('New character name','newName','')+'</div><label class="muted"><input type="checkbox" name="activate"> Make it the character’s active build</label><div class="toolbar"><button class="primary" type="submit">Save build</button></div></form>');
+  const f=$('sharedForm');
+  f.elements.characterId.onchange=e=>{$('sharedNewBox').hidden=e.target.value!=='__new'};
+  f.onsubmit=async e=>{e.preventDefault();try{
+    let cid=f.elements.characterId.value;
+    if(cid==='__new'){const name=f.elements.newName.value.trim();if(!name)throw new Error('Name the new character.');state=createCharacter(state,{name,classId:shared.classId||'unknown',realm:shared.season?'seasonal':'eternal',season:shared.season||null});cid=state.characters.at(-1).id}
+    const activate=f.elements.activate.checked;
+    state=commitBuildImport(state,cid,buildToDraft(shared),{reviewed:true,activate});
+    selectedId=cid;await save();closeModal();view=activate?'dashboard':'builds';render();toast('Saved '+shared.name+'.');
+  }catch(error){toast(error.message)}};
+}
+function characterFileDialog(bundle){
+  const c=bundle.character,exists=state.characters.find(x=>x.id===c.id);
+  openModal('Import '+c.name,'CHARACTER FILE','<p><strong>'+esc(c.name)+'</strong> · '+esc(classLabel(c.classId))+' · '+esc(poolLabel(c))+'</p><p class="muted">'+(bundle.builds?.length||0)+' build'+(bundle.builds?.length===1?'':'s')+' · '+(bundle.items?.length||0)+' item'+(bundle.items?.length===1?'':'s')+(bundle.exportedAt?' · saved '+esc(new Date(bundle.exportedAt).toLocaleDateString()):'')+'</p>'+(exists?'<div class="notice">'+esc(exists.name)+' is already in this armory. Replace overwrites it with the file’s version; Add as a copy keeps both.</div>':'')+'<div class="toolbar">'+(exists?'<button class="primary" id="impReplace">Replace '+esc(exists.name)+'</button><button class="secondary" id="impCopy">Add as a copy</button>':'<button class="primary" id="impReplace">Add '+esc(c.name)+'</button>')+'</div>');
+  const run=async mode=>{try{const r=importCharacter(state,bundle,{mode});state=r.state;selectedId=r.characterId;await save();closeModal();view='dashboard';render();toast(r.replaced?'Replaced '+c.name+'.':'Added '+state.characters.find(x=>x.id===r.characterId).name+'.')}catch(error){toast(error.message)}};
+  $('impReplace').onclick=()=>run('replace');if($('impCopy'))$('impCopy').onclick=()=>run('copy');
+}
+async function importAnyFile(file){
+  let data;try{data=JSON.parse(await file.text())}catch{toast('That file isn’t a Sanctuary Armory file.');return}
+  const kind=detectFile(data);
+  if(kind==='character')return characterFileDialog(data);
+  if(kind==='build')return sharedBuildDialog(data);
+  if(kind==='backup'){
+    const imported=importArmory(data,initialSeed);
+    if(!confirm('Replace all local armory data with this backup? Characters, builds and items on this device are overwritten.'))return;
+    state=imported;selectedId=state.characters[0]?.id||null;await save();view='home';render();toast('Backup restored.');return;
+  }
+  toast('That file isn’t a Sanctuary Armory backup, character or build.');
+}
+let guidePrefillVariant=null;
+async function openShareLink(){
+  if(!/[#&]share=/.test(location.hash))return;
+  const hash=location.hash;
+  try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+  try{
+    const r=await decodeBuildLink(hash);if(!r)return;
+    if(r.kind==='planner'){guidePrefillVariant=r.variant;guideDialog(null,{url:r.url})}
+    else sharedBuildDialog(r.build);
+  }catch(error){toast('Couldn’t open the shared build: '+error.message)}
+}
+
+// ----- Update banner (web edition): version.json is published with each build (scripts/build_web.mjs)
+const LAST_RUN_KEY='sanctuaryArmory.lastRunVersion';
+let updateCheckedAt=0,pendingUpdate=null;
+async function fetchVersionInfo(){const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});return r.ok?r.json():null}
+async function checkForUpdate(force=false){
+  if(!ON_WEB||(!force&&Date.now()-updateCheckedAt<30*60000))return null;
+  updateCheckedAt=Date.now();
+  try{const info=updateInfo(await fetchVersionInfo(),APP_VERSION);if(info){pendingUpdate=info;showUpdateBanner(info)}return info}catch{return null}
+}
+function updateBanner(html){
+  let el=$('updateBanner');
+  if(!el){el=document.createElement('div');el.id='updateBanner';el.className='updatebanner';el.setAttribute('role','status');document.body.appendChild(el)}
+  el.innerHTML=html;return el;
+}
+function showUpdateBanner(info){
+  const el=updateBanner('<div class="ubtext"><strong>Version '+esc(info.version)+' is ready</strong><span>'+esc(info.entries[0]?.summary||'A new version of the armory is available.')+'</span></div><div class="ubactions"><button type="button" class="quiet" data-action="whats-new">What’s new</button><button type="button" class="primary" id="ubUpdate">Update now</button><button type="button" class="ubclose" id="ubClose" aria-label="Remind me later">✕</button></div>');
+  $('ubUpdate').onclick=applyUpdate;$('ubClose').onclick=()=>el.remove();
+}
+async function applyUpdate(){
+  window.__armoryUpdating=true;
+  updateBanner('<div class="ubtext"><strong>Updating…</strong><span>The armory reloads in a moment. Your data stays on this device.</span></div>');
+  try{
+    const reg=await navigator.serviceWorker?.getRegistration();
+    if(reg){
+      const changed=new Promise(res=>{navigator.serviceWorker.addEventListener('controllerchange',res,{once:true});setTimeout(res,8000)});
+      await reg.update();await changed;
+    }
+  }catch{}
+  location.reload();
+}
+function whatsNewDialog(entries,title){
+  openModal(title||'What’s new','SANCTUARY ARMORY '+APP_VERSION,entries.map(e=>'<section class="sectionbox whatsnew"><h3>'+esc(e.version)+(e.date?' <small>'+esc(e.date)+'</small>':'')+'</h3>'+(e.summary?'<p><strong>'+esc(e.summary)+'</strong></p>':'')+(e.details?.length?'<ul>'+e.details.map(d=>'<li>'+esc(d)+'</li>').join('')+'</ul>':'')+'</section>').join('')||'<p class="muted">No notes for this version.</p>');
+}
+async function afterUpdateNotice(){
+  if(!ON_WEB)return;
+  let last=null;try{last=localStorage.getItem(LAST_RUN_KEY);localStorage.setItem(LAST_RUN_KEY,APP_VERSION)}catch{}
+  if(!last||compareVersions(APP_VERSION,last)<=0)return;
+  let entries=[];try{entries=((await fetchVersionInfo())?.entries||[]).filter(e=>compareVersions(e.version,last)>0&&compareVersions(e.version,APP_VERSION)<=0)}catch{}
+  pendingUpdate={version:APP_VERSION,entries,installed:true};
+  const el=updateBanner('<div class="ubtext"><strong>Updated to '+esc(APP_VERSION)+'</strong><span>'+esc(entries[0]?.summary||'The armory was updated.')+'</span></div><div class="ubactions"><button type="button" class="primary" data-action="whats-new">What’s new</button><button type="button" class="ubclose" id="ubClose" aria-label="Close">✕</button></div>');
+  $('ubClose').onclick=()=>el.remove();
 }
 function button(label,action,id='',cls='secondary'){return '<button class="'+cls+'" data-action="'+action+'" data-id="'+esc(id)+'">'+esc(label)+'</button>'}
 function field(label,name,value='',type='text'){return '<label class="field"><span class="fieldlabel">'+esc(label)+'</span><input name="'+esc(name)+'" type="'+type+'" value="'+esc(value??'')+'"></label>'}
@@ -209,8 +428,8 @@ function renderDashboard(){
   const indexedNeeds=q.map((x,i)=>({x,i}));
   const queueBody=q.length?needGroups.map(([label,test])=>{const list=indexedNeeds.filter(({x})=>test(x));if(!list.length)return '';const kinds=[...new Set(list.map(({x})=>kindOf(x)))];return '<section class="needgroup '+kinds.map(k=>'has-'+k).join(' ')+'"><h3 class="listgroup">'+esc(label)+' <span>'+list.length+'</span></h3>'+list.map(({x,i})=>needHtml(x,i)).join('')+'</section>'}).join(''):'';
   const notice='<div class="notice dashnotice">'+(c.buildReviewRequired?'Season rollover recorded: review seasonal powers, skills and saved build requirements for Eternal. ':'')+'Build targets and farming routes follow this saved profile. Check its source status and game version before investing materials.</div>';
-  const tabs=dashTabsHtml([['needs','Needs',q.length],['gear','Gear',gear.length],['talisman','Talisman',talisman.length],['stats','Stats',null],['build','Build',null]]);
-  return '<div class="page dash dash-filter-'+needFilter+'"><div class="eyebrow">'+esc(c.classId)+' · '+esc(poolLabel(c))+' · '+esc(b?.stage||'No stage')+'</div><div class="heading"><div><h1>'+esc(c.name)+'</h1><p class="lead">Current build: <strong>'+esc(b?.name||'None')+'</strong> · Shared stash: '+esc(poolLabel(c))+'</p><p class="lead">Level '+fmt(c.level)+' · Paragon '+fmt(c.paragon)+' · '+esc(c.patch||'Patch unverified')+' · '+completion(c)+'% target slots ready</p></div><div class="headingcontrols">'+button('Edit Stats','edit-stats',c.id,'quiet')+button('Switch Build','switch-build',c.id,'secondary')+button('Scan New Drop','scan-item',c.id,'primary')+'</div></div>'+seasonPanel(c)+fitPanel(c)+notice+tabs+'<div class="four">'+panel('Missing & Upgrades','Highest impact first',(q.length?needFiltersHtml(counts):'')+(queueBody||'<div class="empty">'+(Object.keys(b?.slots||{}).length?'No open targets.':'Equipment targets have not been imported for this variant.')+'</div>'),'needs')+panel('Character Stats','Snapshot and progression',stats+'<p class="muted" style="font-size:.73rem">Stats snapshot: '+esc(c.statsSnapshot||'not recorded')+'</p>','stats')+panel('Equipped Gear','Equipment and jewelry in priority order',gear.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'gear')).join('')||'<div class="empty">No equipped gear.</div>','gear')+panel('Talisman','Seal and Charms in priority order',talisman.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'talisman')).join('')||'<div class="empty">No Talisman recorded.</div>','talisman')+'</div><div class="dashtab dashbuild'+(dashTab==='build'?' on':'')+'" data-tab="build">'+notice.replace('notice dashnotice','notice buildnotice')+'<section class="sectionbox"><h2>Build source & state</h2><p>'+esc(b?.sourceStatus||'No build source recorded')+'</p><div class="toolbar">'+button('Edit Build Targets','edit-build',b?.id||'','secondary')+button('Refresh Build','refresh-build',b?.id||'','quiet')+'</div></section>'+progressionSummary(c)+dashboardExtras(c,b)+'</div></div>';
+  const tabs=dashTabsHtml([['needs','Needs',q.length],['farm','Farm',null],['gear','Gear',gear.length],['talisman','Talisman',talisman.length],['stats','Stats',null],['build','Build',null]]);
+  return '<div class="page dash dash-filter-'+needFilter+'"><div class="eyebrow">'+esc(c.classId)+' · '+esc(poolLabel(c))+' · '+esc(b?.stage||'No stage')+'</div><div class="heading"><div><h1>'+esc(c.name)+'</h1><p class="lead">Current build: <strong>'+esc(b?.name||'None')+'</strong> · Shared stash: '+esc(poolLabel(c))+'</p><p class="lead">Level '+fmt(c.level)+' · Paragon '+fmt(c.paragon)+' · '+esc(c.patch||'Patch unverified')+' · '+completion(c)+'% target slots ready</p></div><div class="headingcontrols">'+button('Edit Stats','edit-stats',c.id,'quiet')+button('Switch Build','switch-build',c.id,'secondary')+button('Share','share-character',c.id,'quiet')+button('Scan New Drop','scan-item',c.id,'primary')+'</div></div>'+changesStrip(c)+seasonPanel(c)+fitPanel(c)+notice+tabs+'<div class="four">'+panel('Missing & Upgrades','Highest impact first',stashUpgradesHtml(c,b)+(q.length?needFiltersHtml(counts):'')+(queueBody||'<div class="empty">'+(Object.keys(b?.slots||{}).length?'No open targets.':'Equipment targets have not been imported for this variant.')+'</div>'),'needs')+panel('Character Stats','Snapshot and progression',stats+'<p class="muted" style="font-size:.73rem">Stats snapshot: '+esc(c.statsSnapshot||'not recorded')+'</p>','stats')+panel('Equipped Gear','Equipment and jewelry in priority order',gear.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'gear')).join('')||'<div class="empty">No equipped gear.</div>','gear')+panel('Talisman','Seal and Charms in priority order',talisman.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'talisman')).join('')||'<div class="empty">No Talisman recorded.</div>','talisman')+'</div><section class="dashtab dashfarm sectionbox'+(dashTab==='farm'?' on':'')+'" data-tab="farm"><div class="eyebrow">FARMING GUIDE</div><h2>Where to find what you need</h2>'+farmHtml(c,b)+'</section><div class="dashtab dashbuild'+(dashTab==='build'?' on':'')+'" data-tab="build">'+notice.replace('notice dashnotice','notice buildnotice')+'<section class="sectionbox"><h2>Build source & state</h2><p>'+esc(b?.sourceStatus||'No build source recorded')+'</p><div class="toolbar">'+button('Edit Build Targets','edit-build',b?.id||'','secondary')+button('Refresh Build','refresh-build',b?.id||'','quiet')+'</div></section>'+progressionSummary(c)+dashboardExtras(c,b)+'</div></div>';
 }
 function renderInventory(){
   const scope=selectedStash(),key=stashKey(scope),items=sharedStashItems(state.items,scope);
@@ -219,8 +438,9 @@ function renderInventory(){
   if(key)pools.set(key,scope);
   const people=state.characters.filter(c=>stashKey(c)===key);
   const unassigned=state.items.filter(i=>i.location==='stash'&&!stashKey(i));
+  const uses=bestUses({items:state.items,characters:people,resolveBuild:c=>build(c)});
   const options=[...pools].sort(([a],[b])=>a.localeCompare(b)).map(([k,r])=>'<option value="'+esc(k)+'" '+(k===key?'selected':'')+'>'+esc(poolLabel(r))+'</option>').join('');
-  return '<div class="page"><div class="heading"><div><div class="eyebrow">SHARED STORAGE</div><h1>'+esc(poolLabel(scope))+' Stash</h1><p class="lead">Characters share storage by Seasonal or Eternal status. Seasonal storage is kept separate for each season.</p></div>'+button('Scan or Add Item','scan-item','','primary')+'</div><div class="headingcontrols"><label class="field"><span class="fieldlabel">Shared stash</span><select id="stashPool">'+options+'</select></label></div><div class="uselabel">Character:</div><div class="personlist">'+(alpha(people).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div>No saved characters in this stash</div>')+'</div><p class="muted">'+items.length+' stored items. All classes can share this stash; equipping still checks class restrictions.</p>'+(unassigned.length?'<div class="notice">'+unassigned.length+' stored items have unassigned character type or season. Set these fields in their item records before they can enter a shared stash.</div>':'')+'<div class="toolbar">'+button('Season Rollover & Withdrawals','open-seasons','','secondary')+'</div><div class="list">'+(items.length?alpha(items).map(i=>'<div class="row"><div><strong>'+esc(i.name)+'</strong><small>'+esc(slotNames[i.slot]||i.slot)+' · '+esc(poolLabel(i))+'</small></div><div class="rowactions">'+button('Inspect','item-detail',i.id,'quiet')+button('Compare','compare-item',i.id,'secondary')+'</div></div>').join(''):'<div class="empty">No items in this stash. Scan an item and choose Store to add it here.</div>')+'</div>'+(unassigned.length?'<section class="sectionbox"><h2>Unassigned storage</h2>'+alpha(unassigned).map(i=>'<div class="row"><strong>'+esc(i.name)+'</strong>'+button('Inspect / Assign','item-detail',i.id,'quiet')+'</div>').join('')+'</section>':'')+'</div>';
+  return '<div class="page"><div class="heading"><div><div class="eyebrow">SHARED STORAGE</div><h1>'+esc(poolLabel(scope))+' Stash</h1><p class="lead">Characters share storage by Seasonal or Eternal status. Seasonal storage is kept separate for each season.</p></div>'+button('Scan or Add Item','scan-item','','primary')+'</div><div class="headingcontrols"><label class="field"><span class="fieldlabel">Shared stash</span><select id="stashPool">'+options+'</select></label></div><div class="uselabel">Character:</div><div class="personlist">'+(alpha(people).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div>No saved characters in this stash</div>')+'</div><p class="muted">'+items.length+' stored items. All classes can share this stash; equipping still checks class restrictions.</p>'+(unassigned.length?'<div class="notice">'+unassigned.length+' stored items have unassigned character type or season. Set these fields in their item records before they can enter a shared stash.</div>':'')+'<div class="toolbar">'+button('Season Rollover & Withdrawals','open-seasons','','secondary')+'</div>'+stashScanSummary(uses,items)+'<div class="list">'+(items.length?[...alpha(items).filter(i=>uses.get(i.id)?.upgrade),...alpha(items).filter(i=>!uses.get(i.id)?.upgrade)].map(i=>'<div class="row"><div><strong>'+esc(i.name)+'</strong><small>'+esc(slotNames[i.slot]||i.slot)+' · '+esc(poolLabel(i))+'</small>'+bestUseHtml(uses.get(i.id))+'</div><div class="rowactions">'+button('Inspect','item-detail',i.id,'quiet')+button('Compare','compare-item',i.id,'secondary')+'</div></div>').join(''):'<div class="empty">No items in this stash. Scan an item and choose Store to add it here.</div>')+'</div>'+(unassigned.length?'<section class="sectionbox"><h2>Unassigned storage</h2>'+alpha(unassigned).map(i=>'<div class="row"><strong>'+esc(i.name)+'</strong>'+button('Inspect / Assign','item-detail',i.id,'quiet')+'</div>').join('')+'</section>':'')+'</div>';
 }
 const setupLabels={gear:'Equipment & Talisman',skills:'Skills',paragon:'Paragon',mercenaries:'Mercenaries',warplans:'War Plans',primeEvilPowers:'Prime Evil Powers'};
 let progressionBuildId=null,progressionVariantId=null;
@@ -978,13 +1198,14 @@ function importVariantPreview(variant){
   const counts={gear:Object.keys(variant.slots||{}).length,skills:variant.skills?.entries?.length||0,paragon:variant.paragon?.boards?.length||0,mercenaries:variant.mercenaries?.hired?1:0,warplans:variant.warplans?.entries?.length||0,primeEvilPowers:variant.primeEvilPowers?.entries?.length||0};
   return '<details class="setupsection"><summary>'+esc(variant.name)+' · '+counts.gear+' items · '+counts.skills+' skill allocations · '+counts.paragon+' boards</summary><div class="importsections">'+Object.entries(setupLabels).map(([key,label])=>'<div class="statrow"><span>'+esc(label)+'</span><span>'+esc(sectionStateLabel(variant.sourceSections?.[key]))+'</span></div>').join('')+'</div><h3>Equipment targets</h3>'+Object.entries(variant.slots||{}).map(([slot,target])=>'<details class="importitem"><summary>'+esc(slotNames[slot]||slot)+' — '+esc(target.name)+'</summary><p class="muted">'+esc(target.rarity||'')+' · Item power '+esc(target.itemPower??'?')+' · Quality '+esc(target.quality??'?')+'</p>'+(target.affixes||[]).map(a=>'<div class="affix aunknown'+(a.alternative?' alt':'')+'"><span>'+esc(a.name)+(a.labelStatus==='internal-identifier'?' <small>(label needs review)</small>':'')+(a.alternative?' <small>(alternative)</small>':'')+'</span><span>'+esc(a.idealValue??'not specified')+(a.greaterAffix?' · GA':'')+(a.masterworkTarget?' · ↑ masterwork':'')+'</span></div>').join('')+'<p>Aspect / power: '+esc(target.aspect||target.powers?.map(p=>p.name).join(' / ')||'Not supplied')+'</p><p>Temper: '+esc(target.temper||'Not supplied')+'</p><p>Sockets: '+esc((target.sockets||[]).map(s=>s.name).join(' / ')||'Not supplied')+'</p>'+targetPowerHtml(target)+'</details>').join('')+'<h3>Skill allocations</h3><div class="sourceallocations">'+(variant.skills?.entries||[]).map(s=>'<div>'+esc(s.name)+' · '+esc(s.rank)+'</div>').join('')+'</div><h3>Paragon</h3>'+boardTable(variant.paragon)+'<p>Hired: '+esc(variant.mercenaries?.hired||'Not supplied')+' · Reinforcement: '+esc(variant.mercenaries?.reinforcement||'Not supplied')+'</p>'+buildExtrasHtml(variant)+(variant.notes?'<details><summary>Guide notes and instructions</summary><pre class="pre">'+esc(variant.notes)+'</pre></details>':'')+'</details>';
 }
-function guideDialog(existingId=null){
+function guideDialog(existingId=null,prefill=null){
+  if(!prefill)guidePrefillVariant=null;
   const existing=state.builds.find(b=>b.id===existingId);let pendingDraft=null,referenceImages=[];
   openModal(existing?'Refresh Saved Build':'Import Build Link','GUIDE → REVIEW → REPOSITORY','<p>Paste a Maxroll guide or planner link: every variant, skill and Paragon allocation imports. For <strong>Icy Veins</strong> or <strong>Mobalytics</strong>, use a saved page (below): those sites block automatic reading.</p><form id="guideForm">'+field('Build guide or planner URL','url',existing?.sourceUrl||existing?.sources?.[0]?.url||'','url')+'<div class="toolbar"><button class="primary" id="fetchGuide" type="submit">Load Build</button></div></form><div id="guideLoading" role="status"></div><details class="sectionbox" id="savedPageBox"><summary>Icy Veins or Mobalytics: import a saved page</summary><ol class="steps"><li>On a computer, open the guide in your browser. On Icy Veins, pick the tab you want first (Starter, Endgame…).</li><li>Save it: <strong>File → Save Page As…</strong> (Windows: Ctrl+S, Mac: ⌘S), format “Web Page, Complete” or “HTML Only”.</li><li>Choose the saved <code>.html</code> file here. It is read on this device only.</li></ol><label class="field"><span class="fieldlabel">Saved guide page</span><input id="guideFile" type="file" accept=".html,.htm,text/html"></label></details><div id="guideReview"></div><details class="sectionbox"><summary>Use pasted text or a screenshot instead</summary><label class="field"><span class="fieldlabel">Guide text</span><textarea id="guideText" placeholder="Paste available guide sections"></textarea></label><label class="field"><span class="fieldlabel">Guide screenshot</span><input id="guideImage" type="file" accept="image/*"></label><div class="toolbar"><button class="secondary" id="ocrGuide" type="button">Read Screenshot</button><button class="secondary" id="reviewGuide" type="button">Review Pasted Text</button></div></details>');
   const showReview=draft=>{
     pendingDraft=structuredClone(draft);pendingDraft.referenceImages=[...(draft.referenceImages||[]),...referenceImages];
     const variants=draft.variants||[],owner=char(),compatible=state.characters.filter(c=>!draft.classId||c.classId===draft.classId),selectedOwner=existing?.characterId||compatible.find(c=>c.id===owner?.id)?.id||compatible[0]?.id||'';
-    const oldName=existing?.variants?.find(v=>v.id===existing.activeVariantId)?.name,selectedPhase=variants.find(v=>v.name===oldName)?.id||draft.activeVariantId||variants[0]?.id||'';
+    const oldName=existing?.variants?.find(v=>v.id===existing.activeVariantId)?.name||guidePrefillVariant,selectedPhase=variants.find(v=>v.name===oldName)?.id||draft.activeVariantId||variants[0]?.id||'';
     const changes=existing?diffBuild(existing,draft):[];
     $('guideReview').innerHTML='<section class="sectionbox"><div class="eyebrow">IMPORT REVIEW</div><h2>'+esc(draft.name||draft.title||'Imported build')+'</h2><p>'+esc(classLabel(draft.classId))+' · Season '+esc(draft.season||'unspecified')+' · '+esc(draft.provider||'text import')+'</p><p class="muted">Author: '+esc(draft.author||'Not supplied')+' · Profile updated: '+esc(draft.sourceUpdatedAt||'Not supplied')+' · Game data version: '+esc(draft.gameDataVersion||'Not supplied')+'</p><div class="notice">Review the supplied targets before saving. A missing section means the guide did not supply it; it does not prove the system is unavailable. Gear, skills and Paragon gaps remain unresolved. Planner numbers can include upgrades and bonuses.</div>'+(draft.importWarnings?.length?'<details><summary>'+draft.importWarnings.length+' source notes / unresolved fields</summary><ul>'+draft.importWarnings.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul></details>':'')+(existing?'<p>'+changes.length+' changed sections detected. Saving preserves the previous build in history.</p>':'')+'<form id="importReviewForm">'+field('Saved build name','name',draft.name||draft.title||'')+select('Character','characterId',[...compatible.map(c=>({value:c.id,label:c.name+' · '+poolLabel(c)})),{value:'__new',label:'+ New '+classLabel(draft.classId||'unknown')+' character'}],selectedOwner||'__new')+'<div id="newCharacterBox"'+(compatible.length?' hidden':'')+'>'+field('New character name','newCharacterName','')+'</div>'+field('Source season','season',draft.season||'')+field('Guide patch (if specified)','patch',draft.patch||'')+(variants.length?select('Variant to use','variantId',variants.map(v=>({value:v.id,label:v.name})),selectedPhase):'')+'<div class="toolbar"><label><input type="checkbox" id="activateImported" name="activate"> Use this build on the selected character after saving</label></div><label class="field"><span><input id="reviewedImported" type="checkbox" name="reviewed"> I reviewed the imported information and its missing or unresolved sections.</span></label><div class="toolbar"><button class="primary" id="approveGuide" type="submit" disabled>'+(existing?'Save Reviewed Update':'Save Reviewed Build')+'</button></div></form><div class="importvariants">'+(variants.length?variants.map(importVariantPreview).join(''):'<p>Detected '+Object.keys(draft.slots||{}).length+' equipment targets. This source has no structured variant profiles.</p><details><summary>Extracted fields</summary><pre class="pre">'+esc(JSON.stringify({slots:draft.slots,skills:draft.skills,paragon:draft.paragon,mercenaries:draft.mercenaries,warplans:draft.warplans,primeEvilPowers:draft.primeEvilPowers},null,2))+'</pre></details>')+'</div><details id="advancedImport"><summary>Advanced: correct structured import data</summary><button type="button" class="quiet" id="editImportJson">Open Data Editor</button><div id="importJsonEditor"></div></details></section>';
     $('reviewedImported').onchange=()=>{$('approveGuide').disabled=!$('reviewedImported').checked||!$('importReviewForm').elements.characterId.value};
@@ -1018,6 +1239,7 @@ function guideDialog(existingId=null){
     finally{$('fetchGuide').disabled=false}
   };
   $('guideForm').onsubmit=e=>{e.preventDefault();load()};
+  if(prefill?.url){$('guideForm').elements.url.value=prefill.url;$('guideLoading').innerHTML='<div class="notice">Opening a shared build from Maxroll…</div>';load()}
   $('guideFile').onchange=async()=>{
     const file=$('guideFile').files[0];if(!file)return;
     try{
@@ -1098,6 +1320,10 @@ document.addEventListener('click',async event=>{
     else if(action==='edit-build')buildEditor(id);
     else if(action==='refresh-build')guideDialog(id);
     else if(action==='import-guide')guideDialog();
+    else if(action==='what-changed')whatChangedDialog(id);
+    else if(action==='share-character')shareDialog(id);
+    else if(action==='whats-new'){if(pendingUpdate)whatsNewDialog(pendingUpdate.entries,'What’s new in '+pendingUpdate.version)}
+    else if(action==='stash-compare'){const [itemId,s]=id.split('|');compareSavedItem(itemId,slotGroup(s)?s:undefined)}
     else if(action==='activate-build'){const b=state.builds.find(x=>x.id===id);selectedId=b.characterId;state=switchBuild(state,selectedId,id);view='dashboard';await save();render()}
   }catch(error){toast(error.message)}
 });
@@ -1106,13 +1332,19 @@ $('syncBtn').onclick=()=>{document.querySelector('.rail').classList.remove('open
 $('modal').addEventListener('close',()=>{if(renderAfterModal){renderAfterModal=false;render()}});
 $('menuBtn').onclick=()=>document.querySelector('.rail').classList.toggle('open');
 $('scanBtn').onclick=scanDialog;$('importGuideBtn').onclick=()=>guideDialog();
-$('backupBtn').onclick=()=>{const blob=new Blob([JSON.stringify({...state,exportedWithVersion:APP_VERSION},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='sanctuary-armory-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)};
+$('backupBtn').onclick=()=>{document.querySelector('.rail').classList.remove('open');backupDialog()};
 $('restoreBtn').onclick=()=>$('restoreFile').click();
-$('restoreFile').onchange=async()=>{const file=$('restoreFile').files[0];if(!file)return;try{const imported=importArmory(JSON.parse(await file.text()),initialSeed);if(!confirm('Replace local armory data with this backup?'))return;state=imported;selectedId=state.characters[0]?.id||null;await save();view='home';render();toast('Backup restored.')}catch(error){toast('Restore failed: '+error.message)}finally{$('restoreFile').value=''}};
+$('restoreFile').onchange=async()=>{const file=$('restoreFile').files[0];if(!file)return;try{await importAnyFile(file)}catch(error){toast('Import failed: '+error.message)}finally{$('restoreFile').value=''}};
 document.addEventListener('input',event=>{if(event.target.id==='homeSearch'){homeSearch=event.target.value;const pos=event.target.selectionStart;render();$('homeSearch').focus();$('homeSearch').setSelectionRange(pos,pos)}});
 document.addEventListener('change',event=>{if(event.target.dataset.codex){const entry=state.codex.find(a=>a.name===event.target.dataset.codex);if(entry){entry.unlocked=event.target.checked;save();render()}}if(event.target.id==='stashPool'){stashPool=event.target.value;render()}if(event.target.id==='homeFilter'){homeFilter=event.target.value;render()}if(event.target.id==='homeSort'){homeSort=event.target.value;render()}if(event.target.id==='showArchived'){showArchived=event.target.checked;render()}});
 // Version shown bottom-left. The server reports its own version; a mismatch means an old server is still
 // running or the browser kept an old page.
+function showDataFreshness(){
+  const el=$('dataFresh');if(!el||!itemCatalog)return;
+  const f=dataFreshness({catalog:itemCatalog,rules:SEASON_RULES});
+  el.textContent='Item data '+(f.catalog?.version||'?')+(f.catalog?.builtAt?' · '+shortDate(f.catalog.builtAt.slice(0,10)):'')+' · season facts '+shortDate(SEASON_RULES.updated);
+  el.classList.toggle('stale',Boolean(f.catalog?.stale));
+}
 async function showVersion(){
   const el=$('appVersion');if(!el)return;
   el.textContent='Version '+APP_VERSION+(EDITION==='portable'?' · portable':ON_WEB?' · web':'');
@@ -1169,6 +1401,8 @@ async function init(){
   for(const slot of state.settings.slots||[])slotNames[slot.id]=slot.label||slot.id;
   for(const b of state.builds)for(const v of b.variants||[])for(const slot of Object.keys(v.slots||{}))slotNames[slot]??=slot.replaceAll('_',' ');
   selectedId=state.characters[0]?.id||null;render();
+  loadCatalog().then(()=>{showDataFreshness();if(view==='dashboard'&&!$('modal').open)render()});
+  openShareLink();afterUpdateNotice().then(()=>checkForUpdate());
   showSyncStatus();if(syncConfig()?.token){lastAutoSync=Date.now();syncNow({quiet:true})}
 }
 init().catch(error=>{$('main').innerHTML='<div class="page"><div class="notice">Could not load the armory: '+esc(error.message)+'</div></div>'});
