@@ -1,8 +1,21 @@
 {
- "version": "0.18.0",
- "date": "2026-11-28",
- "summary": "What changed alerts, data freshness, update banner, backup and sharing, farming guide and stash scan",
+ "version": "0.19.0",
+ "date": "2026-11-29",
+ "summary": "Remove items from the stash, and re-scan an upgraded item to update it",
  "entries": [
+  {
+   "version": "0.19.0",
+   "date": "2026-11-29",
+   "summary": "Remove items from the stash, and re-scan an upgraded item to update it",
+   "details": [
+    "Remove items (phone and desktop): every item on the Shared Stash page has a Remove button, and so does the item view (an equipped item comes off its character). \"Select items to remove\" turns the stash list into checkboxes with a bar that stays at the top: Select all, Remove, Done. Nothing asks \"are you sure\"; instead the message after removing has Undo, which puts everything back exactly as it was, photos and equipped slots included.",
+    "Recently removed: the last 40 removed items stay at the bottom of the stash page. Restore puts an item back in the stash, or on the character that wore it if that slot is still empty. Photos aren't kept in this list, so restoring from it brings back the item without its photo. \"Clear this list\" forgets them for good.",
+    "Re-scan an upgraded item: when you scan an item that's already saved, the scan result says \"You already have this item\" and lists what changed, named after the craft that does it: Occultist enchant (one affix swapped) and imprint (new aspect, and the new name it gives a legendary), Blacksmith tempers and masterwork (affix values going up), Jeweler sockets and gems. Update this item (the default) changes the saved item in place: it stays in the same stash spot or on the same character and slot, and the stash scan ▲ marks, Needs, Farm, Compare and build fit all use the new version straight away. Keep as a new item is still there for a real second copy.",
+    "How a match is decided: same slot (ring 1 and ring 2 count as one), the same unique name for uniques and mythics, at most one base affix different (an item can only be enchanted once), no affix value lower than before (upgrades only raise them), the same item power and Greater Affixes. 70% or more is \"You already have this item\"; 50–69% shows \"Is this an item you already have?\" with up to three candidates. Salvaged, ignored and season-withdrawal items are never matched.",
+    "Re-scan after upgrading: the item view has a button that scans straight into an update of that item, or lets you edit its saved values instead (handy for a single temper or a masterwork rank). It warns when the new scan doesn't look like that item.",
+    "Upgrade history: each update keeps the version before it (the last 5, photos not kept) under Upgrade history in the item view, with what changed and when, and Undo the last update. The history page logs updates, removals and restores."
+   ]
+  },
   {
    "version": "0.18.0",
    "date": "2026-11-28",
@@ -71,17 +84,6 @@
    "details": [
     "Replace which ring? When you scan a ring or compare a saved ring (phone and desktop), both equipped rings are shown side by side, each with its score for the build and how many points this ring would add if it replaced it. The best swap is picked for you; tap the other ring to compare against it instead. The scores, affix table, verdict and Equip button all follow the ring you choose, and equipping puts the new ring in that slot.",
     "Fix: the Mac app's local server now serves the Claude item reader to the browser. Before, reading an item with Claude on the Mac failed to load and fell back to text recognition."
-   ]
-  },
-  {
-   "version": "0.13.1",
-   "date": "2026-11-27",
-   "summary": "Lists sorted A to Z with still-needed items first",
-   "details": [
-    "Codex of Power is split into *Still needed* and *Unlocked*, each A to Z with a count. Ticking an aspect moves it to Unlocked straight away.",
-    "Also A to Z: active Talisman sets, stash items and unassigned storage, the character lists on the stash, item uses and season rollover, the builds on an item's uses, and the Build Library (archived builds last).",
-    "Variant checklists show what's needed first, then what needs verifying, then what's met, keeping the guide's order inside each group.",
-    "Left in their own order on purpose: the Needs queue (highest impact first), stat/affix priority, skill bar, Paragon boards, rotation, history and the guide's own lists (elixirs, seasonal powers, class mechanics)."
    ]
   }
  ]
