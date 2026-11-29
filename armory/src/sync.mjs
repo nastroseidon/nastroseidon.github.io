@@ -136,7 +136,15 @@ export const base64ToText=b64=>new TextDecoder().decode(Uint8Array.from(atob(b64
  * One sync round: read remote, merge with this device's state, push if anything differs.
  * Returns {state (local form), base (synced form to keep for the next merge), pulled, pushed, conflicts}.
  */
-export async function runSync({client,local,base=null,device='a device',prefer='local',onStep}){
+// A sync that would remove most of the armory from GitHub (for example after the device lost its data)
+// stops and asks first, so an empty device can't wipe the copy on GitHub.
+const recordCount=s=>(s?.characters?.length||0)+(s?.builds?.length||0)+(s?.items||[]).filter(i=>i&&i.location!=='salvaged').length;
+export function shrinkCheck(remote,merged,{minRecords=5,keepShare=0.5}={}){
+  const before=recordCount(remote),after=recordCount(merged);
+  return before>=minRecords&&after<before*keepShare?{before,after,characters:[remote?.characters?.length||0,merged?.characters?.length||0]}:null;
+}
+export function shrinkError(detail){const e=new Error('This sync would remove '+(detail.before-detail.after)+' of '+detail.before+' saved records from GitHub.');e.code='SYNC_SHRINK';e.detail=detail;return e}
+export async function runSync({client,local,base=null,device='a device',prefer='local',onStep,allowShrink=false}){
   const info=await client.info();
   if(info&&info.private===false)throw new Error('The data repository is public. Make it private first (Settings → General → Danger Zone → Change visibility).');
   const branch=info?.default_branch||'main';
@@ -152,6 +160,7 @@ export async function runSync({client,local,base=null,device='a device',prefer='
     if(missing.length)onStep?.('Downloading '+missing.length+' item image'+(missing.length>1?'s':'')+'…');
     for(const ref of missing)images.set(ref,dataUrlFromBase64(ref,await client.blobBase64(tree.files.get(imagePath(ref)))));
     const pushed=!remote||json(merged)!==json(remote);
+    if(pushed&&remote&&!allowShrink){const shrink=shrinkCheck(remote,merged);if(shrink)throw shrinkError(shrink)}
     if(pushed){
       const files=imageRefs(merged).filter(ref=>!tree.files.has(imagePath(ref))&&images.has(ref)).map(ref=>({path:imagePath(ref),content:images.get(ref).split(',')[1],encoding:'base64'}));
       files.push({path:DATA_PATH,content:JSON.stringify(merged),encoding:'utf-8'});

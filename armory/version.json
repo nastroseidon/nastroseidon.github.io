@@ -1,8 +1,17 @@
 {
- "version": "0.20.1",
+ "version": "0.20.2",
  "date": "2026-11-29",
- "summary": "Fix: a failed database read could replace the saved armory with an empty one; recovery copy and smaller bulk photos",
+ "summary": "Fix: sync never pushes an emptied device over the GitHub copy without asking",
  "entries": [
+  {
+   "version": "0.20.2",
+   "date": "2026-11-29",
+   "summary": "Fix: sync never pushes an emptied device over the GitHub copy without asking",
+   "details": [
+    "What went wrong: after the 0.20.0 wipe, the phone's next sync treated the empty armory as the user deleting everything and saved that to the sync repository too. The GitHub history kept every earlier version.",
+    "Sync now stops first: when a sync would remove more than half of the characters, builds and items on GitHub (from at least 5), it asks. The recommended answer brings everything back to this device from GitHub; the other one deletes them from GitHub too."
+   ]
+  },
   {
    "version": "0.20.1",
    "date": "2026-11-29",
@@ -82,14 +91,6 @@
     "Build fit (0-100) on every character card and at the top of the character dashboard. It uses the same scale and colours as the item score: each equipped slot is graded against the active variant's target with the item scorer, empty slots count as 0 and charms count half (70% of the score), plus Paragon points against the points the variant spends (15%) and skill ranks when you've recorded them (15%). Parts with nothing recorded are left out rather than counted as zero. The Character Archive can sort by Build fit.",
     "Variant check: the dashboard scores the character against every saved variant of the build (Starter, Midgame, Endgame, Push…) and says whether to move up (the next variant already scores 60 or more), stay, or drop back (the current variant scores under 40 and the previous one is at least 15 points better). It lists why, the biggest gear gaps for the next variant and the Paragon shortfall, shows each variant's score, and offers a one-tap switch when moving. On a phone the details sit behind a \"Why?\" button so the tabs stay near the top.",
     "Paragon uses your Paragon level as the point count unless the character's setup records allocated points; the reason says so."
-   ]
-  },
-  {
-   "version": "0.15.1",
-   "date": "2026-11-27",
-   "summary": "Needs list split into Equipment, Jewelry, and Charms & Seals",
-   "details": [
-    "Needs tab (phone and desktop) is now in sections: Equipment (weapon and armor), Jewelry (rings and amulet), Charms & Seals, then any other goals. Each section has a count. Inside a section items stay in priority order and keep their overall #rank, so you can still see what matters most across the whole list. The Missing / Upgrades filters hide any section with nothing left to show."
    ]
   }
  ]
