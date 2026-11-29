@@ -1,8 +1,21 @@
 {
- "version": "0.19.0",
+ "version": "0.20.0",
  "date": "2026-11-29",
- "summary": "Remove items from the stash, and re-scan an upgraded item to update it",
+ "summary": "Bulk scan with keep or salvage ratings, stash space (7 tabs of 50), and scans return to where you started",
  "entries": [
+  {
+   "version": "0.20.0",
+   "date": "2026-11-29",
+   "summary": "Bulk scan with keep or salvage ratings, stash space (7 tabs of 50), and scans return to where you started",
+   "details": [
+    "Scans go back to where you started: after scanning an item from a build (the character dashboard, its Build or Needs tab, progression…) and choosing Keep in stash, Ignore or Mark salvaged, the app returns to that build at the same spot instead of jumping to the stash. Equip and Update this item do the same. When an item went into the stash, the message has an Open stash button.",
+    "Stash space: the Shared Stash page shows how full the stash is out of 350 (7 tabs of 50 items; the character's inventory isn't counted), with a count for each tab. Full tabs show in red, and the page warns from 315 items. Tap a tab to see only its items. Each item shows its tab; Select items now has \"Move to tab…\", which won't put more than 50 in a tab. Seasonal and Eternal (and each season) keep their own stash, as in game.",
+    "Bulk scan (10 or more items at a time): from Scan Item (\"Several items?\") or the stash page. \"Open camera\" keeps the camera running inside the app: tap the button once per item, no photo picker in between. \"Take a photo\" adds one photo at a time and keeps the list, and \"Choose photos or screenshots\" adds many at once. Thumbnails show what's queued, with ✕ to drop one. Pick which stash tab the items are in, then Read: items are read one after another in the background while you start checking them.",
+    "Check each item: every item opens in the usual check screen (photo beside the values), with Confirm going straight to the next item. A bulk scan accepts affixes for any class, since the stash is shared. Items that couldn't be read can be entered by hand. Results use only confirmed items.",
+    "Keep or salvage: every item gets a Now score and a Potential score (the best it can reach with enchanting, imprinting and tempers), for this build, for each other saved build that can use it (every character, class and stage), and a general value for any class (how widely wanted its affixes are, how well they rolled, Greater Affixes, item power, rarity). Items are framed by tier: a cool, mythic-style frame for items worth keeping for another build or class (and every Mythic Unique), an orange legendary-style frame for items good for this build, and a muted frame for items to salvage. An item counts as good for a build at 60 now, or 75 after crafting when it already scores 40. Copies beyond the ones worn plus a spare (three for rings) are suggested for salvage, with how many better ones you already have.",
+    "Save the decisions: each item has Keep, Salvage or Skip, set to the suggestion (an item that's already saved is skipped). Save records kept items in the chosen tab with their rating, which the stash list then shows, and records salvaged ones without photos so a big clean-up doesn't fill the phone's storage. The results show what the stash count will be afterwards."
+   ]
+  },
   {
    "version": "0.19.0",
    "date": "2026-11-29",
@@ -75,15 +88,6 @@
    "details": [
     "Replace which charm? Scanning a charm or comparing a saved one (phone and desktop) now shows every filled charm slot plus the first open one. Each card shows that charm's set, its build score and how many points the new charm would add. Tap a card to compare against it. The scores, affix table, verdict and Equip button follow your pick, and equipping puts the charm in that slot. Before, charms were only ever compared with Charm 1.",
     "Set-bonus warnings: a card warns when swapping that charm out would break a talisman set bonus the build lists (for example \"Breaks Word of the Blood Binder 2-piece bonus\"), or would leave a set the build doesn't list with fewer pieces. It also shows when the new charm would complete a bonus. The best-swap pick avoids breaking a bonus unless the score gain is large."
-   ]
-  },
-  {
-   "version": "0.14.0",
-   "date": "2026-11-27",
-   "summary": "Compare a ring against both equipped rings",
-   "details": [
-    "Replace which ring? When you scan a ring or compare a saved ring (phone and desktop), both equipped rings are shown side by side, each with its score for the build and how many points this ring would add if it replaced it. The best swap is picked for you; tap the other ring to compare against it instead. The scores, affix table, verdict and Equip button all follow the ring you choose, and equipping puts the new ring in that slot.",
-    "Fix: the Mac app's local server now serves the Claude item reader to the browser. Before, reading an item with Claude on the Mac failed to load and fell back to text recognition."
    ]
   }
  ]

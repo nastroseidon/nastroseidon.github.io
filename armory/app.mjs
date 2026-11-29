@@ -11,6 +11,7 @@ import {SEASON_RULES} from './src/season-rules.mjs';
 import {changeAlerts,dataFreshness,noteStatus,changeKey} from './src/change-alerts.mjs';
 import {farmingGuide} from './src/farming.mjs';
 import {stashScan,bestUses} from './src/stash-scan.mjs';
+import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT} from './src/stash-triage.mjs';
 import {findUpgradeMatches,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
 import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
 import {compareVersions,updateInfo} from './src/updates.mjs';
@@ -443,13 +444,14 @@ function renderDashboard(){
 // removed items stay under "Recently removed" on the stash page to restore later (without photos).
 let stashSelect=null;   // Set of item ids while choosing items to remove
 function stashRowHtml(i,uses){
-  const info='<div><strong>'+esc(i.name)+'</strong><small>'+esc(slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+esc(poolLabel(i))+'</small>'+bestUseHtml(uses.get(i.id))+'</div>';
+  const tab=Number(i.stashTab)||null,tri=i.triage?.tier;
+  const info='<div><strong>'+esc(i.name)+'</strong><small>'+esc(slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(tab?'Tab '+tab:'No tab')+'</small>'+(tri?'<span class="rowtier tier-'+tri+'">'+esc(TIER_TAG[tri])+' · '+(i.triage.current??'—')+' → '+(i.triage.potential??'—')+'</span>':'')+bestUseHtml(uses.get(i.id))+'</div>';
   if(stashSelect)return '<label class="row selrow'+(stashSelect.has(i.id)?' on':'')+'"><input type="checkbox" data-stash-pick="'+esc(i.id)+'"'+(stashSelect.has(i.id)?' checked':'')+' aria-label="Select '+esc(i.name)+'">'+info+'</label>';
-  return '<div class="row">'+info+'<div class="rowactions">'+button('Inspect','item-detail',i.id,'quiet')+button('Compare','compare-item',i.id,'secondary')+button('Remove','remove-item',i.id,'quiet removebtn')+'</div></div>';
+  return '<div class="row'+(tri?' rowtier-'+tri:'')+'">'+info+'<div class="rowactions">'+button('Inspect','item-detail',i.id,'quiet')+button('Compare','compare-item',i.id,'secondary')+button('Remove','remove-item',i.id,'quiet removebtn')+'</div></div>';
 }
 function selectBarHtml(items){
   const n=stashSelect.size;
-  return '<div class="selectbar" role="toolbar" aria-label="Remove items"><span id="selCount">'+(n?n+' selected':'Tap items to select')+'</span><div class="selbtns">'+button(n&&n===items.length?'Clear':'Select all','stash-select-all','','quiet')+'<button type="button" class="danger" data-action="stash-remove-selected" id="selRemove"'+(n?'':' disabled')+'>Remove'+(n?' '+n:'')+'</button>'+button('Done','stash-select-done','','secondary')+'</div></div>';
+  return '<div class="selectbar" role="toolbar" aria-label="Remove items"><span id="selCount">'+(n?n+' selected':'Tap items to select')+'</span><div class="selbtns">'+button(n&&n===items.length?'Clear':'Select all','stash-select-all','','quiet')+'<select id="selTab" aria-label="Move selected items to a stash tab"'+(n?'':' disabled')+'><option value="">Move to tab…</option>'+Array.from({length:STASH_CAPACITY/TAB_SIZE},(_,k)=>'<option value="'+(k+1)+'">Tab '+(k+1)+'</option>').join('')+'</select><button type="button" class="danger" data-action="stash-remove-selected" id="selRemove"'+(n?'':' disabled')+'>Remove'+(n?' '+n:'')+'</button>'+button('Done','stash-select-done','','secondary')+'</div></div>';
 }
 function removedHtml(){
   const list=state.removedItems||[];
@@ -461,8 +463,15 @@ function updateSelectBar(){
   const bar=document.querySelector('.selectbar');if(!bar||!stashSelect)return;
   const n=stashSelect.size,total=document.querySelectorAll('[data-stash-pick]').length;
   $('selCount').textContent=n?n+' selected':'Tap items to select';
-  const rm=$('selRemove');rm.disabled=!n;rm.textContent='Remove'+(n?' '+n:'');
+  const rm=$('selRemove');rm.disabled=!n;if($('selTab'))$('selTab').disabled=!n;rm.textContent='Remove'+(n?' '+n:'');
   const all=bar.querySelector('[data-action="stash-select-all"]');if(all)all.textContent=n&&n===total?'Clear':'Select all';
+}
+async function moveToTab(ids,tab){
+  const items=sharedStashItems(state.items,selectedStash()),cap=stashCapacity(items),moving=ids.filter(id=>Number(state.items.find(i=>i.id===id)?.stashTab)!==tab);
+  const room=cap.tabs[tab-1].free;
+  if(moving.length>room){toast('Tab '+tab+' has room for '+room+' more item'+(room===1?'':'s')+', and '+moving.length+' are selected.');render();return}
+  for(const id of moving){const it=state.items.find(i=>i.id===id);if(it)it.stashTab=tab}
+  stashSelect=null;await save();render();toast('Moved '+moving.length+' item'+(moving.length===1?'':'s')+' to tab '+tab+'.');
 }
 async function removeWithUndo(ids){
   const r=removeItems(state,ids);if(!r.removed.length)return;
@@ -470,8 +479,21 @@ async function removeWithUndo(ids){
   const names=r.removed.map(x=>x.item.name),one=names.length===1;
   toast((one?'Removed '+names[0]:'Removed '+names.length+' items')+'.',{label:'Undo',run:async()=>{state=restoreItems(state,r.removed);await save();render();toast(one?names[0]+' is back.':names.length+' items are back.')}});
 }
+// ----- Stash space: 7 tabs × 50 items per shared stash (src/stash-triage.mjs). The inventory isn't counted.
+let stashTabFilter=null;   // show one tab on the stash page (null = all, 0 = items with no tab)
+function capacityLine(cap){return cap.used+' of '+cap.capacity+' spaces used · '+cap.free+' free'}
+function capacityNote(scope=selectedStash()){const cap=stashCapacity(sharedStashItems(state.items,scope));return cap.level==='ok'?'':' Stash '+cap.used+'/'+cap.capacity+(cap.level==='near'?': nearly full.':': full.')}
+function capacityHtml(items){
+  const cap=stashCapacity(items),pct=Math.min(100,Math.round(100*cap.used/cap.capacity));
+  const chip=(id,label,count,level,on)=>'<button type="button" class="captab lv-'+level+(on?' on':'')+'" data-action="stash-tab" data-id="'+id+'" aria-pressed="'+on+'"><b>'+esc(label)+'</b><small>'+count+'</small></button>';
+  const warn=cap.level==='ok'?'':'<p class="capwarn">'+(cap.level==='near'?'Nearly full: '+cap.free+' spaces left.':cap.level==='full'?'The stash is full.':'More items are recorded than the stash holds ('+cap.used+' of '+cap.capacity+'). Some may already be salvaged in game.')+' Use Bulk scan to find what is safe to salvage.</p>';
+  return '<section class="stashcap lv-'+cap.level+'"><div class="caphead"><strong>Stash space</strong><span>'+esc(capacityLine(cap))+'</span></div><div class="capbar"><i style="width:'+pct+'%"></i></div>'
+    +'<div class="captabs">'+chip('all','All',cap.used,'ok',stashTabFilter==null)+cap.tabs.map(t=>chip(t.tab,'Tab '+t.tab,t.count+'/'+TAB_SIZE,t.level,stashTabFilter===t.tab)).join('')+(cap.noTab?chip(0,'No tab',cap.noTab,'ok',stashTabFilter===0):'')+'</div>'+warn
+    +'<p class="muted small">'+STASH_CAPACITY/TAB_SIZE+' tabs of '+TAB_SIZE+' items. Your character’s inventory isn’t counted.'+(cap.noTab?' '+cap.noTab+' item'+(cap.noTab===1?' has':'s have')+' no tab yet: use Select, then Move to tab.':'')+'</p></section>';
+}
 function renderInventory(){
   const scope=selectedStash(),key=stashKey(scope),items=sharedStashItems(state.items,scope);
+  const shown=stashTabFilter==null?items:items.filter(i=>(Number(i.stashTab)||0)===stashTabFilter);
   const pools=new Map([['eternal',{realm:'eternal'}]]);
   for(const record of [...state.characters,...state.items]){const k=stashKey(record);if(k)pools.set(k,record)}
   if(key)pools.set(key,scope);
@@ -479,7 +501,7 @@ function renderInventory(){
   const unassigned=state.items.filter(i=>i.location==='stash'&&!stashKey(i));
   const uses=bestUses({items:state.items,characters:people,resolveBuild:c=>build(c)});
   const options=[...pools].sort(([a],[b])=>a.localeCompare(b)).map(([k,r])=>'<option value="'+esc(k)+'" '+(k===key?'selected':'')+'>'+esc(poolLabel(r))+'</option>').join('');
-  return '<div class="page"><div class="heading"><div><div class="eyebrow">SHARED STORAGE</div><h1>'+esc(poolLabel(scope))+' Stash</h1><p class="lead">Characters share storage by Seasonal or Eternal status. Seasonal storage is kept separate for each season.</p></div>'+button('Scan or Add Item','scan-item','','primary')+'</div><div class="headingcontrols"><label class="field"><span class="fieldlabel">Shared stash</span><select id="stashPool">'+options+'</select></label></div><div class="uselabel">Character:</div><div class="personlist">'+(alpha(people).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div>No saved characters in this stash</div>')+'</div><p class="muted">'+items.length+' stored items. All classes can share this stash; equipping still checks class restrictions.</p>'+(unassigned.length?'<div class="notice">'+unassigned.length+' stored items have unassigned character type or season. Set these fields in their item records before they can enter a shared stash.</div>':'')+'<div class="toolbar">'+button('Season Rollover & Withdrawals','open-seasons','','secondary')+(items.length&&!stashSelect?button('Select items to remove','stash-select','','quiet'):'')+'</div>'+stashScanSummary(uses,items)+(stashSelect?selectBarHtml(items):'')+'<div class="list'+(stashSelect?' selecting':'')+'">'+(items.length?[...alpha(items).filter(i=>uses.get(i.id)?.upgrade),...alpha(items).filter(i=>!uses.get(i.id)?.upgrade)].map(i=>stashRowHtml(i,uses)).join(''):'<div class="empty">No items in this stash. Scan an item and choose Store to add it here.</div>')+'</div>'+(unassigned.length?'<section class="sectionbox"><h2>Unassigned storage</h2>'+alpha(unassigned).map(i=>'<div class="row"><strong>'+esc(i.name)+'</strong><div class="rowactions">'+button('Inspect / Assign','item-detail',i.id,'quiet')+button('Remove','remove-item',i.id,'quiet removebtn')+'</div></div>').join('')+'</section>':'')+removedHtml()+'</div>';
+  return '<div class="page"><div class="heading"><div><div class="eyebrow">SHARED STORAGE</div><h1>'+esc(poolLabel(scope))+' Stash</h1><p class="lead">Characters share storage by Seasonal or Eternal status. Seasonal storage is kept separate for each season.</p></div><div class="headbtns">'+button('Bulk scan','bulk-scan','','secondary')+button('Scan or Add Item','scan-item','','primary')+'</div></div><div class="headingcontrols"><label class="field"><span class="fieldlabel">Shared stash</span><select id="stashPool">'+options+'</select></label></div><div class="uselabel">Character:</div><div class="personlist">'+(alpha(people).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div>No saved characters in this stash</div>')+'</div><p class="muted">'+items.length+' stored items. All classes can share this stash; equipping still checks class restrictions.</p>'+(unassigned.length?'<div class="notice">'+unassigned.length+' stored items have unassigned character type or season. Set these fields in their item records before they can enter a shared stash.</div>':'')+'<div class="toolbar">'+button('Season Rollover & Withdrawals','open-seasons','','secondary')+(items.length&&!stashSelect?button('Select items to remove','stash-select','','quiet'):'')+'</div>'+capacityHtml(items)+stashScanSummary(uses,items)+(stashSelect?selectBarHtml(shown):'')+'<div class="list'+(stashSelect?' selecting':'')+'">'+(shown.length?[...alpha(shown).filter(i=>uses.get(i.id)?.upgrade),...alpha(shown).filter(i=>!uses.get(i.id)?.upgrade)].map(i=>stashRowHtml(i,uses)).join(''):'<div class="empty">'+(items.length?'No items recorded in this tab.':'No items in this stash. Scan an item and choose Store to add it here, or use Bulk scan for several at once.')+'</div>')+'</div>'+(unassigned.length?'<section class="sectionbox"><h2>Unassigned storage</h2>'+alpha(unassigned).map(i=>'<div class="row"><strong>'+esc(i.name)+'</strong><div class="rowactions">'+button('Inspect / Assign','item-detail',i.id,'quiet')+button('Remove','remove-item',i.id,'quiet removebtn')+'</div></div>').join('')+'</section>':'')+removedHtml()+'</div>';
 }
 const setupLabels={gear:'Equipment & Talisman',skills:'Skills',paragon:'Paragon',mercenaries:'Mercenaries',warplans:'War Plans',primeEvilPowers:'Prime Evil Powers'};
 let progressionBuildId=null,progressionVariantId=null;
@@ -798,7 +820,7 @@ let scan=null;
 const scanKinds=[{value:'base',label:'Affix'},{value:'temper',label:'Tempered'},{value:'implicit',label:'Implicit'}];
 const scanUnits=[{value:'flat',label:'—'},{value:'%',label:'%'},{value:'%[x]',label:'%[x]'}];
 function scanStep(step,title,html){
-  openModal(title,'SCAN ITEM · STEP '+step+' OF 3'+(scan?.batch?.total>1?' · PHOTO '+scan.batch.index+' OF '+scan.batch.total:''),html);
+  openModal(title,(scan?.bulkId?'BULK SCAN · CHECK'+bulkPosition():'SCAN ITEM · STEP '+step+' OF 3'+(scan?.batch?.total>1?' · PHOTO '+scan.batch.index+' OF '+scan.batch.total:'')),html);
   const m=$('modal');m.classList.add('wide');m.scrollTop=0;
   if(step>1)stopPhonePoll();
 }
@@ -815,12 +837,23 @@ async function cropToItem(file,bbox){
   }catch{return null}
 }
 let rescanId=null;   // set when the scan is a re-scan of a saved item after upgrading it in game
+// Where a scan was started (a build, the dashboard, the stash…): after saving, ignoring or salvaging the
+// item the app goes back there instead of jumping to the stash.
+let scanOrigin=null;
+function rememberScanOrigin(){if($('modal').open&&scanOrigin&&/^(SCAN ITEM|BULK SCAN)/.test($('modalEyebrow').textContent))return;scanOrigin={view,dashTab,selectedId,progressionBuildId,progressionVariantId,scroll:scrollY}}
+function returnToScanOrigin(fallback){
+  const o=scanOrigin;scanOrigin=null;
+  if(o&&o.view&&o.view!=='home'){view=o.view;dashTab=o.dashTab;selectedId=o.selectedId??selectedId;progressionBuildId=o.progressionBuildId;progressionVariantId=o.progressionVariantId;render();requestAnimationFrame(()=>scrollTo(0,o.scroll||0));return o.view}
+  view=fallback;render();return fallback;
+}
+const openStashAction={label:'Open stash',run:async()=>{view='inventory';render();scrollTo(0,0)}};
 function scanDialog(updateId=null){
-  scan={};rescanId=updateId&&state.items.some(i=>i.id===updateId)?updateId:null;
-  scanStep(1,'Scan Item','<p>Upload a screenshot or photo of the item tooltip. Only the item’s own text is read, top to bottom. Flavour text, requirements and game buttons such as Equip, Compare and Mark as Junk are ignored.</p><label class="dropzone"><input id="scanFile" type="file" accept="image/*" multiple><strong>'+(ON_WEB?'Take a photo or choose screenshots':'Choose item images')+'</strong><small>'+(ON_WEB?'Several at once is fine: each is reviewed in turn · read on this device':'PNG, JPEG, HEIC or WebP · several at once is fine · processed on this computer')+'</small></label><div id="scanStatus" role="status"></div>'+claudeBoxHtml()+(ON_SERVER?'<section class="sectionbox phonebox"><h3>Send from your phone</h3><div id="phonePanel"></div></section>':'')+'<section class="sectionbox manualbox"><h3>No photo?</h3><p class="muted">Type the item’s name, pick it from the list, and fill in the numbers. Fixed affixes fill in automatically and only affixes the item can roll are offered.</p><button type="button" class="secondary" id="scanManual">Enter item manually</button></section><details id="scanPaste" class="sectionbox"><summary>Paste the tooltip text instead</summary><textarea id="scanText" rows="8" placeholder="Paste the item tooltip, top to bottom"></textarea><div class="toolbar"><button class="secondary" id="scanTextBtn" type="button">Review pasted text</button></div></details>');
+  rememberScanOrigin();scan={};rescanId=updateId&&state.items.some(i=>i.id===updateId)?updateId:null;
+  scanStep(1,'Scan Item','<p>Upload a screenshot or photo of the item tooltip. Only the item’s own text is read, top to bottom. Flavour text, requirements and game buttons such as Equip, Compare and Mark as Junk are ignored.</p><label class="dropzone"><input id="scanFile" type="file" accept="image/*" multiple><strong>'+(ON_WEB?'Take a photo or choose screenshots':'Choose item images')+'</strong><small>'+(ON_WEB?'Several at once is fine: each is reviewed in turn · read on this device':'PNG, JPEG, HEIC or WebP · several at once is fine · processed on this computer')+'</small></label><div id="scanStatus" role="status"></div>'+(rescanId?'':'<section class="sectionbox bulkbox"><h3>Several items?</h3><p class="muted">Bulk scan keeps the camera open so you can photograph 10 or more items in a row, then shows which are worth keeping for this build or another, and which to salvage.</p><button type="button" class="secondary" id="scanBulk">Bulk scan</button></section>')+claudeBoxHtml()+(ON_SERVER?'<section class="sectionbox phonebox"><h3>Send from your phone</h3><div id="phonePanel"></div></section>':'')+'<section class="sectionbox manualbox"><h3>No photo?</h3><p class="muted">Type the item’s name, pick it from the list, and fill in the numbers. Fixed affixes fill in automatically and only affixes the item can roll are offered.</p><button type="button" class="secondary" id="scanManual">Enter item manually</button></section><details id="scanPaste" class="sectionbox"><summary>Paste the tooltip text instead</summary><textarea id="scanText" rows="8" placeholder="Paste the item tooltip, top to bottom"></textarea><div class="toolbar"><button class="secondary" id="scanTextBtn" type="button">Review pasted text</button></div></details>');
   $('scanFile').onchange=()=>{const files=[...$('scanFile').files];if(files.length)scanFromFile(files[0],null,{queue:files.slice(1),total:files.length,index:1})};
   if(ON_SERVER)phonePanel(false);
   wireClaudeBox();
+  if($('scanBulk'))$('scanBulk').onclick=bulkDialog;
   $('scanManual').onclick=async()=>{await loadCatalog();scan={item:{name:'',slot:scanDefaultSlot(),rarity:'Unknown',affixes:[]},manual:true};scanVerify();setTimeout(()=>$('verifyForm')?.elements.name.focus(),0)};
   if(rescanId){
     const saved=state.items.find(i=>i.id===rescanId);
@@ -862,7 +895,7 @@ async function readWithClaude(file){
   const reader=await import('./src/claude-reader.mjs');
   await loadCatalog();
   const c=claudeConfig(),model=c.model||reader.DEFAULT_MODEL;
-  const knownAffixes=itemCatalog?allAffixChoices(itemCatalog,classIndexOf(char(),build())):[];
+  const knownAffixes=itemCatalog?allAffixChoices(itemCatalog,scanClassIndex()):[];
   const image=await reader.prepareImage(file);
   let reading;
   if(ON_SERVER){
@@ -968,7 +1001,7 @@ function scanDefaultSlot(){const b=build();return Object.keys(b?.slots||{}).find
 /** Match a scanned item to the game's item list: fixed affixes, slot, rarity and power come from the game data. */
 function withCatalog(item){
   if(!itemCatalog||!item?.name)return item;
-  const ci=classIndexOf(char(),build());
+  const ci=scanClassIndex();
   const entry=matchItemName(itemCatalog,item.name,{classIndex:ci,slot:item.slot,itemType:item.itemType})||identifyItem(itemCatalog,{name:item.name,rarity:item.rarity,itemType:item.itemType,slot:item.slot,classIndex:ci,affixes:item.affixes});
   if(entry)return applyCatalogItem(item,entry,itemCatalog,{classIndex:ci});
   // No catalog item (legendaries, rares): snap the type line and the affix names to that type's pool
@@ -999,10 +1032,14 @@ function affixCountHtml(it){
   return '<label class="field inline"><span class="fieldlabel">Number of affixes</span><select id="affixCount">'+Array.from({length:max-Math.max(fixed,0)+1},(_,i)=>i+fixed).map(n=>'<option'+(n===rolled?' selected':'')+'>'+n+'</option>').join('')+'</select></label>';
 }
 /** Affix names the verify form offers for a row: the item type's pool, or every class affix for tempers. */
-function scanAffixPool(it){return itemCatalog?affixChoices(itemCatalog,scanTypeKey(it),classIndexOf(char(),build())):[]}
+// A bulk scan can hold items for any class (the stash is shared), so its affix lists and game-data matching
+// aren't limited to the selected character's class
+let bulkReadingNow=false;
+function scanClassIndex(){return scan?.bulkId||bulkReadingNow?null:classIndexOf(char(),build())}
+function scanAffixPool(it){return itemCatalog?affixChoices(itemCatalog,scanTypeKey(it),scanClassIndex()):[]}
 function rowChoices(row){
   if(!itemCatalog)return {choices:[],strict:false};
-  const kind=row?.querySelector('[data-f="kind"]')?.value||'base',ci=classIndexOf(char(),build());
+  const kind=row?.querySelector('[data-f="kind"]')?.value||'base',ci=scanClassIndex();
   if(kind==='temper'||kind==='implicit')return {choices:allAffixChoices(itemCatalog,ci),strict:false};
   const pool=scanAffixPool(scan.item);
   // Uniques, mythics and runeword items carry their own lines (Insight's Essence Regeneration) that are in
@@ -1082,15 +1119,15 @@ function scanVerify(){
     +'<h3>Affixes</h3>'+affixCountHtml(it)+affixPoolNote(it)+'<div class="tablewrap"><table class="affixedit"><thead><tr><th>Affix</th><th>Value</th><th>Unit</th><th>Range</th><th>Type</th><th title="Greater Affix">GA</th><th></th></tr></thead><tbody>'+(it.affixes||[]).map(affixRowHtml).join('')+'</tbody></table></div><button type="button" class="secondary small" id="addAffix">+ Add affix</button>'
     +'<h3>Aspect / unique power</h3>'+select('This power is','powerChoice',powerOptions,powerChoice)+'<label class="field"><span class="fieldlabel">Power text</span><textarea name="powerDescription" rows="3">'+esc(it.power?.description||'')+'</textarea></label><div class="fieldrow">'+field('Value','powerValue',it.power?.value??'')+field('Range min','powerMin',it.power?.min??'')+field('Range max','powerMax',it.power?.max??'')+'</div>'
     +field('Sockets (comma separated)','sockets',(it.sockets||[]).map(s=>s.name).join(', '))
-    +'<div class="toolbar sticky"><button type="button" class="quiet" id="scanBack">Back</button><button type="submit" class="primary">Confirm &amp; grade</button></div></form></div>');
+    +'<div class="toolbar sticky"><button type="button" class="quiet" id="scanBack">Back</button><button type="submit" class="primary">'+(scan.bulkId?'Confirm':'Confirm &amp; grade')+'</button></div></form></div>');
   const f=$('verifyForm');
-  $('scanBack').onclick=scanDialog;
+  $('scanBack').onclick=scan.bulkId?bulkCheck:scanDialog;
   if($('toggleCrop'))$('toggleCrop').onclick=()=>{const full=$('scanImg').src===scan.imageData;$('scanImg').src=full?scan.cropData:scan.imageData;$('toggleCrop').textContent=full?'Show full image':'Show item only'};
   $('addAffix').onclick=()=>{readVerifyForm();scan.item.affixes.push({name:'',value:null,unit:'flat',kind:'base'});scanVerify();setTimeout(()=>{const rows=document.querySelectorAll('[data-affix-row] [data-f="name"]');rows[rows.length-1]?.focus()},0)};
   f.querySelectorAll('[data-remove-affix]').forEach(b=>b.onclick=()=>{readVerifyForm();scan.item.affixes.splice(Number(b.dataset.removeAffix),1);scanVerify()});
   f.elements.slot.onchange=()=>{readVerifyForm();scanVerify()};
   if(f.elements.itemType?.tagName==='SELECT')f.elements.itemType.onchange=()=>{readVerifyForm();scanVerify()};
-  const nameInput=f.elements.name,ci=classIndexOf(char(),build());
+  const nameInput=f.elements.name,ci=scanClassIndex();
   if(itemCatalog)attachPicker(nameInput,{search:q=>searchItems(itemCatalog,q,{classIndex:ci,slot:scan.item.slot,limit:25}).map(i=>({value:i.name,note:i.rarity+' '+i.typeName})),strict:false});
   // Affix names: a searchable list of the affixes this item type can roll (tempers: any affix for the class)
   f.querySelectorAll('[data-affix-row]:not([data-fixed]) [data-f="name"]').forEach(input=>{
@@ -1125,7 +1162,7 @@ function scanVerify(){
       else if(strict){input.classList.add('invalid');bad??=input}
     });
     if(bad){bad.focus();toast('“'+bad.value+'” isn’t an affix this '+(scan.item.itemType||'item')+' can roll. Pick one from the list.');return}
-    readVerifyForm();if(!scan.item.name){toast('Enter the item name');return}scanGrade();
+    readVerifyForm();if(!scan.item.name){toast('Enter the item name');return}if(scan.bulkId)bulkConfirmed();else scanGrade();
   };
 }
 const scoreBand=s=>s==null?'unknown':s>=80?'a3':s>=60?'a2':s>=40?'a1':'a0';
@@ -1196,7 +1233,8 @@ function scanGrade(){
     if(scan.phoneId)fetch('api/phone/inbox/'+encodeURIComponent(scan.phoneId),{method:'DELETE'}).catch(()=>{});
     rescanId=null;
     if(nextInBatch()){render();toast(message+' Next photo…');return}
-    closeModal();view=goTo;render();toast(message,undo);
+    closeModal();const went=returnToScanOrigin(goTo);
+    toast(message+capacityNote(),undo||(goTo==='inventory'&&went!=='inventory'&&!/marked salvaged|ignored\.$/.test(message)?openStashAction:null));
   };
   document.querySelectorAll('[data-scan-upgrade]').forEach(btn=>btn.onclick=async()=>{
     const targetId=btn.dataset.scanUpgrade,before=state.items.find(i=>i.id===targetId);if(!before)return;
@@ -1215,6 +1253,228 @@ function scanGrade(){
     else state.history.push({id:crypto.randomUUID(),at:new Date().toISOString(),type:'item_'+action,itemId:saved.id,characterId:c?.id||null,note:record.name+(g?.score!=null?' · scored '+g.score:'')});
     await afterScanSave(action==='equip'?record.name+' equipped'+(current?', replacing '+current.name:'')+'.':record.name+' '+(action==='stash'?'kept in stash':action==='salvaged'?'marked salvaged':'ignored')+'.',null,action==='equip'?'dashboard':'inventory');
   });
+}
+
+// ----- Bulk scan: capture many items (live camera, repeated photos or a multi-select), read them one after
+// another in the background, confirm each against its photo, then rate the lot with src/stash-triage.mjs:
+// keep for any build (mythic frame), keep for this build (legendary frame), or salvage (muted).
+let bulk=null;   // {entries:[{id,file,thumb,status,scan,decision}], tab, scope, reading, origin}
+let bulkCam=null;   // live camera stream while the camera panel is open
+const BULK_STEP={capture:1,check:2,results:3};
+function bulkStep(step,title,html){
+  openModal(title,'BULK SCAN · STEP '+step+' OF 3',html);
+  const m=$('modal');m.classList.add('wide');m.scrollTop=0;
+}
+function bulkDialog(){
+  rememberScanOrigin();
+  if(!bulk||bulk.saved)bulk={entries:[],tab:null,reading:false,saved:false};
+  if(bulk.entries.some(e=>e.status!=='queued'))return bulkCheck();
+  bulkCapture();
+}
+async function bulkThumb(file){
+  try{const bmp=await createImageBitmap(file),scale=Math.min(1,240/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return c.toDataURL('image/jpeg',0.7)}
+  catch{return null}
+}
+async function bulkAddFiles(files){
+  for(const file of files){
+    if(!/^image\//.test(file.type||'image/'))continue;
+    bulk.entries.push({id:crypto.randomUUID(),file,thumb:await bulkThumb(file),status:'queued',scan:null,decision:null});
+  }
+  bulkQueueRefresh();
+}
+function bulkQueueHtml(){
+  const q=bulk.entries;
+  if(!q.length)return '<p class="muted small">No photos yet. Each photo should show one item’s tooltip.</p>';
+  return '<div class="bulkthumbs">'+q.map((e,i)=>'<figure class="bulkthumb">'+(e.thumb?'<img src="'+esc(e.thumb)+'" alt="Photo '+(i+1)+'">':'<div class="empty">Photo '+(i+1)+'</div>')+'<figcaption>'+(i+1)+'</figcaption><button type="button" class="thumbx" data-bulk-drop="'+esc(e.id)+'" aria-label="Remove photo '+(i+1)+'">✕</button></figure>').join('')+'</div>';
+}
+function bulkQueueRefresh(){
+  if($('bulkQueue'))$('bulkQueue').innerHTML=bulkQueueHtml();
+  const n=bulk.entries.length;
+  if($('bulkCount'))$('bulkCount').textContent=n?n+' photo'+(n===1?'':'s')+' ready':'';
+  if($('bulkRead')){$('bulkRead').disabled=!n;$('bulkRead').textContent=n?'Read '+n+' item'+(n===1?'':'s'):'Read items'}
+  if($('camCount'))$('camCount').textContent=String(n);
+  document.querySelectorAll('[data-bulk-drop]').forEach(b=>b.onclick=()=>{bulk.entries=bulk.entries.filter(e=>e.id!==b.dataset.bulkDrop);bulkQueueRefresh()});
+}
+function bulkCapture(){
+  const scope=view==='inventory'?selectedStash():char()||selectedStash(),cap=stashCapacity(sharedStashItems(state.items,scope));
+  const liveCam=ON_WEB||ON_SERVER?Boolean(navigator.mediaDevices?.getUserMedia):false;
+  bulkStep(BULK_STEP.capture,'Bulk Scan','<p>Photograph a batch of items, 10 or more at a time, then check each one and see which are worth keeping for this build, for another build or class, or are safe to salvage.</p><div id="camPanel"></div>'
+    +'<div class="bulkcapture">'+(liveCam?'<button type="button" class="primary" id="bulkCam">Open camera · tap once per item</button>':'')
+    +'<label class="secondary filebtn"><input id="bulkShot" type="file" accept="image/*" capture="environment">Take a photo</label>'
+    +'<label class="secondary filebtn"><input id="bulkFiles" type="file" accept="image/*" multiple>Choose photos or screenshots</label></div>'
+    +'<div class="bulkhead"><strong id="bulkCount"></strong></div><div id="bulkQueue"></div>'
+    +'<label class="field bulktab"><span class="fieldlabel">Which stash tab are these items in?</span><select id="bulkTab"><option value="">Not sure / new items</option>'+cap.tabs.map(t=>'<option value="'+t.tab+'"'+(Number(bulk.tab)===t.tab?' selected':'')+'>Tab '+t.tab+' · '+t.count+' of '+TAB_SIZE+' recorded</option>').join('')+'</select><small class="muted">Kept items are recorded in this tab. '+esc(capacityLine(cap))+'</small></label>'
+    +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkCancel">Cancel</button><button type="button" class="primary" id="bulkRead" disabled>Read items</button></div>');
+  bulkQueueRefresh();
+  $('bulkShot').onchange=async()=>{const f=[...$('bulkShot').files];$('bulkShot').value='';await bulkAddFiles(f);if(f.length)toast('Photo '+bulk.entries.length+' added. Take another, or tap Read.')};
+  $('bulkFiles').onchange=async()=>{const f=[...$('bulkFiles').files];$('bulkFiles').value='';await bulkAddFiles(f)};
+  $('bulkTab').onchange=()=>{bulk.tab=$('bulkTab').value?Number($('bulkTab').value):null};
+  if($('bulkCam'))$('bulkCam').onclick=openBulkCamera;
+  $('bulkCancel').onclick=()=>{stopBulkCamera();bulk=null;closeModal()};
+  $('bulkRead').onclick=()=>{stopBulkCamera();bulk.scope=scope;bulkReadAll();bulkCheck()};
+}
+// Live camera: the stream stays open, each tap on the shutter grabs a full-resolution frame
+async function openBulkCamera(){
+  const panel=$('camPanel');if(!panel)return;
+  try{
+    bulkCam=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}},audio:false});
+  }catch(error){toast('The camera isn’t available ('+(error.name==='NotAllowedError'?'permission was declined':error.message)+'). Use Take a photo instead.');return}
+  panel.innerHTML='<div class="campanel"><div class="camview"><video id="camVideo" playsinline autoplay muted></video><div class="camflash" id="camFlash"></div></div><div class="cambar"><button type="button" class="quiet small" id="camDone">Done</button><button type="button" class="shutter" id="camShoot" aria-label="Capture item"></button><span class="camcount"><b id="camCount">'+bulk.entries.length+'</b> taken</span></div><p class="muted small">Fill the frame with one item’s tooltip, hold steady, tap the button. Move to the next item and repeat.</p></div>';
+  const v=$('camVideo');v.srcObject=bulkCam;
+  $('bulkCam').hidden=true;document.querySelector('.bulkcapture')?.classList.add('camopen');
+  $('camDone').onclick=()=>{stopBulkCamera();panel.innerHTML='';if($('bulkCam'))$('bulkCam').hidden=false;document.querySelector('.bulkcapture')?.classList.remove('camopen')};
+  $('camShoot').onclick=async()=>{
+    if(!v.videoWidth)return;
+    const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92));if(!blob)return;
+    const flash=$('camFlash');flash.classList.add('on');setTimeout(()=>flash.classList.remove('on'),160);
+    navigator.vibrate?.(30);
+    await bulkAddFiles([new File([blob],'item-'+(bulk.entries.length+1)+'.jpg',{type:'image/jpeg'})]);
+  };
+}
+function stopBulkCamera(){if(bulkCam){bulkCam.getTracks().forEach(t=>t.stop());bulkCam=null}}
+$('modal').addEventListener('close',stopBulkCamera);
+// Read every queued photo, one at a time (OCR and Claude both work best one by one)
+async function bulkReadAll(){
+  if(bulk.reading)return;bulk.reading=true;const run=bulk;
+  await loadCatalog();
+  for(const e of run.entries){
+    if(bulk!==run)break;
+    if(e.status!=='queued')continue;
+    e.status='reading';bulkCheckRefresh();
+    try{
+      const imageData=await readAsDataURL(e.file),hash=await sha256(e.file);
+      e.scan={file:e.file,imageData,hash,bulkId:e.id};
+      bulkReadingNow=true;
+      const result=await recognizeFile(e.file,()=>{});
+      e.scan.ocr=result;e.scan.item=withCatalog(result.item||parseTooltip(result.text));
+      bulkReadingNow=false;
+      e.scan.cropData=await cropToItem(e.file,result.tooltip?.bbox);
+      e.status=e.scan.item?.name?'ready':'failed';
+    }catch(error){
+      bulkReadingNow=false;
+      e.scan={...(e.scan||{file:e.file,bulkId:e.id}),item:{name:'',slot:scanDefaultSlot(),rarity:'Unknown',affixes:[]},manual:true,error:error.message};
+      e.status='failed';
+    }
+    if(e.status==='failed'&&!e.scan.item?.affixes)e.scan.item={name:'',slot:scanDefaultSlot(),rarity:'Unknown',affixes:[]};
+    bulkCheckRefresh();
+  }
+  run.reading=false;bulkCheckRefresh();
+}
+const BULK_STATUS={queued:'Waiting',reading:'Reading…',ready:'Ready to check',failed:'Couldn’t read: enter by hand',confirmed:'Confirmed'};
+function bulkRowsHtml(){
+  return bulk.entries.map((e,i)=>{
+    const it=e.scan?.item,img=e.scan?.cropData||e.thumb;
+    const sub=it?.name?esc(it.rarity&&it.rarity!=='Unknown'?it.rarity+' ':'')+esc(slotNames[it.slot]||it.slot||''):'';
+    const btn=e.status==='ready'||e.status==='failed'?'<button type="button" class="'+(e.status==='ready'?'primary':'secondary')+' small" data-bulk-check="'+esc(e.id)+'">Check</button>':e.status==='confirmed'?'<button type="button" class="quiet small" data-bulk-check="'+esc(e.id)+'">Edit</button>':'';
+    return '<div class="bulkrow st-'+e.status+'"><span class="bulknum">'+(i+1)+'</span>'+(img?'<img src="'+esc(img)+'" alt="">':'<span class="bulkimg"></span>')+'<div><strong>'+(it?.name?esc(it.name):'<span class="muted">Photo '+(i+1)+'</span>')+'</strong><small>'+sub+(sub?' · ':'')+'<span class="bulkst">'+(e.status==='confirmed'?'✓ ':'')+esc(BULK_STATUS[e.status])+'</span></small></div>'+btn+'<button type="button" class="quiet small thumbx2" data-bulk-remove="'+esc(e.id)+'" aria-label="Leave out photo '+(i+1)+'">✕</button></div>';
+  }).join('');
+}
+function bulkCheck(){
+  const done=bulk.entries.filter(e=>e.status==='confirmed').length;
+  bulkStep(BULK_STEP.check,'Check each item','<p>Check each item against its photo and fix anything misread, as with a single scan. Results use only confirmed items.</p><div class="bulkprogress" id="bulkProgress"></div><div class="bulklist" id="bulkList"></div>'
+    +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkMore">Add more photos</button><button type="button" class="secondary" id="bulkNext">Check next</button><button type="button" class="primary" id="bulkResults"'+(done?'':' disabled')+'>See results</button></div>');
+  $('bulkMore').onclick=()=>bulkCapture();
+  $('bulkNext').onclick=()=>{const e=nextToCheck();if(e)bulkVerify(e.id);else toast(bulk.reading?'The next item is still being read.':'Every item is confirmed.')};
+  $('bulkResults').onclick=()=>bulkResults();
+  bulkCheckRefresh();
+}
+const nextToCheck=()=>bulk.entries.find(e=>e.status==='ready')||bulk.entries.find(e=>e.status==='failed');
+function bulkCheckRefresh(){
+  if(!$('bulkList')||!bulk)return;
+  const n=bulk.entries.length,read=bulk.entries.filter(e=>!['queued','reading'].includes(e.status)).length,done=bulk.entries.filter(e=>e.status==='confirmed').length;
+  $('bulkProgress').innerHTML='<div class="capbar"><i style="width:'+(n?Math.round(100*done/n):0)+'%"></i></div><small>'+done+' of '+n+' confirmed'+(read<n?' · reading '+(read+1)+' of '+n+'…':'')+'</small>';
+  $('bulkList').innerHTML=bulkRowsHtml();
+  $('bulkResults').disabled=!done;$('bulkResults').textContent=done&&done<n?'See results ('+done+' of '+n+')':'See results';
+  $('bulkNext').hidden=!nextToCheck()&&!bulk.reading;
+  document.querySelectorAll('[data-bulk-check]').forEach(b=>b.onclick=()=>bulkVerify(b.dataset.bulkCheck));
+  document.querySelectorAll('[data-bulk-remove]').forEach(b=>b.onclick=()=>{bulk.entries=bulk.entries.filter(e=>e.id!==b.dataset.bulkRemove);bulkCheckRefresh()});
+}
+function bulkVerify(id){
+  const e=bulk.entries.find(x=>x.id===id);if(!e?.scan)return;
+  scan=e.scan;scan.bulkId=e.id;if(!scan.item)scan.item={name:'',slot:scanDefaultSlot(),rarity:'Unknown',affixes:[]};
+  scanVerify();
+}
+// Called by the verify form when it is part of a bulk scan
+function bulkConfirmed(){
+  const e=bulk?.entries.find(x=>x.id===scan?.bulkId);if(!e)return bulkCheck();
+  e.status='confirmed';e.decision=null;
+  const next=nextToCheck();
+  if(next){toast((e.scan.item.name||'Item')+' confirmed.');bulkVerify(next.id)}else bulkCheck();
+}
+function bulkPosition(){const i=bulk?.entries.findIndex(x=>x.id===scan?.bulkId);return i>=0?' · ITEM '+(i+1)+' OF '+bulk.entries.length:''}
+function bulkTriage(){
+  const c=char(),scope=bulk.scope||selectedStash();
+  const confirmed=bulk.entries.filter(e=>e.status==='confirmed');
+  const items=confirmed.map(e=>({...structuredClone(e.scan.item),id:'bulk:'+e.id,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null}));
+  const ctx={codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c?.id),craftingRules:state.craftingRules||[]};
+  const rated=triageItems({items,character:c,builds:state.builds,characters:state.characters,stashItems:sharedStashItems(state.items,scope),allItems:state.items,ctx});
+  return rated.map((r,i)=>{
+    const e=confirmed[i];
+    const dup=state.items.find(x=>e.scan.hash&&x.imageHash===e.scan.hash)||findUpgradeMatches(r.item,state.items,{scope}).find(m=>m.confidence>=MATCH_STRONG)?.item||null;
+    if(!e.decision)e.decision=dup?'skip':r.suggestion;
+    return {...r,entry:e,photo:bulk.entries.indexOf(e)+1,duplicate:dup};
+  });
+}
+const TIER_CLASS={any:'tier-any',build:'tier-build',salvage:'tier-salvage'};
+const TIER_TAG={any:'Keep · any build',build:'Keep · this build',salvage:'Salvage'};
+function triageCardHtml(r){
+  const it=r.item,img=r.entry.scan.cropData||r.entry.thumb,d=r.entry.decision;
+  const sc=(n,label)=>'<div class="tscore"><small>'+label+'</small><strong class="'+scoreBand(n)+'">'+(n??'—')+'</strong></div>';
+  const line=(label,f)=>'<li><span>'+esc(label)+'</span><b>'+f.score+(f.potential>f.score?' → '+f.potential:'')+'</b>'+(f.redundant?'<em>better kept</em>':'')+'</li>';
+  const fits=(r.thisBuild?line('This build · '+(slotNames[r.thisBuild.slot]||r.thisBuild.slot),r.thisBuild):'<li><span>This build</span><b class="muted">no target for this slot</b></li>')
+    +r.others.slice(0,2).map(f=>line(f.label,f)).join('')
+    +'<li><span>Any class · general value</span><b>'+r.general.score+(r.general.potential>r.general.score?' → '+r.general.potential:'')+'</b></li>';
+  return '<article class="tcard '+TIER_CLASS[r.tier]+'"><div class="tcardtop">'+(img?'<img src="'+esc(img)+'" alt="">':'')+'<div class="tcardname"><span class="ttag">'+esc(TIER_TAG[r.tier])+'</span><strong>'+esc(it.name)+'</strong><small>Photo '+r.photo+' · '+esc(it.rarity&&it.rarity!=='Unknown'?it.rarity+' · ':'')+esc(slotNames[it.slot]||it.slot)+'</small></div><div class="tscores">'+sc(r.current,'Now')+sc(r.potential,'Potential')+'</div></div>'
+    +'<p class="tbasis muted small">Scores for '+esc(r.basis)+'</p>'
+    +(r.duplicate?'<p class="matchwarn">Already saved as '+esc(r.duplicate.name)+' ('+esc(itemWhere(r.duplicate))+'). Skipped so it isn’t saved twice.</p>':'')
+    +'<ul class="tfits">'+fits+'</ul>'+(r.reasons.length?'<ul class="treasons">'+r.reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')
+    +'<div class="tdecide" role="group" aria-label="Decision for '+esc(it.name)+'">'+[['keep','Keep'],['salvage','Salvage'],['skip','Skip']].map(([k,l])=>'<button type="button" class="'+(d===k?'on ':'')+'td-'+k+'" data-bulk-decide="'+esc(r.entry.id)+'|'+k+'" aria-pressed="'+(d===k)+'">'+l+'</button>').join('')+'</div></article>';
+}
+function bulkResults(){
+  const c=char(),b=build(c),scope=bulk.scope||selectedStash();
+  const list=sortTriage(bulkTriage()),sum=triageSummary(list);
+  const stash=sharedStashItems(state.items,scope),cap=stashCapacity(stash);
+  const keep=list.filter(r=>r.entry.decision==='keep').length,salv=list.filter(r=>r.entry.decision==='salvage').length;
+  const after=cap.used+keep;
+  const group=(tier,title,lead)=>{const rows=list.filter(r=>r.tier===tier);return rows.length?'<section class="tgroup"><h3>'+title+' <span>'+rows.length+'</span></h3><p class="muted small">'+lead+'</p><div class="tcards">'+rows.map(triageCardHtml).join('')+'</div></section>':''};
+  bulkStep(BULK_STEP.results,'Keep or salvage','<p class="muted">'+sum.total+' items rated for <strong>'+esc(b?.name||'no build')+(b?.variantName?' · '+esc(b.variantName):'')+'</strong>, every other saved build that can use them, and any class. <strong>Now</strong> is the score as the item is; <strong>Potential</strong> is the best it can reach with crafting (enchant, imprint, tempers).</p>'
+    +'<div class="tsummary"><div class="tier-any"><b>'+sum.any+'</b><small>Keep · any build</small></div><div class="tier-build"><b>'+sum.build+'</b><small>Keep · this build</small></div><div class="tier-salvage"><b>'+sum.salvage+'</b><small>Salvage</small></div></div>'
+    +'<p class="small '+(after>=STASH_CAPACITY?'a0':after>=NEAR_FULL_AT?'a1':'muted')+'">Stash after saving: '+after+' of '+STASH_CAPACITY+(bulk.tab?' · tab '+bulk.tab+': '+(cap.tabs[bulk.tab-1].count+keep)+' of '+TAB_SIZE:'')+'.</p>'
+    +group('any','Keep for any build','Good for another saved build or class, or strong enough for anyone. Worth a spot in the shared stash.')
+    +group('build','Keep for this build','Good for '+(b?.name||'this build')+' now or after crafting.')
+    +group('salvage','Salvage','Low scores for every saved build and class, or better copies are already kept.')
+    +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkBack">Back to items</button><button type="button" class="primary" id="bulkSave">'+esc('Save · keep '+keep+' · salvage '+salv)+'</button></div>');
+  document.querySelectorAll('[data-bulk-decide]').forEach(btn=>btn.onclick=()=>{
+    const [id,k]=btn.dataset.bulkDecide.split('|'),e=bulk.entries.find(x=>x.id===id);if(!e)return;
+    e.decision=k;const top=$('modal').scrollTop;bulkResults();$('modal').scrollTop=top;
+  });
+  $('bulkBack').onclick=bulkCheck;
+  $('bulkSave').onclick=()=>bulkSave(list,scope);
+}
+async function bulkSave(list,scope){
+  const stash=sharedStashItems(state.items,scope),keepers=list.filter(r=>r.entry.decision==='keep'),salvaged=list.filter(r=>r.entry.decision==='salvage');
+  if(stash.length+keepers.length>STASH_CAPACITY&&!confirm('Keeping '+keepers.length+' items puts the stash over '+STASH_CAPACITY+'. Save anyway?'))return;
+  const at=new Date().toISOString(),c=char();
+  let tabItems=[...stash],firstTab=null;
+  for(const r of keepers){
+    // Items scanned from a tab are already in that tab in game; new items go to the first tab with room
+    const e=r.entry,tab=bulk.tab||openTab(tabItems,null);firstTab??=tab;
+    const record={...structuredClone(e.scan.item),images:[e.scan.cropData,e.scan.imageData].filter(Boolean),imageHash:e.scan.hash||null,rawText:e.scan.ocr?.text||e.scan.item.rawText||null,sourceStatus:'Bulk scanned and reviewed by the user',location:'stash',ownerCharacterId:null,stashTab:tab,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null,classIds:e.scan.item.classIds||[],
+      grade:{score:r.thisBuild?.score??null,potential:r.thisBuild?.potential??null,build:build(c)?.name||null,at},triage:{tier:r.tier,current:r.current,potential:r.potential,basis:r.basis,general:r.general.score,at}};
+    state=addItem(state,record);tabItems.push(state.items.at(-1));
+  }
+  for(const r of salvaged){
+    const e=r.entry;
+    // Salvaged items are a record only: no photos, so a big clean-up doesn't fill the device's storage
+    const record={...structuredClone(e.scan.item),images:[],imageHash:e.scan.hash||null,sourceStatus:'Bulk scanned and reviewed by the user',location:'salvaged',ownerCharacterId:null,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null,triage:{tier:r.tier,current:r.current,potential:r.potential,basis:r.basis,general:r.general.score,at}};
+    state=addItem(state,record);
+  }
+  state.history.push({id:crypto.randomUUID(),at,type:'bulk_scan',characterId:c?.id||null,note:'Bulk scan: '+keepers.length+' kept'+(firstTab?' (tab '+firstTab+')':'')+', '+salvaged.length+' marked salvaged, '+(list.length-keepers.length-salvaged.length)+' skipped'});
+  await save();
+  bulk.saved=true;bulk=null;
+  closeModal();const went=returnToScanOrigin('inventory');
+  toast('Kept '+keepers.length+(firstTab?' in tab '+firstTab:'')+', marked '+salvaged.length+' salvaged.'+capacityNote(scope),went!=='inventory'&&keepers.length?openStashAction:null);
 }
 
 // ----- Maxroll extras decoded by the planner engine (src/importers/maxroll-enrich.mjs)
@@ -1385,6 +1645,8 @@ document.addEventListener('click',async event=>{
     else if(action==='edit-stats')statsForm();
     else if(action==='switch-build')switchBuildForm();
     else if(action==='scan-item')scanDialog();
+    else if(action==='bulk-scan')bulkDialog();
+    else if(action==='stash-tab'){stashTabFilter=id==='all'?null:Number(id);render()}
     else if(action==='rescan-item')scanDialog(id);
     else if(action==='revert-item'){const it=state.items.find(i=>i.id===id);state=revertItemUpgrade(state,id);await save();itemDetail(id);render();toast(it.name+' is back to the version before its last update.')}
     else if(action==='remove-item')await removeWithUndo([id]);
@@ -1431,6 +1693,7 @@ $('restoreFile').onchange=async()=>{const file=$('restoreFile').files[0];if(!fil
 document.addEventListener('input',event=>{if(event.target.id==='homeSearch'){homeSearch=event.target.value;const pos=event.target.selectionStart;render();$('homeSearch').focus();$('homeSearch').setSelectionRange(pos,pos)}});
 document.addEventListener('change',event=>{
   const pick=event.target.dataset?.stashPick;
+  if(event.target.id==='selTab'&&stashSelect?.size&&event.target.value){moveToTab([...stashSelect],Number(event.target.value));return}
   if(pick&&stashSelect){if(event.target.checked)stashSelect.add(pick);else stashSelect.delete(pick);event.target.closest('.selrow')?.classList.toggle('on',event.target.checked);updateSelectBar();return}if(event.target.dataset.codex){const entry=state.codex.find(a=>a.name===event.target.dataset.codex);if(entry){entry.unlocked=event.target.checked;save();render()}}if(event.target.id==='stashPool'){stashPool=event.target.value;render()}if(event.target.id==='homeFilter'){homeFilter=event.target.value;render()}if(event.target.id==='homeSort'){homeSort=event.target.value;render()}if(event.target.id==='showArchived'){showArchived=event.target.checked;render()}});
 // Version shown bottom-left. The server reports its own version; a mismatch means an old server is still
 // running or the browser kept an old page.
