@@ -280,3 +280,41 @@ input.invalid,.affixedit input.invalid{border-color:var(--red);box-shadow:0 0 0 
 .ownednote{display:block;width:100%;text-align:left;margin:6px 0 0;padding:7px 10px;background:#1f2a1f55;border:1px solid #4f7558;color:var(--green);font-size:.8rem;cursor:pointer}
 .seasonstrip details>.freshness{margin:6px 16px 14px!important}
 @media(max-width:650px){.seasonstrip details>.freshness{margin:6px 12px 12px!important}}
+/* 0.19.0: removing items and re-scanning upgraded items */
+.removebtn{color:#f0a2a0!important;border-color:#7d4a46!important}
+.selectbar{position:sticky;top:76px;z-index:4;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;background:#2c1d1b;border:1px solid var(--gold);padding:10px 12px;margin:0 0 10px;box-shadow:0 8px 22px #0008}
+.selectbar #selCount{font-weight:700;color:var(--gold2)}
+.selbtns{display:flex;gap:6px;flex-wrap:wrap}.selbtns button{padding:8px 12px;font-size:.85rem}
+.selrow{cursor:pointer;justify-content:flex-start;align-items:flex-start;-webkit-tap-highlight-color:transparent}
+.selrow input{width:22px;height:22px;flex:0 0 22px;margin:2px 4px 0 0;accent-color:#b8544c}
+.selrow.on{border-color:#c97862;background:#3a2321}
+.removedbox summary,.versionsbox summary{cursor:pointer;font-weight:700}
+.removedbox summary span,.versionsbox summary span{color:var(--muted);font-weight:400;margin-left:4px}
+.removedbox .list{margin:10px 0}
+.versionlist{margin:8px 0 10px;padding-left:20px;font-size:.84rem}.versionlist ul{margin:3px 0 8px;padding-left:16px;color:#d7c6bb}
+#toast.show{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#toast .toastundo{flex:0 0 auto;background:transparent;border:1px solid var(--gold);color:var(--gold2);padding:5px 12px;font-weight:700;border-radius:3px}
+.matchbox{border:1px solid #6d6a4a;background:#24231a;padding:12px 14px;margin:6px 0 14px}
+.matchbox.strong{border-color:#7fae86;background:#1c2a1f}
+.matchbox h3{margin:0 0 3px;font:600 1.05rem Cinzel,Georgia,serif;color:var(--gold2)}
+.matchbox>p{margin:0 0 8px}
+.matchitem{border-top:1px solid #4a4a38;padding-top:9px;margin-top:9px}
+.matchhead{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.matchhead strong{display:block}.matchhead small{color:var(--muted)}
+.matchhead button{white-space:nowrap}
+.changelist{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px;font-size:.85rem}
+.changelist li{padding:4px 8px;background:#ffffff0a;border-left:3px solid var(--gold)}
+.changelist li b{font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--gold);margin-right:4px}
+.changelist .ck-enchant,.changelist .ck-imprint{border-left-color:#b48be0}
+.changelist .ck-temper,.changelist .ck-masterwork{border-left-color:#e39c6b}
+.changelist .ck-socket{border-left-color:#7fb6d8}
+.matchwarn{color:#f0c08a;font-size:.82rem;margin:6px 0 0}
+.decisionnote{width:100%;font-size:.8rem;color:var(--muted)}
+@media(max-width:650px){
+  .selectbar{top:74px}
+  .row.selrow{flex-direction:row}
+  .selbtns{width:100%}.selbtns button{flex:1}
+  .matchhead{flex-direction:column;align-items:stretch}.matchhead button{width:100%;padding:11px}
+  .list .row .rowactions{width:100%}.list .row .rowactions button{flex:1}
+  #toast{left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom))}
+}
