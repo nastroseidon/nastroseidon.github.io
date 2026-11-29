@@ -68,7 +68,16 @@ async function syncNow({quiet=false}={}){
       const base=await dbGet('syncBase').catch(()=>null)||null;
       const pristine=!state.characters?.length&&!state.items?.length&&!state.builds?.length;
       showSyncStatus('Syncing…','busy');
-      const r=await runSync({client:githubClient(cfg),local:state,base,device:cfg.device||deviceName(),prefer:base?'local':pristine?'remote':'local',onStep:t=>showSyncStatus(t,'busy')});
+      const opts={client:githubClient(cfg),local:state,base,device:cfg.device||deviceName(),prefer:base?'local':pristine?'remote':'local',onStep:t=>showSyncStatus(t,'busy')};
+      let r;
+      try{r=await runSync(opts)}
+      catch(error){
+        if(error.code!=='SYNC_SHRINK')throw error;
+        // This device has lost most of what GitHub holds: never push that without asking
+        const d=error.detail;
+        const removeToo=confirm('This device has far less than your GitHub copy ('+d.after+' saved records here, '+d.before+' on GitHub). Something may have cleared this device.\n\nCancel (recommended): bring everything back to this device from GitHub.\nOK: also delete those '+(d.before-d.after)+' records from GitHub.');
+        r=removeToo?await runSync({...opts,allowShrink:true}):await runSync({...opts,base:null,prefer:'remote'});
+      }
       if(stateVersion===startedVersion&&state===startedState){
         if(r.pulled){state=r.state;await dbPut(state);if($('modal').open)renderAfterModal=true;else render()}
         await dbPut(r.base,'syncBase');
