@@ -11,6 +11,7 @@ import {SEASON_RULES} from './src/season-rules.mjs';
 import {changeAlerts,dataFreshness,noteStatus,changeKey} from './src/change-alerts.mjs';
 import {farmingGuide} from './src/farming.mjs';
 import {stashScan,bestUses} from './src/stash-scan.mjs';
+import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDecision,retryRead,RECOVERY_KEY} from './src/storage-guard.mjs';
 import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT} from './src/stash-triage.mjs';
 import {findUpgradeMatches,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
 import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
@@ -33,7 +34,21 @@ function db(){return new Promise((resolve,reject)=>{const request=indexedDB.open
 async function dbGet(key='state'){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('app','readonly');const r=tx.objectStore('app').get(key);r.onsuccess=()=>{d.close();resolve(r.result)};r.onerror=()=>{d.close();reject(r.error)}})}
 async function dbPut(value,key='state'){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('app','readwrite');tx.objectStore('app').put(value,key);tx.oncomplete=()=>{d.close();resolve()};tx.onerror=()=>{d.close();reject(tx.error)}})}
 let stateVersion=0;
-async function save(){stateVersion++;try{await dbPut(state)}catch(e){toast('Storage failed: '+e.message)}scheduleSync()}
+// storageLocked: the saved armory couldn't be read, so nothing may be written until the app is reopened
+// (src/storage-guard.mjs). recoveryHasData: the photo-free recovery copy holds an armory with data.
+let storageLocked=false,recoveryHasData=false,recoveryTimer=null;
+async function save(){
+  if(storageLocked||!state){toast('Not saved: your saved armory couldn’t be opened. Close the app completely and open it again.');return}
+  stateVersion++;
+  try{await dbPut(state);scheduleRecoveryCopy()}catch(e){toast('Storage failed, this change wasn’t saved: '+e.message+'. Your earlier data is still on this device.')}
+  scheduleSync();
+}
+function scheduleRecoveryCopy(ms=3000){clearTimeout(recoveryTimer);recoveryTimer=setTimeout(writeRecoveryCopy,ms)}
+async function writeRecoveryCopy(){
+  if(storageLocked||!state)return;
+  if(!shouldUpdateRecovery(state,recoveryHasData?{characters:[1]}:null))return;   // never replace a copy that has data with an empty armory
+  try{await dbPut(recoveryCopy(state),RECOVERY_KEY);recoveryHasData=!isEmptyArmory(state)}catch{}
+}
 
 // ----- Optional sync with the user's private GitHub repository (src/sync.mjs). The token stays on this device.
 const SYNC_KEY='sanctuaryArmory.sync';
@@ -45,7 +60,7 @@ function showSyncStatus(text,cls=''){const el=$('syncStatus');if(!el)return;cons
 let syncRun=null,syncTimer=null,syncAgain=false,lastAutoSync=0,renderAfterModal=false;
 function scheduleSync(ms=4000){if(!syncConfig()?.token)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncNow({quiet:true}),ms)}
 async function syncNow({quiet=false}={}){
-  const cfg=syncConfig();if(!cfg?.token)return null;
+  const cfg=syncConfig();if(!cfg?.token||storageLocked||restorePending||!state)return null;
   if(syncRun){syncAgain=true;return syncRun}
   syncRun=(async()=>{
     const startedVersion=stateVersion,startedState=state;
@@ -1452,6 +1467,18 @@ function bulkResults(){
   $('bulkBack').onclick=bulkCheck;
   $('bulkSave').onclick=()=>bulkSave(list,scope);
 }
+// Full-size phone photos are several MB each as text; a bulk save of many of them in one database write is
+// what made Safari fail in 0.20.0. Kept bulk items store the full photo at most 1280 px on its long side.
+async function shrinkDataURL(dataUrl,max=1280,quality=0.8){
+  if(!dataUrl||!/^data:image\//.test(dataUrl))return dataUrl||null;
+  try{
+    const img=new Image();img.src=dataUrl;await img.decode();
+    const scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+    if(scale===1&&dataUrl.length<600000)return dataUrl;
+    const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*scale);c.height=Math.round(img.naturalHeight*scale);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',quality);
+  }catch{return null}
+}
 async function bulkSave(list,scope){
   const stash=sharedStashItems(state.items,scope),keepers=list.filter(r=>r.entry.decision==='keep'),salvaged=list.filter(r=>r.entry.decision==='salvage');
   if(stash.length+keepers.length>STASH_CAPACITY&&!confirm('Keeping '+keepers.length+' items puts the stash over '+STASH_CAPACITY+'. Save anyway?'))return;
@@ -1460,7 +1487,7 @@ async function bulkSave(list,scope){
   for(const r of keepers){
     // Items scanned from a tab are already in that tab in game; new items go to the first tab with room
     const e=r.entry,tab=bulk.tab||openTab(tabItems,null);firstTab??=tab;
-    const record={...structuredClone(e.scan.item),images:[e.scan.cropData,e.scan.imageData].filter(Boolean),imageHash:e.scan.hash||null,rawText:e.scan.ocr?.text||e.scan.item.rawText||null,sourceStatus:'Bulk scanned and reviewed by the user',location:'stash',ownerCharacterId:null,stashTab:tab,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null,classIds:e.scan.item.classIds||[],
+    const record={...structuredClone(e.scan.item),images:[e.scan.cropData,await shrinkDataURL(e.scan.imageData)].filter(Boolean),imageHash:e.scan.hash||null,rawText:e.scan.ocr?.text||e.scan.item.rawText||null,sourceStatus:'Bulk scanned and reviewed by the user',location:'stash',ownerCharacterId:null,stashTab:tab,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null,classIds:e.scan.item.classIds||[],
       grade:{score:r.thisBuild?.score??null,potential:r.thisBuild?.potential??null,build:build(c)?.name||null,at},triage:{tier:r.tier,current:r.current,potential:r.potential,basis:r.basis,general:r.general.score,at}};
     state=addItem(state,record);tabItems.push(state.items.at(-1));
   }
@@ -1714,10 +1741,19 @@ async function showVersion(){
 }
 async function init(){
   showVersion();loadCatalog();
-  try{state=await dbGet()}catch(error){toast('Local database unavailable; changes may not persist. '+error.message)}
+  // A failed read must never look like a new install: retry, and if it still fails, write nothing.
+  const read=await retryRead(()=>dbGet());
+  const recovery=read.ok?await retryRead(()=>dbGet(RECOVERY_KEY)).then(r=>r.ok?r.value||null:null):null;
+  recoveryHasData=!isEmptyArmory(recovery);
+  const start=startupDecision(read,recovery);
+  if(start.action==='locked'){storageLocked=true;showStorageLocked(start.error);return}
   const seed=await (await fetch(ON_WEB?'data/seed-web.json':'src/data/seed.json')).json();initialSeed=seed;
-  if(!state){state=seed;await save()}
-  else if(!state.affixPlanRevision){
+  let offerRestore=null;
+  if(start.action==='seed'){state=seed;await save()}
+  else if(start.action==='offer-restore'){state=start.state||structuredClone(seed);offerRestore=start.recovery}
+  else state=start.state;
+  if(start.action==='use')scheduleRecoveryCopy(1500);
+  if(start.action!=='seed'&&!state.affixPlanRevision){
     for(const b of state.builds||[]){
       const initial=seed.builds.find(x=>x.id===b.id);if(!initial)continue;
       for(const [slot,target] of Object.entries(b.slots||{})){
@@ -1761,6 +1797,25 @@ async function init(){
   selectedId=state.characters[0]?.id||null;render();
   loadCatalog().then(()=>{showDataFreshness();if(view==='dashboard'&&!$('modal').open)render()});
   openShareLink();afterUpdateNotice().then(()=>checkForUpdate());
-  showSyncStatus();if(syncConfig()?.token){lastAutoSync=Date.now();syncNow({quiet:true})}
+  showSyncStatus();
+  if(offerRestore){restorePending=true;showRestoreOffer(offerRestore);return}
+  if(syncConfig()?.token){lastAutoSync=Date.now();syncNow({quiet:true})}
+}
+// ----- Start-up protection (src/storage-guard.mjs)
+let restorePending=false;
+function countText(c){return [c.characters+' character'+(c.characters===1?'':'s'),c.builds+' build'+(c.builds===1?'':'s'),c.items+' item'+(c.items===1?'':'s')].join(', ')}
+function showStorageLocked(error){
+  $('main').innerHTML='<div class="page"><div class="notice storagelocked"><h2>Your saved armory couldn’t be opened</h2><p>The browser’s database didn’t answer'+(error?.message?' ('+esc(error.message)+')':'')+'. <strong>Nothing has been changed or deleted.</strong> This usually clears up when the app is closed completely and opened again.</p><p>On iPhone: swipe up from the bottom and hold, then swipe the armory away, and open it again. Please don’t clear Safari’s website data or remove the app: that would delete the saved armory.</p><div class="toolbar"><button type="button" class="primary" id="storageReload">Try again</button></div></div></div>';
+  $('storageReload').onclick=()=>location.reload();
+}
+function showRestoreOffer(copy){
+  const c=armoryCounts(copy),when=copy.recoveryAt?new Date(copy.recoveryAt).toLocaleString():'earlier';
+  openModal('Restore your armory?','RECOVERY COPY','<p>Your saved armory is empty, but this device kept a recovery copy from <strong>'+esc(when)+'</strong> with '+esc(countText(c))+'.</p><p class="muted">Photos aren’t kept in the recovery copy, so items come back without their pictures. Everything else (characters, builds, items, stash tabs, history) is restored.</p><div class="toolbar"><button type="button" class="primary" id="restoreRecovery">Restore</button><button type="button" class="quiet" id="restoreLater">Not now</button></div><p class="muted">Not now keeps the recovery copy, and this question comes back next time the app opens.</p>');
+  $('restoreRecovery').onclick=async()=>{
+    const restored=structuredClone(copy);delete restored.recoveryAt;
+    state=restored;restorePending=false;await save();closeModal();selectedId=state.characters[0]?.id||null;render();
+    toast('Restored '+countText(c)+'.');if(syncConfig()?.token)syncNow({quiet:true});
+  };
+  $('restoreLater').onclick=()=>closeModal();
 }
 init().catch(error=>{$('main').innerHTML='<div class="page"><div class="notice">Could not load the armory: '+esc(error.message)+'</div></div>'});

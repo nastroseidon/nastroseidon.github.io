@@ -1,8 +1,19 @@
 {
- "version": "0.20.0",
+ "version": "0.20.1",
  "date": "2026-11-29",
- "summary": "Bulk scan with keep or salvage ratings, stash space (7 tabs of 50), and scans return to where you started",
+ "summary": "Fix: a failed database read could replace the saved armory with an empty one; recovery copy and smaller bulk photos",
  "entries": [
+  {
+   "version": "0.20.1",
+   "date": "2026-11-29",
+   "summary": "Fix: a failed database read could replace the saved armory with an empty one; recovery copy and smaller bulk photos",
+   "details": [
+    "What went wrong: when Safari failed to read the saved armory once (it can happen on iPhone after a big save, such as a bulk scan of many full-size photos, or when iOS frees memory), the app took it for a new install and saved the empty starter armory over the user's characters, builds and stash.",
+    "A failed read never writes anything now: the app retries the read, and if the database still doesn't answer it shows \"Your saved armory couldn’t be opened. Nothing has been changed or deleted\" with Try again, and refuses to save until the app is reopened. Sync doesn't run either, so an empty armory can't be pushed to the sync repository.",
+    "Recovery copy: the app keeps a second, photo-free copy of the armory on the device, updated a few seconds after each change. An empty armory never replaces a recovery copy that has data. If the armory opens empty while the recovery copy has data, the app offers Restore (with the date and how many characters, builds and items it holds).",
+    "Smaller bulk scan photos: kept items from a bulk scan store the full photo at most 1280 px on its long side (the item close-up is unchanged), so a scan of 10 or more items no longer makes one huge save. A failed save now says that change wasn't saved and that earlier data is still on the device."
+   ]
+  },
   {
    "version": "0.20.0",
    "date": "2026-11-29",
@@ -79,15 +90,6 @@
    "summary": "Needs list split into Equipment, Jewelry, and Charms & Seals",
    "details": [
     "Needs tab (phone and desktop) is now in sections: Equipment (weapon and armor), Jewelry (rings and amulet), Charms & Seals, then any other goals. Each section has a count. Inside a section items stay in priority order and keep their overall #rank, so you can still see what matters most across the whole list. The Missing / Upgrades filters hide any section with nothing left to show."
-   ]
-  },
-  {
-   "version": "0.15.0",
-   "date": "2026-11-27",
-   "summary": "Compare a charm against every charm slot, with set-bonus warnings",
-   "details": [
-    "Replace which charm? Scanning a charm or comparing a saved one (phone and desktop) now shows every filled charm slot plus the first open one. Each card shows that charm's set, its build score and how many points the new charm would add. Tap a card to compare against it. The scores, affix table, verdict and Equip button follow your pick, and equipping puts the charm in that slot. Before, charms were only ever compared with Charm 1.",
-    "Set-bonus warnings: a card warns when swapping that charm out would break a talisman set bonus the build lists (for example \"Breaks Word of the Blood Binder 2-piece bonus\"), or would leave a set the build doesn't list with fewer pieces. It also shows when the new charm would complete a bonus. The best-swap pick avoids breaking a bonus unless the score gain is large."
    ]
   }
  ]
