@@ -197,11 +197,14 @@
 
       const dealerCards = round ? round.dealer : [];
       renderHand($('#dealer'), dealerCards, hideHole);
-      $('#dealer-label').textContent = hideHole
-        ? `Dealer · ${score([dealerCards[0]]).total}+`
-        : `Dealer · ${totalText(dealerCards)}`;
+      $('#dealer-label').textContent = !dealerCards.length
+        ? 'Dealer'
+        : hideHole
+          ? `Dealer · ${score([dealerCards[0]]).total}+`
+          : `Dealer · ${totalText(dealerCards)}`;
       renderHand($('#player'), round ? round.player : []);
-      $('#player-label').textContent = `You · ${totalText(round ? round.player : [])}`;
+      const pc = round ? round.player : [];
+      $('#player-label').textContent = pc.length ? `You · ${totalText(pc)}` : 'You';
 
       const bet = inBet ? pendingBet : round.bet;
       $('#bet').textContent = '$' + bet;
