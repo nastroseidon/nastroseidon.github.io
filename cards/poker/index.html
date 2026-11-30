@@ -13,75 +13,66 @@
   <link rel="stylesheet" href="/cards/shared/cards.css" />
   <title>Three Card Poker | Cards</title>
   <style>
-    .controls { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
-    .bets { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .zone.wide { grid-column: 1 / -1; }
-    .hand-name { text-align: center; font-weight: 700; color: var(--gold); min-height: 1.3em; margin: 4px 0; }
+    .board .dealer-area, .board .player-area { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    .hand-name { text-align: center; font-weight: 700; color: var(--gold); min-height: 1.2em; font-size: clamp(0.75rem, 2.2vh, 0.95rem); }
+    .bets { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(4px, 1vh, 10px); }
   </style>
 </head>
-<body>
+<body class="fit">
   <main>
     <header class="topbar">
-      <a class="back" href="/cards/">&larr; All games</a>
+      <a class="back" href="/cards/">&larr; Games</a>
       <h1>Three Card Poker</h1>
       <div class="bankroll" aria-live="polite">Credits: $<span id="bank">0</span></div>
+      <button class="btn small" type="button" data-rules="rules">Rules</button>
     </header>
-
-    <section class="table" aria-label="Three Card Poker table">
-      <div class="status" id="status" role="status" aria-live="polite"></div>
-
-      <div class="label">Dealer</div>
-      <div class="hand-row" id="dealer"></div>
-      <div class="hand-name" id="dealer-name"></div>
-
-      <div class="label">You</div>
-      <div class="hand-row" id="player"></div>
-      <div class="hand-name" id="player-name"></div>
-
-      <div class="bets">
-        <button class="zone" data-bet="ante" type="button">
-          <span class="zname">Ante</span>
-          <span class="zpay">Required. Play or fold after you see your cards.</span>
-          <span class="zamt" id="amt-ante"></span>
-        </button>
-        <button class="zone" data-bet="pair" type="button">
-          <span class="zname">Pair Plus</span>
-          <span class="zpay">Optional. Pays on your hand alone.</span>
-          <span class="zamt" id="amt-pair"></span>
-        </button>
-      </div>
-
-      <div class="controls">
-        <div class="chips" role="group" aria-label="Bet size">
-          <button class="chip" data-chip="5" type="button">$5</button>
-          <button class="chip selected" data-chip="10" type="button">$10</button>
-          <button class="chip" data-chip="25" type="button">$25</button>
-          <button class="chip" data-chip="100" type="button">$100</button>
+    <div class="game-area">
+      <section class="board table" aria-label="Three Card Poker table">
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+        <div class="dealer-area">
+          <div class="label">Dealer</div>
+          <div class="hand-row" id="dealer"></div>
+          <div class="hand-name" id="dealer-name"></div>
         </div>
+        <div class="bets">
+          <button class="zone" data-bet="ante" type="button"><span class="zname">Ante</span><span class="zpay">Required</span><span class="zamt" id="amt-ante"></span></button>
+          <button class="zone" data-bet="pair" type="button"><span class="zname">Pair Plus</span><span class="zpay">Optional</span><span class="zamt" id="amt-pair"></span></button>
+        </div>
+        <div class="player-area">
+          <div class="hand-row" id="player"></div>
+          <div class="hand-name" id="player-name"></div>
+        </div>
+      </section>
+      <aside class="side">
+          <div class="chips" role="group" aria-label="Bet size">
+            <button class="chip" data-chip="5" type="button">$5</button>
+            <button class="chip selected" data-chip="10" type="button">$10</button>
+            <button class="chip" data-chip="25" type="button">$25</button>
+            <button class="chip" data-chip="100" type="button">$100</button>
+          </div>
         <div class="actions" id="bet-actions">
           <button class="btn" id="clear" type="button">Clear bets</button>
           <button class="btn primary" id="deal" type="button">Deal</button>
         </div>
         <div class="actions" id="play-actions" hidden>
           <button class="btn" id="fold" type="button">Fold</button>
-          <button class="btn primary" id="play" type="button">Play (match ante)</button>
+          <button class="btn primary" id="play" type="button">Play</button>
         </div>
-      </div>
-    </section>
-
-    <details>
-      <summary>How it plays</summary>
+      </aside>
+    </div>
+    <dialog id="rules" class="rules" aria-labelledby="rules-title">
+      <h2 id="rules-title">How it plays</h2>
       <ul>
-        <li>Place an Ante, optionally a Pair Plus, then press Deal. You and the dealer each get three cards.</li>
-        <li>Pair Plus pays on your hand alone: straight flush 40 to 1, three of a kind 30 to 1, straight 6 to 1, flush 3 to 1, pair 1 to 1.</li>
-        <li>Then choose Play (put up a bet equal to your ante) or Fold (forfeit the ante).</li>
-        <li>The dealer qualifies with a queen high or better. If not, your ante pays 1 to 1 and your Play bet is returned.</li>
-        <li>If the dealer qualifies, the better hand wins. Ante and Play both pay 1 to 1, and ties push.</li>
-        <li>Ante bonus: a straight pays 1 to 1, three of a kind 4 to 1, and a straight flush 5 to 1. This is paid on your hand whether you play or fold.</li>
+          <li>Place an Ante, optionally a Pair Plus, then Deal. You and the dealer each get three cards.</li>
+          <li>Pair Plus pays on your hand alone: straight flush 40 to 1, three of a kind 30 to 1, straight 6 to 1, flush 3 to 1, pair 1 to 1.</li>
+          <li>Then Play (match your ante) or Fold (forfeit the ante).</li>
+          <li>The dealer qualifies with queen high or better. If not, your ante pays 1 to 1 and Play pushes.</li>
+          <li>If the dealer qualifies, the better hand wins. Ties push.</li>
+          <li>Ante bonus: straight 1 to 1, three of a kind 4 to 1, straight flush 5 to 1, paid whether you play or fold.</li>
       </ul>
-    </details>
-
-    <p class="note">Play money only. Credits are shared with the other games.</p>
+      <p class="hint" style="margin:0 0 8px;color:var(--muted);font-size:.85rem;">Play money only. Credits are shared with the other games.</p>
+      <form method="dialog"><button class="btn primary" type="submit">Close</button></form>
+    </dialog>
   </main>
 
   <script src="/cards/shared/cards.js"></script>

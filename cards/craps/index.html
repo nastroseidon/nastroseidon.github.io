@@ -13,89 +13,73 @@
   <link rel="stylesheet" href="/cards/shared/cards.css" />
   <title>Craps | Cards</title>
   <style>
-    .dice { display: flex; justify-content: center; gap: 18px; min-height: 96px; align-items: center; margin-bottom: 12px; }
+    .dice { display: flex; justify-content: center; gap: clamp(8px, 2.5vh, 18px); align-items: center; }
     .die {
-      width: 70px; height: 70px; background: #fff; border-radius: 14px;
+      width: clamp(40px, 12.5vh, 70px); height: clamp(40px, 12.5vh, 70px); background: #fff; border-radius: 12px;
       display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
-      padding: 10px; box-shadow: 0 6px 0 #c9cdd6, 0 12px 22px rgba(0, 0, 0, 0.45);
+      padding: clamp(5px, 1.4vh, 10px); box-shadow: 0 5px 0 #c9cdd6, 0 10px 18px rgba(0, 0, 0, 0.45);
     }
     .die.rolling { animation: shake 0.5s linear infinite; }
     @keyframes shake {
       0% { transform: rotate(0deg); } 25% { transform: rotate(-18deg); }
       50% { transform: rotate(18deg); } 75% { transform: rotate(-9deg); } 100% { transform: rotate(0deg); }
     }
-    .pip { width: 12px; height: 12px; border-radius: 50%; background: #111; align-self: center; justify-self: center; visibility: hidden; }
+    .pip { width: 60%; height: 60%; border-radius: 50%; background: #111; align-self: center; justify-self: center; visibility: hidden; }
     .pip.on { visibility: visible; }
-    .phase { text-align: center; font-size: 0.98rem; color: #d9f5e6; margin-bottom: 8px; min-height: 1.4em; }
-    .bets { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .phase { text-align: center; font-size: clamp(0.8rem, 2.3vh, 0.98rem); color: #d9f5e6; min-height: 1.2em; }
+    .bets { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(4px, 1vh, 10px); }
     .bets .zone.wide { grid-column: 1 / -1; }
-    .controls { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
   </style>
 </head>
-<body>
+<body class="fit">
   <main>
     <header class="topbar">
-      <a class="back" href="/cards/">&larr; All games</a>
+      <a class="back" href="/cards/">&larr; Games</a>
       <h1>Craps</h1>
       <div class="bankroll" aria-live="polite">Credits: $<span id="bank">0</span></div>
+      <button class="btn small" type="button" data-rules="rules">Rules</button>
     </header>
-
-    <section class="table" aria-label="Craps table">
-      <div class="phase" id="phase"></div>
-      <div class="status" id="status" role="status" aria-live="polite"></div>
-
-      <div class="dice">
-        <div class="die" id="die1" aria-label="Die 1"></div>
-        <div class="die" id="die2" aria-label="Die 2"></div>
-      </div>
-
-      <div class="bets">
-        <button class="zone" data-bet="pass" type="button">
-          <span class="zname">Pass Line</span>
-          <span class="zpay">Pays 1 to 1</span>
-          <span class="zamt" id="amt-pass"></span>
-        </button>
-        <button class="zone" data-bet="dontPass" type="button">
-          <span class="zname">Don't Pass</span>
-          <span class="zpay">Pays 1 to 1</span>
-          <span class="zamt" id="amt-dontPass"></span>
-        </button>
-        <button class="zone wide" data-bet="field" type="button">
-          <span class="zname">Field</span>
-          <span class="zpay">Wins on 2, 3, 4, 9, 10, 11, 12 &middot; 2 pays 2 to 1, 12 pays 3 to 1</span>
-          <span class="zamt" id="amt-field"></span>
-        </button>
-      </div>
-
-      <div class="controls">
-        <div class="chips" role="group" aria-label="Bet size">
-          <button class="chip" data-chip="5" type="button">$5</button>
-          <button class="chip selected" data-chip="10" type="button">$10</button>
-          <button class="chip" data-chip="25" type="button">$25</button>
-          <button class="chip" data-chip="100" type="button">$100</button>
+    <div class="game-area">
+      <section class="board table" aria-label="Craps table">
+        <div class="phase" id="phase"></div>
+        <div class="dice">
+          <div class="die" id="die1" aria-label="Die 1"></div>
+          <div class="die" id="die2" aria-label="Die 2"></div>
         </div>
+        <div class="bets">
+          <button class="zone" data-bet="pass" type="button"><span class="zname">Pass Line</span><span class="zpay">Pays 1 to 1</span><span class="zamt" id="amt-pass"></span></button>
+          <button class="zone" data-bet="dontPass" type="button"><span class="zname">Don't Pass</span><span class="zpay">Pays 1 to 1</span><span class="zamt" id="amt-dontPass"></span></button>
+          <button class="zone wide" data-bet="field" type="button"><span class="zname">Field</span><span class="zpay">Wins on 2, 3, 4, 9, 10, 11, 12 &middot; 2 pays 2 to 1, 12 pays 3 to 1</span><span class="zamt" id="amt-field"></span></button>
+        </div>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+      </section>
+      <aside class="side">
+          <div class="chips" role="group" aria-label="Bet size">
+            <button class="chip" data-chip="5" type="button">$5</button>
+            <button class="chip selected" data-chip="10" type="button">$10</button>
+            <button class="chip" data-chip="25" type="button">$25</button>
+            <button class="chip" data-chip="100" type="button">$100</button>
+          </div>
         <div class="actions">
           <button class="btn" id="clear" type="button">Clear bets</button>
           <button class="btn primary" id="roll" type="button">Roll dice</button>
         </div>
-      </div>
-
-      <div class="history" id="history" aria-label="Recent rolls"></div>
-    </section>
-
-    <details>
-      <summary>How it plays</summary>
+        <div class="history" id="history" aria-label="Recent rolls"></div>
+      </aside>
+    </div>
+    <dialog id="rules" class="rules" aria-labelledby="rules-title">
+      <h2 id="rules-title">How it plays</h2>
       <ul>
-        <li><strong>Come-out roll:</strong> a 7 or 11 wins the Pass Line. 2, 3 or 12 loses it. Any other number (4, 5, 6, 8, 9, 10) becomes the point.</li>
-        <li><strong>Point phase:</strong> roll the point again to win the Pass Line. Roll a 7 first and it loses. Other numbers do nothing.</li>
-        <li><strong>Don't Pass:</strong> the opposite of Pass Line, except a 12 on the come-out is a push (your bet is returned).</li>
-        <li><strong>Line bets</strong> (Pass Line and Don't Pass) are locked once a point is set. You can only have one line bet at a time.</li>
-        <li><strong>Field:</strong> resolves on every roll and is cleared afterwards, so place it again before each roll if you want it.</li>
-        <li>No odds bets or other proposition bets are included.</li>
+          <li>Come-out roll: a 7 or 11 wins the Pass Line. 2, 3 or 12 loses it. Any other number becomes the point.</li>
+          <li>Point phase: roll the point again to win the Pass Line. A 7 first loses.</li>
+          <li>Don't Pass is the opposite, except a 12 on the come-out is a push.</li>
+          <li>Line bets are locked once a point is set. Only one line bet at a time.</li>
+          <li>Field resolves on every roll, so place it again before each roll.</li>
+          <li>No odds or proposition bets.</li>
       </ul>
-    </details>
-
-    <p class="note">Play money only. Credits are shared with the other games.</p>
+      <p class="hint" style="margin:0 0 8px;color:var(--muted);font-size:.85rem;">Play money only. Credits are shared with the other games.</p>
+      <form method="dialog"><button class="btn primary" type="submit">Close</button></form>
+    </dialog>
   </main>
 
   <script src="/cards/shared/cards.js"></script>

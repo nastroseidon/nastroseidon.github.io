@@ -14,110 +14,93 @@
   <title>Roulette | Cards</title>
   <style>
     .result {
-      width: 84px; height: 84px; margin: 4px auto 12px; border-radius: 50%;
+      width: clamp(52px, 14vh, 84px); height: clamp(52px, 14vh, 84px); margin: 0 auto; border-radius: 50%;
       display: flex; align-items: center; justify-content: center;
-      font-size: 2rem; font-weight: 800; color: #fff; border: 4px solid #f5c96a;
-      background: #1b2a4a; font-variant-numeric: tabular-nums;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+      font-size: clamp(1.1rem, 3.6vh, 2rem); font-weight: 800; color: #fff; border: 4px solid #f5c96a;
+      background: #1b2a4a; font-variant-numeric: tabular-nums; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
     }
     .result.red { background: #b3223a; }
     .result.black { background: #111; }
     .result.green { background: #0b7a3c; }
     .result.spinning { animation: pulse 0.25s linear infinite; }
     @keyframes pulse { 50% { transform: scale(1.06); } }
-
     .numgrid {
       display: grid;
-      grid-template-columns: 30px repeat(12, minmax(0, 1fr));
-      grid-auto-rows: 36px;
-      gap: 3px;
-      margin-bottom: 10px;
+      grid-template-columns: clamp(20px, 4.5vw, 30px) repeat(12, minmax(0, 1fr));
+      grid-auto-rows: clamp(20px, 5.6vh, 36px);
+      gap: 2px;
     }
     .num {
-      appearance: none; border: 1px solid rgba(255, 255, 255, 0.6); border-radius: 6px;
-      color: #fff; font: inherit; font-size: 0.85rem; font-weight: 700; padding: 0;
+      appearance: none; border: 1px solid rgba(255, 255, 255, 0.6); border-radius: 5px;
+      color: #fff; font: inherit; font-size: clamp(0.65rem, 1.9vh, 0.85rem); font-weight: 700; padding: 0;
       cursor: pointer; font-variant-numeric: tabular-nums; position: relative; min-width: 0;
     }
     .num.red { background: #b3223a; }
     .num.black { background: #1d1d1d; }
-    .num.zero { grid-row: 1 / 4; grid-column: 1; background: #0b7a3c; font-size: 0.95rem; }
+    .num.zero { grid-row: 1 / 4; grid-column: 1; background: #0b7a3c; font-size: clamp(0.75rem, 2.2vh, 0.95rem); }
     .num .amt {
-      position: absolute; bottom: -1px; right: 1px; font-size: 0.55rem; color: var(--gold);
+      position: absolute; bottom: -1px; right: 1px; font-size: 0.5rem; color: var(--gold);
       background: rgba(0, 0, 0, 0.6); border-radius: 4px; padding: 0 2px; line-height: 1.2;
     }
     .num:disabled { opacity: 0.55; cursor: not-allowed; }
-
-    .outside { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
-    .outside .zone { min-height: 52px; padding: 8px 4px; }
-    .outside .zone .zname { font-size: 0.9rem; }
-    .outside .zone .zpay { font-size: 0.72rem; }
-    .outside .zone.wide-2 { grid-column: span 2; }
+    .outside { display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(3px, 0.8vh, 6px); }
+    .outside .zone { min-height: clamp(34px, 7vh, 52px); padding: 3px 4px; }
     .outside .zone.red-bet { background: rgba(179, 34, 58, 0.55); }
     .outside .zone.black-bet { background: rgba(0, 0, 0, 0.45); }
-
-    .controls { margin-top: 14px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
-    @media (max-width: 480px) {
-      .numgrid { grid-template-columns: 24px repeat(12, minmax(0, 1fr)); grid-auto-rows: 32px; gap: 2px; }
-      .num { font-size: 0.72rem; }
-      .outside { grid-template-columns: repeat(2, 1fr); }
-      .outside .zone.wide-2 { grid-column: span 2; }
-    }
   </style>
 </head>
-<body>
+<body class="fit">
   <main>
     <header class="topbar">
-      <a class="back" href="/cards/">&larr; All games</a>
+      <a class="back" href="/cards/">&larr; Games</a>
       <h1>Roulette</h1>
       <div class="bankroll" aria-live="polite">Credits: $<span id="bank">0</span></div>
+      <button class="btn small" type="button" data-rules="rules">Rules</button>
     </header>
-
-    <section class="table" aria-label="Roulette table">
-      <div class="status" id="status" role="status" aria-live="polite"></div>
-      <div class="result" id="result" aria-label="Last result">&ndash;</div>
-
-      <div class="numgrid" id="numgrid" aria-label="Numbers"></div>
-
-      <div class="outside" id="outside">
-        <button class="zone red-bet" data-bet="red" type="button"><span class="zname">Red</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
-        <button class="zone black-bet" data-bet="black" type="button"><span class="zname">Black</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
-        <button class="zone" data-bet="odd" type="button"><span class="zname">Odd</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
-        <button class="zone" data-bet="even" type="button"><span class="zname">Even</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
-        <button class="zone" data-bet="low" type="button"><span class="zname">1 to 18</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
-        <button class="zone" data-bet="high" type="button"><span class="zname">19 to 36</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
-        <button class="zone" data-bet="d1" type="button"><span class="zname">1st 12</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
-        <button class="zone" data-bet="d2" type="button"><span class="zname">2nd 12</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
-        <button class="zone" data-bet="d3" type="button"><span class="zname">3rd 12</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
-        <button class="zone" data-bet="c1" type="button"><span class="zname">Column 1</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
-        <button class="zone" data-bet="c2" type="button"><span class="zname">Column 2</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
-        <button class="zone" data-bet="c3" type="button"><span class="zname">Column 3</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
-      </div>
-
-      <div class="controls">
-        <div class="chips" role="group" aria-label="Bet size">
-          <button class="chip" data-chip="5" type="button">$5</button>
-          <button class="chip selected" data-chip="10" type="button">$10</button>
-          <button class="chip" data-chip="25" type="button">$25</button>
-          <button class="chip" data-chip="100" type="button">$100</button>
+    <div class="game-area">
+      <section class="board table" aria-label="Roulette table">
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+        <div class="numgrid" id="numgrid" aria-label="Numbers"></div>
+        <div class="outside">
+          <button class="zone red-bet" data-bet="red" type="button"><span class="zname">Red</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
+          <button class="zone black-bet" data-bet="black" type="button"><span class="zname">Black</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
+          <button class="zone" data-bet="odd" type="button"><span class="zname">Odd</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
+          <button class="zone" data-bet="even" type="button"><span class="zname">Even</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
+          <button class="zone" data-bet="low" type="button"><span class="zname">1 to 18</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
+          <button class="zone" data-bet="high" type="button"><span class="zname">19 to 36</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
+          <button class="zone" data-bet="d1" type="button"><span class="zname">1st 12</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
+          <button class="zone" data-bet="d2" type="button"><span class="zname">2nd 12</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
+          <button class="zone" data-bet="d3" type="button"><span class="zname">3rd 12</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
+          <button class="zone" data-bet="c1" type="button"><span class="zname">Col 1</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
+          <button class="zone" data-bet="c2" type="button"><span class="zname">Col 2</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
+          <button class="zone" data-bet="c3" type="button"><span class="zname">Col 3</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
         </div>
+      </section>
+      <aside class="side">
+        <div class="result" id="result" aria-label="Last result">&ndash;</div>
+          <div class="chips" role="group" aria-label="Bet size">
+            <button class="chip" data-chip="5" type="button">$5</button>
+            <button class="chip selected" data-chip="10" type="button">$10</button>
+            <button class="chip" data-chip="25" type="button">$25</button>
+            <button class="chip" data-chip="100" type="button">$100</button>
+          </div>
         <div class="actions">
           <button class="btn" id="clear" type="button">Clear bets</button>
           <button class="btn primary" id="spin" type="button">Spin</button>
         </div>
-      </div>
-    </section>
-
-    <details>
-      <summary>How it plays</summary>
+      </aside>
+    </div>
+    <dialog id="rules" class="rules" aria-labelledby="rules-title">
+      <h2 id="rules-title">How it plays</h2>
       <ul>
-        <li>Tap a number to bet on that number alone (pays 35 to 1), or tap an outside bet.</li>
-        <li>Red, black, odd, even, 1 to 18 and 19 to 36 pay 1 to 1. Dozens and columns pay 2 to 1.</li>
-        <li>This is a European wheel with a single zero. The zero is not red, black, odd, even, or in any dozen or column, so outside bets lose on it.</li>
-        <li>You can place bets on several spots before you spin. Bets are cleared after each spin.</li>
+          <li>Tap a number to bet on it alone (pays 35 to 1), or tap an outside bet.</li>
+          <li>Red, black, odd, even, 1 to 18 and 19 to 36 pay 1 to 1. Dozens and columns pay 2 to 1.</li>
+          <li>European wheel with a single zero. Outside bets lose on zero.</li>
+          <li>Bets stay down until you spin, then clear after each spin.</li>
       </ul>
-    </details>
-
-    <p class="note">Play money only. Credits are shared with the other games.</p>
+      <p class="hint" style="margin:0 0 8px;color:var(--muted);font-size:.85rem;">Play money only. Credits are shared with the other games.</p>
+      <form method="dialog"><button class="btn primary" type="submit">Close</button></form>
+    </dialog>
   </main>
 
   <script src="/cards/shared/cards.js"></script>
