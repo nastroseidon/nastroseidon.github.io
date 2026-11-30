@@ -42,6 +42,14 @@
     if (btn) btn.hidden = true;
   });
 
+  // Buttons with data-rules="id" open the matching <dialog>.
+  document.addEventListener('click', function (e) {
+    var opener = e.target.closest && e.target.closest('[data-rules]');
+    if (!opener) return;
+    var dlg = document.getElementById(opener.getAttribute('data-rules'));
+    if (dlg && dlg.showModal) dlg.showModal();
+  });
+
   document.addEventListener('DOMContentLoaded', function () {
     var btn = document.getElementById('install');
     if (!btn) return;

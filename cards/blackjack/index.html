@@ -13,39 +13,40 @@
   <link rel="stylesheet" href="/cards/shared/cards.css" />
   <title>Blackjack | Cards</title>
   <style>
-    .controls { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
-    .bet-box { text-align: center; font-size: 1.05rem; color: #fff; }
+    .board .dealer-area, .board .player-area { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .bet-box { text-align: center; color: #fff; }
     .bet-box strong { color: var(--gold); font-variant-numeric: tabular-nums; }
-    .pay-note { text-align: center; font-size: 0.85rem; color: #cfe9da; margin-top: 6px; }
+    .actions.stack { flex-direction: column; }
   </style>
 </head>
-<body>
+<body class="fit">
   <main>
     <header class="topbar">
-      <a class="back" href="/cards/">&larr; All games</a>
+      <a class="back" href="/cards/">&larr; Games</a>
       <h1>Blackjack</h1>
       <div class="bankroll" aria-live="polite">Credits: $<span id="bank">0</span></div>
+      <button class="btn small" type="button" data-rules="rules">Rules</button>
     </header>
-
-    <section class="table" aria-label="Blackjack table">
-      <div class="status" id="status" role="status" aria-live="polite"></div>
-
-      <div class="label" id="dealer-label">Dealer</div>
-      <div class="hand-row" id="dealer"></div>
-
-      <div class="label" id="player-label">You</div>
-      <div class="hand-row" id="player"></div>
-
-      <div class="bet-box">Bet: <strong id="bet">$0</strong></div>
-      <div class="pay-note">Blackjack pays 3 to 2. Dealer stands on all 17s.</div>
-
-      <div class="controls">
-        <div class="chips" role="group" aria-label="Bet size">
-          <button class="chip" data-chip="5" type="button">$5</button>
-          <button class="chip selected" data-chip="10" type="button">$10</button>
-          <button class="chip" data-chip="25" type="button">$25</button>
-          <button class="chip" data-chip="100" type="button">$100</button>
+    <div class="game-area">
+      <section class="board table" aria-label="Blackjack table">
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+        <div class="dealer-area">
+          <div class="label" id="dealer-label">Dealer</div>
+          <div class="hand-row" id="dealer"></div>
         </div>
+        <div class="bet-box">Bet: <strong id="bet">$0</strong></div>
+        <div class="player-area">
+          <div class="hand-row" id="player"></div>
+          <div class="label" id="player-label">You</div>
+        </div>
+      </section>
+      <aside class="side">
+          <div class="chips" role="group" aria-label="Bet size">
+            <button class="chip" data-chip="5" type="button">$5</button>
+            <button class="chip selected" data-chip="10" type="button">$10</button>
+            <button class="chip" data-chip="25" type="button">$25</button>
+            <button class="chip" data-chip="100" type="button">$100</button>
+          </div>
         <div class="actions" id="bet-actions">
           <button class="btn" id="add-bet" type="button">Add to bet</button>
           <button class="btn" id="clear" type="button">Clear bet</button>
@@ -56,22 +57,21 @@
           <button class="btn" id="stand" type="button">Stand</button>
           <button class="btn primary" id="double" type="button">Double</button>
         </div>
-      </div>
-    </section>
-
-    <details>
-      <summary>How it plays</summary>
+      </aside>
+    </div>
+    <dialog id="rules" class="rules" aria-labelledby="rules-title">
+      <h2 id="rules-title">How it plays</h2>
       <ul>
-        <li>Your goal is to get closer to 21 than the dealer without going over.</li>
-        <li>Face cards count 10 and aces count 1 or 11, whichever helps your hand.</li>
-        <li>A natural (an ace and a 10-value card) pays 3 to 2 unless the dealer also has one, which is a push.</li>
-        <li>The dealer must hit until reaching 17 or more, and stands on all 17s.</li>
-        <li>Double down doubles your bet, takes exactly one more card, then the hand ends.</li>
-        <li>Ties push and return your bet. Splitting and insurance are not included.</li>
+          <li>Beat the dealer by getting closer to 21 without going over.</li>
+          <li>Face cards count 10. Aces count 1 or 11, whichever helps.</li>
+          <li>A natural (ace plus a 10-value card) pays 3 to 2. Two naturals push.</li>
+          <li>The dealer hits until 17 or more and stands on all 17s.</li>
+          <li>Double down doubles your bet and takes exactly one more card.</li>
+          <li>Ties push. Splitting and insurance are not included.</li>
       </ul>
-    </details>
-
-    <p class="note">Play money only. Credits are shared with the other games.</p>
+      <p class="hint" style="margin:0 0 8px;color:var(--muted);font-size:.85rem;">Play money only. Credits are shared with the other games.</p>
+      <form method="dialog"><button class="btn primary" type="submit">Close</button></form>
+    </dialog>
   </main>
 
   <script src="/cards/shared/cards.js"></script>
