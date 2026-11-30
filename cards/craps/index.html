@@ -27,8 +27,57 @@
     .pip { width: 60%; height: 60%; border-radius: 50%; background: #111; align-self: center; justify-self: center; visibility: hidden; }
     .pip.on { visibility: visible; }
     .phase { text-align: center; font-size: clamp(0.8rem, 2.3vh, 0.98rem); color: #d9f5e6; min-height: 1.2em; }
-    .bets { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(4px, 1vh, 10px); }
-    .bets .zone.wide { grid-column: 1 / -1; }
+
+    /* ---- Felt table layout (modeled on a standard craps layout) ---- */
+    .felt {
+      background:
+        radial-gradient(ellipse at 50% 35%, #2f7d52 0%, #1f5c3b 62%, #173f2a 100%);
+      border-color: #5b3416;
+      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.08), inset 0 0 40px rgba(0, 0, 0, 0.35), 0 14px 30px rgba(0, 0, 0, 0.5);
+    }
+    .felt-grid {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+      gap: clamp(4px, 1vh, 8px);
+    }
+    .felt .zone {
+      background: rgba(0, 0, 0, 0.12);
+      border: 2px solid rgba(255, 255, 255, 0.75);
+      color: #fff;
+      box-shadow: none;
+      justify-content: center;
+    }
+    .felt .zone:not(:disabled):hover { background: rgba(255, 255, 255, 0.08); }
+    .felt .zone:disabled { opacity: 0.5; }
+    .felt .zname { font-weight: 800; letter-spacing: 0.02em; }
+    .felt .zpay { color: rgba(255, 255, 255, 0.78); }
+    .felt .zamt {
+      display: inline-block; min-width: 3.2em; padding: 1px 10px; border-radius: 999px;
+      background: #111827; color: #fff; font-weight: 700; border: 2px solid #c9a646;
+    }
+    .felt .zamt:empty { display: none; }
+    .felt .dp { grid-column: 1 / -1; grid-row: 1; border-radius: 44px 44px 0 0; min-height: clamp(40px, 9vh, 58px); }
+    .felt .pass { grid-column: 1 / -1; grid-row: 5; border-radius: 0 0 44px 44px; min-height: clamp(40px, 9vh, 58px); }
+    .felt .field { grid-column: 1 / -1; grid-row: 4; border-radius: 999px; min-height: clamp(44px, 10vh, 66px); padding-left: 48px; padding-right: 48px; }
+
+    .pointrow {
+      grid-column: 1 / -1; grid-row: 2;
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: clamp(3px, 0.8vh, 6px);
+    }
+    .pt {
+      position: relative; display: grid; place-items: center; min-height: clamp(26px, 6vh, 36px);
+      border: 2px solid rgba(255, 255, 255, 0.55); border-radius: 8px;
+      color: rgba(255, 255, 255, 0.85); font-weight: 800; font-size: clamp(0.8rem, 2.3vh, 1rem);
+      font-variant-numeric: tabular-nums;
+    }
+    .pt.on {
+      background: #111; color: #fff; border-color: #fff;
+      box-shadow: 0 0 0 2px #111, 0 0 0 4px #fff, 0 4px 10px rgba(0, 0, 0, 0.5);
+    }
+    .center { grid-column: 1 / -1; grid-row: 3; display: flex; align-items: center; justify-content: center; min-height: 0; }
   </style>
 </head>
 <body class="fit">
@@ -40,16 +89,22 @@
       <button class="btn small" type="button" data-rules="rules">Rules</button>
     </header>
     <div class="game-area">
-      <section class="board table" aria-label="Craps table">
+      <section class="board table felt" aria-label="Craps table">
         <div class="phase" id="phase"></div>
-        <div class="dice">
-          <div class="die" id="die1" aria-label="Die 1"></div>
-          <div class="die" id="die2" aria-label="Die 2"></div>
-        </div>
-        <div class="bets">
-          <button class="zone" data-bet="pass" type="button"><span class="zname">Pass Line</span><span class="zpay">Pays 1 to 1</span><span class="zamt" id="amt-pass"></span></button>
-          <button class="zone" data-bet="dontPass" type="button"><span class="zname">Don't Pass</span><span class="zpay">Pays 1 to 1</span><span class="zamt" id="amt-dontPass"></span></button>
-          <button class="zone wide" data-bet="field" type="button"><span class="zname">Field</span><span class="zpay">Wins on 2, 3, 4, 9, 10, 11, 12 &middot; 2 pays 2 to 1, 12 pays 3 to 1</span><span class="zamt" id="amt-field"></span></button>
+        <div class="felt-grid">
+          <button class="zone dp" data-bet="dontPass" type="button"><span class="zname">Don't Pass</span><span class="zpay">Pays 1 to 1</span><span class="zamt" id="amt-dontPass"></span></button>
+          <div class="pointrow" aria-label="Point numbers">
+            <span class="pt" data-pt="4">4</span><span class="pt" data-pt="5">5</span><span class="pt" data-pt="6">6</span>
+            <span class="pt" data-pt="8">8</span><span class="pt" data-pt="9">9</span><span class="pt" data-pt="10">10</span>
+          </div>
+          <div class="center">
+            <div class="dice">
+              <div class="die" id="die1" aria-label="Die 1"></div>
+              <div class="die" id="die2" aria-label="Die 2"></div>
+            </div>
+          </div>
+          <button class="zone field" data-bet="field" type="button"><span class="zname">Field</span><span class="zpay">Wins on 2, 3, 4, 9, 10, 11, 12 &middot; 2 pays 2 to 1, 12 pays 3 to 1</span><span class="zamt" id="amt-field"></span></button>
+          <button class="zone pass" data-bet="pass" type="button"><span class="zname">Pass Line</span><span class="zpay">Pays 1 to 1</span><span class="zamt" id="amt-pass"></span></button>
         </div>
         <div class="status" id="status" role="status" aria-live="polite"></div>
       </section>
@@ -206,6 +261,7 @@
         ? 'Come-out roll. Place a Pass Line or Don\'t Pass bet.'
         : `Point is ${state.point}. Line bets are locked.`;
 
+      document.querySelectorAll('.pt').forEach((el) => el.classList.toggle('on', state.point === Number(el.dataset.pt)));
       const bankrupt = state.chips === 0 && totalBet(state) === 0;
       const hasBets = totalBet(state) > 0;
 
