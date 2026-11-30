@@ -46,7 +46,7 @@
     }
     .slot.filled { border-style: solid; border-color: var(--blue); color: #fff; background: rgba(114,168,255,0.15); }
     .slot.filled.neg { border-color: #ff7a8a; color: #ff9aa6; background: rgba(255,122,138,0.15); }
-    .zones { display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(4px, 1vh, 8px); width: 100%; }
+    .zones { display: grid; grid-template-columns: repeat(5, 1fr); gap: clamp(4px, 1vh, 8px); width: 100%; }
     .zones .btn { min-height: clamp(40px, 9vh, 56px); padding: 0; font-size: clamp(1rem, 3vh, 1.3rem); }
     .zones .btn.minus { background: rgba(255, 122, 138, 0.2); }
     .sb-bottom { display: flex; justify-content: center; gap: 10px; }
@@ -81,9 +81,10 @@
             <div class="score" id="score0">0</div>
             <div class="round" id="round0" aria-label="This round"></div>
             <div class="zones">
-              <button class="btn" type="button" data-p="0" data-v="10">10</button>
-              <button class="btn" type="button" data-p="0" data-v="8">8</button>
+              <button class="btn" type="button" data-p="0" data-v="0">0</button>
               <button class="btn" type="button" data-p="0" data-v="7">7</button>
+              <button class="btn" type="button" data-p="0" data-v="8">8</button>
+              <button class="btn" type="button" data-p="0" data-v="10">10</button>
               <button class="btn minus" type="button" data-p="0" data-v="-10">&minus;10</button>
             </div>
           </div>
@@ -92,9 +93,10 @@
             <div class="score" id="score1">0</div>
             <div class="round" id="round1" aria-label="This round"></div>
             <div class="zones">
-              <button class="btn" type="button" data-p="1" data-v="10">10</button>
-              <button class="btn" type="button" data-p="1" data-v="8">8</button>
+              <button class="btn" type="button" data-p="1" data-v="0">0</button>
               <button class="btn" type="button" data-p="1" data-v="7">7</button>
+              <button class="btn" type="button" data-p="1" data-v="8">8</button>
+              <button class="btn" type="button" data-p="1" data-v="10">10</button>
               <button class="btn minus" type="button" data-p="1" data-v="-10">&minus;10</button>
             </div>
           </div>
@@ -111,7 +113,7 @@
   <script src="/cards/shared/cards.js"></script>
   <script>
     // ---------- Scoring logic (no DOM access) ----------
-    // Each player takes 4 shots per round. Each shot is worth 10, 8, 7 or -10.
+    // Each player takes 4 shots per round. Each shot is worth 0, 7, 8, 10 or -10.
     // The round total is added to the score when the 4th shot is entered.
     // Scores may go negative.
     const SHOTS_PER_ROUND = 4;
