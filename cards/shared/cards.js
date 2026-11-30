@@ -4,7 +4,7 @@
   'use strict';
 
   var START_CHIPS = 1000;
-  var KEY = 'cards-credits-v1';
+  var KEY = 'cards-credits-v2'; // v2 ignores balances saved by the earlier buggy build
 
   var Bank = {
     get: function () {
