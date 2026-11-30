@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b14" />
+  <meta name="description" content="Shuffleboard scoreboard for two players. First to 50 or 75." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Shuffleboard" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/cards/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/cards/icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/cards/shared/cards.css" />
+  <title>Shuffleboard | Cards</title>
+  <style>
+    .sb { justify-content: flex-start; }
+    .sb-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+    .seg button {
+      appearance: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 700;
+      min-height: 36px; padding: 0 14px; cursor: pointer;
+    }
+    .seg button.on { background: linear-gradient(90deg, var(--blue), var(--purple)); color: #070b14; }
+    .sb-status { text-align: center; font-size: clamp(0.8rem, 2.4vh, 1rem); color: #d9f5e6; min-height: 1.3em; width: 100%; }
+    .sb-players { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: clamp(6px, 1.5vh, 12px); }
+    .player {
+      min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      background: rgba(0, 0, 0, 0.22); border: 2px solid rgba(255, 255, 255, 0.35); border-radius: 16px;
+      padding: clamp(6px, 1.5vh, 12px) 8px;
+    }
+    .player.leading { border-color: var(--gold); }
+    .name {
+      width: 100%; text-align: center; background: transparent; border: 0; border-bottom: 1px dashed rgba(255,255,255,0.4);
+      color: #fff; font: inherit; font-weight: 700; font-size: clamp(0.9rem, 2.6vh, 1.1rem); padding: 4px; min-height: 36px;
+      -webkit-user-select: text; user-select: text;
+    }
+    .score {
+      font-size: clamp(48px, 20vh, 150px); font-weight: 800; line-height: 1; color: #fff;
+      font-variant-numeric: tabular-nums; min-height: 1em;
+    }
+    .adds { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(4px, 1vh, 8px); width: 100%; }
+    .adds .btn { min-height: clamp(40px, 9vh, 56px); padding: 0; font-size: clamp(1rem, 3vh, 1.3rem); }
+    .adds .btn.minus { background: rgba(255, 122, 138, 0.2); }
+    .sb-bottom { display: flex; justify-content: center; gap: 10px; }
+    .sb-bottom .btn { min-height: 40px; padding: 0 16px; }
+    @media (orientation: landscape) and (max-height: 620px) {
+      .sb-top { justify-content: space-between; flex-wrap: nowrap; }
+      .sb-status { width: auto; flex: 1; text-align: left; }
+    }
+  </style>
+</head>
+<body class="fit">
+  <main>
+    <header class="topbar">
+      <a class="back" href="/cards/">&larr; Games</a>
+      <h1>Shuffleboard</h1>
+      <div class="bankroll" aria-hidden="true"></div>
+    </header>
+
+    <div class="game-area">
+      <section class="board sb" aria-label="Shuffleboard scoreboard">
+        <div class="sb-top">
+          <div class="seg" role="group" aria-label="Game to">
+            <button type="button" data-target="50" class="on">To 50</button>
+            <button type="button" data-target="75">To 75</button>
+          </div>
+          <div class="sb-status" id="status" role="status" aria-live="polite"></div>
+        </div>
+
+        <div class="sb-players">
+          <div class="player" id="p0">
+            <input class="name" id="name0" maxlength="14" aria-label="Player 1 name" value="Player 1" />
+            <div class="score" id="score0">0</div>
+            <div class="adds">
+              <button class="btn" type="button" data-p="0" data-pts="1">+1</button>
+              <button class="btn" type="button" data-p="0" data-pts="2">+2</button>
+              <button class="btn" type="button" data-p="0" data-pts="3">+3</button>
+              <button class="btn" type="button" data-p="0" data-pts="4">+4</button>
+              <button class="btn minus" type="button" data-p="0" data-pts="-1">&minus;1</button>
+              <button class="btn minus" type="button" data-p="0" data-pts="-2">&minus;2</button>
+            </div>
+          </div>
+          <div class="player" id="p1">
+            <input class="name" id="name1" maxlength="14" aria-label="Player 2 name" value="Player 2" />
+            <div class="score" id="score1">0</div>
+            <div class="adds">
+              <button class="btn" type="button" data-p="1" data-pts="1">+1</button>
+              <button class="btn" type="button" data-p="1" data-pts="2">+2</button>
+              <button class="btn" type="button" data-p="1" data-pts="3">+3</button>
+              <button class="btn" type="button" data-p="1" data-pts="4">+4</button>
+              <button class="btn minus" type="button" data-p="1" data-pts="-1">&minus;1</button>
+              <button class="btn minus" type="button" data-p="1" data-pts="-2">&minus;2</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sb-bottom">
+          <button class="btn" id="undo" type="button">Undo</button>
+          <button class="btn primary" id="reset" type="button">New game</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/cards/shared/cards.js"></script>
+  <script>
+    // ---------- Scoring logic (no DOM access) ----------
+    function freshGame(target, names) {
+      return { target, names: names || ['Player 1', 'Player 2'], scores: [0, 0], history: [] };
+    }
+
+    // Winner index, or -1. A player wins by reaching the target while strictly ahead.
+    function winnerOf(g) {
+      const [a, b] = g.scores;
+      if (a >= g.target && a > b) return 0;
+      if (b >= g.target && b > a) return 1;
+      return -1;
+    }
+
+    // Applies points to one player. Scores never drop below 0. Returns the applied change.
+    function addPoints(g, p, pts) {
+      const before = g.scores[p];
+      g.scores[p] = Math.max(0, before + pts);
+      const applied = g.scores[p] - before;
+      g.history.push({ p, applied });
+      return applied;
+    }
+
+    function undoLast(g) {
+      const last = g.history.pop();
+      if (!last) return false;
+      g.scores[last.p] -= last.applied;
+      return true;
+    }
+
+    // ---------- Browser layer ----------
+    const KEY = 'cards-shuffleboard-v1';
+    const $ = (sel) => document.querySelector(sel);
+
+    function load() {
+      try {
+        const v = JSON.parse(localStorage.getItem(KEY));
+        if (v && Array.isArray(v.scores) && v.scores.length === 2 && (v.target === 50 || v.target === 75)) return v;
+      } catch (e) { /* fall through */ }
+      return freshGame(50);
+    }
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(g)); } catch (e) { /* storage blocked */ } }
+
+    let g = load();
+
+    function render() {
+      const w = winnerOf(g);
+      document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', Number(b.dataset.target) === g.target));
+      [0, 1].forEach((p) => {
+        $('#score' + p).textContent = g.scores[p];
+        $('#name' + p).value = g.names[p];
+        $('#p' + p).classList.toggle('leading', w === p || (w === -1 && g.scores[p] > g.scores[1 - p] && g.scores[p] > 0));
+      });
+      // After a win, plus buttons are disabled; minus buttons stay active so a mistake can be fixed.
+      document.querySelectorAll('.adds .btn:not(.minus)').forEach((b) => { b.disabled = w !== -1; });
+      $('#undo').disabled = g.history.length === 0;
+
+      if (w !== -1) {
+        $('#status').textContent = `${g.names[w]} wins ${g.scores[w]} to ${g.scores[1 - w]}! Undo or start a new game.`;
+      } else if (g.scores[0] >= g.target && g.scores[1] >= g.target && g.scores[0] === g.scores[1]) {
+        $('#status').textContent = `Tied at ${g.scores[0]}. Keep playing until someone pulls ahead.`;
+      } else {
+        $('#status').textContent = `First to ${g.target} wins.`;
+      }
+    }
+
+    function act(p, pts) {
+      if (winnerOf(g) !== -1 && pts > 0) return;
+      addPoints(g, p, pts);
+      save();
+      render();
+    }
+
+    document.querySelectorAll('[data-p]').forEach((b) => {
+      b.addEventListener('click', () => act(Number(b.dataset.p), Number(b.dataset.pts)));
+    });
+    document.querySelectorAll('.seg button').forEach((b) => {
+      b.addEventListener('click', () => { g.target = Number(b.dataset.target); save(); render(); });
+    });
+    [0, 1].forEach((p) => {
+      $('#name' + p).addEventListener('change', (e) => {
+        g.names[p] = e.target.value.trim() || 'Player ' + (p + 1);
+        save();
+        render();
+      });
+    });
+    $('#undo').addEventListener('click', () => { undoLast(g); save(); render(); });
+    $('#reset').addEventListener('click', () => {
+      if (g.history.length && !confirm('Start a new game? Scores will reset.')) return;
+      g = freshGame(g.target, g.names);
+      save();
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
