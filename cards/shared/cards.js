@@ -9,7 +9,9 @@
   var Bank = {
     get: function () {
       try {
-        var v = Number(localStorage.getItem(KEY));
+        var raw = localStorage.getItem(KEY);
+        if (raw === null) return START_CHIPS; // first visit: no saved balance yet
+        var v = Number(raw);
         return Number.isInteger(v) && v >= 0 ? v : START_CHIPS;
       } catch (e) { return START_CHIPS; }
     },
