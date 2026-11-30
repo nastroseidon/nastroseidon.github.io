@@ -1,0 +1,53 @@
+// Shared helpers for the /cards games: one credit balance across all games,
+// service worker registration (offline + installable), and an install button.
+(function () {
+  'use strict';
+
+  var START_CHIPS = 1000;
+  var KEY = 'cards-credits-v1';
+
+  var Bank = {
+    get: function () {
+      try {
+        var v = Number(localStorage.getItem(KEY));
+        return Number.isInteger(v) && v >= 0 ? v : START_CHIPS;
+      } catch (e) { return START_CHIPS; }
+    },
+    set: function (n) {
+      try { localStorage.setItem(KEY, String(Math.max(0, Math.floor(n)))); } catch (e) { /* storage blocked */ }
+    },
+    reset: function () { this.set(START_CHIPS); },
+    START_CHIPS: START_CHIPS
+  };
+  window.CardsBank = Bank;
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/cards/sw.js', { scope: '/cards/' }).catch(function () { /* offline install not available */ });
+    });
+  }
+
+  var deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredPrompt = e;
+    var btn = document.getElementById('install');
+    if (btn) btn.hidden = false;
+  });
+  window.addEventListener('appinstalled', function () {
+    deferredPrompt = null;
+    var btn = document.getElementById('install');
+    if (btn) btn.hidden = true;
+  });
+
+  document.addEventListener('DOMContentLoaded', function () {
+    var btn = document.getElementById('install');
+    if (!btn) return;
+    btn.hidden = true;
+    btn.addEventListener('click', function () {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.finally(function () { deferredPrompt = null; btn.hidden = true; });
+    });
+  });
+})();
