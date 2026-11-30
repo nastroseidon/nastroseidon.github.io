@@ -62,6 +62,7 @@
           </div>
         <div class="actions">
           <button class="btn" id="clear" type="button">Clear bets</button>
+          <button class="btn" id="rebet" type="button" title="Place your last bets again">Rebet</button>
           <button class="btn primary" id="roll" type="button">Roll dice</button>
         </div>
         <div class="history" id="history" aria-label="Recent rolls"></div>
@@ -175,6 +176,7 @@
     let state = newState(window.CardsBank.get());
     let selectedChip = 10;
     let rolling = false;
+    let lastBets = window.CardsLast.get('craps', emptyBets());
 
     function save() { window.CardsBank.set(state.chips); }
 
@@ -216,6 +218,8 @@
       $('#clear').disabled = rolling || state.point !== null || !hasBets;
       $('#roll').disabled = rolling || !hasBets;
       $('#roll').textContent = 'Roll dice';
+      const lastTotal = lastBets.pass + lastBets.dontPass + lastBets.field;
+      $('#rebet').disabled = rolling || state.point !== null || lastTotal === 0;
 
       const history = $('#history');
       history.innerHTML = '';
@@ -253,6 +257,8 @@
       }
       if (totalBet(state) === 0) { say('Place a bet first.'); return; }
 
+      lastBets = { pass: state.bets.pass, dontPass: state.bets.dontPass, field: state.bets.field };
+      window.CardsLast.set('craps', lastBets);
       rolling = true;
       const d1El = $('#die1');
       const d2El = $('#die2');
@@ -282,6 +288,21 @@
       }, 700);
     }
 
+    function onRebet() {
+      if (rolling || state.point !== null) return;
+      const refund = totalBet(state);
+      const cost = lastBets.pass + lastBets.dontPass + lastBets.field;
+      if (cost === 0) { say('No previous bets yet.'); return; }
+      if (cost > state.chips + refund) { say('Not enough credits to rebet.'); return; }
+      state.chips += refund;
+      state.bets = emptyBets();
+      state.chips -= cost;
+      state.bets = { pass: lastBets.pass, dontPass: lastBets.dontPass, field: lastBets.field };
+      save();
+      say('Previous bets placed.');
+      render();
+    }
+
     function onClear() {
       const res = clearBets(state);
       if (!res.ok) { say(res.msg); return; }
@@ -299,6 +320,7 @@
     });
     $('#roll').addEventListener('click', onRoll);
     $('#clear').addEventListener('click', onClear);
+    $('#rebet').addEventListener('click', onRebet);
     document.addEventListener('keydown', (e) => {
       if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); onRoll(); }
     });

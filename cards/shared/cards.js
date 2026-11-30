@@ -23,6 +23,19 @@
   };
   window.CardsBank = Bank;
 
+  // Remembers each game's last bets so the Rebet button can place them again.
+  window.CardsLast = {
+    get: function (game, fallback) {
+      try {
+        var raw = localStorage.getItem('cards-last-' + game);
+        return raw === null ? fallback : JSON.parse(raw);
+      } catch (e) { return fallback; }
+    },
+    set: function (game, value) {
+      try { localStorage.setItem('cards-last-' + game, JSON.stringify(value)); } catch (e) { /* storage blocked */ }
+    }
+  };
+
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('/cards/sw.js', { scope: '/cards/' }).catch(function () { /* offline install not available */ });

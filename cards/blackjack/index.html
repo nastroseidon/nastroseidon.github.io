@@ -50,6 +50,7 @@
         <div class="actions" id="bet-actions">
           <button class="btn" id="add-bet" type="button">Add to bet</button>
           <button class="btn" id="clear" type="button">Clear bet</button>
+          <button class="btn" id="rebet" type="button" title="Place your last bet again">Rebet</button>
           <button class="btn primary" id="deal" type="button">Deal</button>
         </div>
         <div class="actions" id="play-actions" hidden>
@@ -166,6 +167,7 @@
     let shoe = makeShoe(DECKS);
     let selectedChip = 10;
     let pendingBet = 0;
+    let lastBet = window.CardsLast.get('blackjack', 0);
 
     function save() { window.CardsBank.set(bankNow); }
 
@@ -214,6 +216,7 @@
       $('#deal').disabled = !(inBet && pendingBet > 0 && bankNow >= 0);
       $('#add-bet').disabled = !inBet || bankNow < selectedChip;
       $('#clear').disabled = !inBet || pendingBet === 0;
+      $('#rebet').disabled = !inBet || lastBet === 0;
       $('#double').disabled = !playing || round.player.length !== 2 || bankNow < round.bet;
       document.querySelectorAll('.chip').forEach((c) => { c.disabled = !inBet; });
 
@@ -256,6 +259,8 @@
       if (shoe.length < DECKS * 52 * 0.25) shoe = makeShoe(DECKS);
       round = newRound(shoe);
       round.bet = pendingBet;
+      lastBet = pendingBet;
+      window.CardsLast.set('blackjack', lastBet);
       pendingBet = 0;
       round.player.push(shoe.pop(), shoe.pop());
       round.dealer.push(shoe.pop(), shoe.pop());
@@ -314,6 +319,17 @@
       });
     });
     $('#add-bet').addEventListener('click', addToBet);
+    $('#rebet').addEventListener('click', () => {
+      if (lastBet === 0) { say('No previous bet yet.'); return; }
+      bankNow += pendingBet;
+      pendingBet = 0;
+      if (lastBet > bankNow) { say('Not enough credits to rebet.'); save(); render(); return; }
+      bankNow -= lastBet;
+      pendingBet = lastBet;
+      save();
+      say('Previous bet placed.');
+      render();
+    });
     $('#clear').addEventListener('click', clearBet);
     $('#deal').addEventListener('click', () => {
       if (bankNow === 0 && pendingBet === 0) { startRound(); return; }

@@ -86,6 +86,7 @@
           </div>
         <div class="actions">
           <button class="btn" id="clear" type="button">Clear bets</button>
+          <button class="btn" id="rebet" type="button" title="Place your last bets again">Rebet</button>
           <button class="btn primary" id="spin" type="button">Spin</button>
         </div>
       </aside>
@@ -151,6 +152,7 @@
     let bankNow = window.CardsBank.get();
     let selectedChip = 10;
     let bets = {};
+    let lastBets = window.CardsLast.get('roulette', {});
     let spinning = false;
 
     function save() { window.CardsBank.set(bankNow); }
@@ -193,6 +195,7 @@
       });
       document.querySelectorAll('.chip').forEach((c) => { c.disabled = spinning; });
       $('#clear').disabled = spinning || total() === 0;
+      $('#rebet').disabled = spinning || Object.keys(lastBets).length === 0;
       $('#spin').disabled = spinning || total() === 0;
       if (bankNow === 0 && total() === 0 && !spinning) {
         say('Out of credits. Start over with a fresh balance.');
@@ -232,6 +235,8 @@
         return;
       }
       if (total() === 0) { say('Place a bet first.'); return; }
+      lastBets = { ...bets };
+      window.CardsLast.set('roulette', lastBets);
       spinning = true;
       const result = $('#result');
       result.classList.add('spinning');
@@ -273,6 +278,19 @@
       });
     });
     $('#clear').addEventListener('click', clearBets);
+    $('#rebet').addEventListener('click', () => {
+      const keys = Object.keys(lastBets);
+      if (keys.length === 0) { say('No previous bets yet.'); return; }
+      bankNow += total();
+      bets = {};
+      const cost = Object.values(lastBets).reduce((a, b) => a + b, 0);
+      if (cost > bankNow) { say('Not enough credits to rebet.'); save(); render(); return; }
+      bankNow -= cost;
+      bets = { ...lastBets };
+      save();
+      say('Previous bets placed.');
+      render();
+    });
     $('#spin').addEventListener('click', spin);
     render();
   </script>
