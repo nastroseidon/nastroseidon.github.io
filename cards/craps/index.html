@@ -40,7 +40,7 @@
       min-height: 0;
       display: grid;
       grid-template-columns: 1fr 1fr;
-      grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+      grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
       gap: clamp(4px, 1vh, 8px);
     }
     .felt .zone {
@@ -60,7 +60,9 @@
     }
     .felt .zamt:empty { display: none; }
     .felt .dp { grid-column: 1 / -1; grid-row: 1; border-radius: 44px 44px 0 0; min-height: clamp(40px, 9vh, 58px); }
-    .felt .pass { grid-column: 1 / -1; grid-row: 5; border-radius: 0 0 44px 44px; min-height: clamp(40px, 9vh, 58px); }
+    .oddsrow { grid-column: 1 / -1; grid-row: 5; display: grid; grid-template-columns: 1fr 1fr; gap: clamp(4px, 1vh, 8px); }
+    .felt .odds, .felt .dontodds { min-height: clamp(40px, 8vh, 56px); padding: 3px 6px; border-style: dashed; }
+    .felt .pass { grid-column: 1 / -1; grid-row: 6; border-radius: 0 0 44px 44px; min-height: clamp(40px, 9vh, 58px); }
     .felt .field { grid-column: 1 / -1; grid-row: 4; border-radius: 999px; min-height: clamp(44px, 10vh, 66px); padding-left: 48px; padding-right: 48px; }
 
     .pointrow {
@@ -104,6 +106,10 @@
             </div>
           </div>
           <button class="zone field" data-bet="field" type="button"><span class="zname">Field</span><span class="zpay">Wins on 2, 3, 4, 9, 10, 11, 12 &middot; 2 pays 2 to 1, 12 pays 3 to 1</span><span class="zamt" id="amt-field"></span></button>
+          <div class="oddsrow">
+            <button class="zone odds" data-bet="odds" type="button"><span class="zname">Pass Odds</span><span class="zpay">Behind Pass Line &middot; up to 3x &middot; true odds</span><span class="zamt" id="amt-odds"></span></button>
+            <button class="zone dontodds" data-bet="dontOdds" type="button"><span class="zname">Don't Odds</span><span class="zpay">Behind Don't Pass &middot; up to 3x &middot; lay odds</span><span class="zamt" id="amt-dontOdds"></span></button>
+          </div>
           <button class="zone pass" data-bet="pass" type="button"><span class="zname">Pass Line</span><span class="zpay">Pays 1 to 1</span><span class="zamt" id="amt-pass"></span></button>
         </div>
         <div class="status" id="status" role="status" aria-live="polite"></div>
@@ -131,7 +137,9 @@
           <li>Don't Pass is the opposite, except a 12 on the come-out is a push.</li>
           <li>Line bets are locked once a point is set. Only one line bet at a time.</li>
           <li>Field resolves on every roll, so place it again before each roll.</li>
-          <li>No odds or proposition bets.</li>
+          <li>Odds open once a point is set and sit behind your line bet, up to 3x the line. Pass Odds pay true odds: 4 or 10 pay 2 to 1, 5 or 9 pay 3 to 2, 6 or 8 pay 6 to 5.</li>
+          <li>Don't Odds lay the point: 4 or 10 pay 1 to 2, 5 or 9 pay 2 to 3, 6 or 8 pay 5 to 6. Odds winnings round down to whole credits.</li>
+          <li>No proposition bets.</li>
       </ul>
       <p class="hint" style="margin:0 0 8px;color:var(--muted);font-size:.85rem;">Play money only. Credits are shared with the other games.</p>
       <form method="dialog"><button class="btn primary" type="submit">Close</button></form>
@@ -143,13 +151,37 @@
     // ---------- Game logic (no DOM access) ----------
     const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
     const FIELD_PAYOUT = { 2: 2, 3: 1, 4: 1, 9: 1, 10: 1, 11: 1, 12: 3 };
+    // Odds may not exceed this multiple of the line bet.
+    const ODDS_MAX_MULT = 3;
+    // Pass odds pay true odds for the point, as [numerator, denominator].
+    const PASS_ODDS = { 4: [2, 1], 10: [2, 1], 5: [3, 2], 9: [3, 2], 6: [6, 5], 8: [6, 5] };
+    // Don't odds (lay) pay the inverse of the true odds.
+    const LAY_ODDS = { 4: [1, 2], 10: [1, 2], 5: [2, 3], 9: [2, 3], 6: [5, 6], 8: [5, 6] };
 
-    function emptyBets() { return { pass: 0, dontPass: 0, field: 0 }; }
+    function emptyBets() { return { pass: 0, dontPass: 0, field: 0, odds: 0, dontOdds: 0 }; }
     function newState(chips) { return { chips, bets: emptyBets(), point: null, history: [] }; }
-    function totalBet(state) { return state.bets.pass + state.bets.dontPass + state.bets.field; }
+    function totalBet(state) {
+      const b = state.bets;
+      return b.pass + b.dontPass + b.field + b.odds + b.dontOdds;
+    }
+    // Winnings on a stake at odds [n, d], rounded down to whole credits.
+    function oddsProfit(stake, [n, d]) { return Math.floor(stake * n / d); }
 
     function placeBet(state, type, amount) {
       if (amount <= 0 || amount > state.chips) return { ok: false, msg: 'Not enough credits for that bet.' };
+      if (type === 'odds' || type === 'dontOdds') {
+        if (state.point === null) return { ok: false, msg: 'Odds bets open once a point is set.' };
+        const line = type === 'odds' ? state.bets.pass : state.bets.dontPass;
+        if (line === 0) {
+          return { ok: false, msg: type === 'odds' ? 'Pass Odds needs a Pass Line bet down.' : 'Don\'t Odds needs a Don\'t Pass bet down.' };
+        }
+        if (state.bets[type] + amount > line * ODDS_MAX_MULT) {
+          return { ok: false, msg: `Odds are capped at ${ODDS_MAX_MULT}x your line bet.` };
+        }
+        state.chips -= amount;
+        state.bets[type] += amount;
+        return { ok: true, msg: '' };
+      }
       if ((type === 'pass' || type === 'dontPass') && state.point !== null) {
         return { ok: false, msg: 'Line bets are locked until the point is made or a 7 is rolled.' };
       }
@@ -207,15 +239,30 @@
           msgs.push(`Point is ${total}. Roll ${total} again before a 7 to win the Pass Line.`);
         }
       } else {
-        if (total === state.point) {
+        const point = state.point;
+        if (total === point) {
           if (state.bets.pass) msgs.push(`Point made! Pass Line wins $${state.bets.pass}.`);
           if (state.bets.dontPass) msgs.push('Point made — Don\'t Pass loses.');
+          if (state.bets.odds) {
+            const p = oddsProfit(state.bets.odds, PASS_ODDS[point]);
+            state.chips += state.bets.odds + p;
+            msgs.push(`Pass odds win $${p}.`);
+            state.bets.odds = 0;
+          }
+          if (state.bets.dontOdds) { msgs.push(`Don't odds lose $${state.bets.dontOdds}.`); state.bets.dontOdds = 0; }
           settle(state, 'pass', 'win');
           state.bets.dontPass = 0;
           state.point = null;
         } else if (total === 7) {
           if (state.bets.pass) msgs.push('Seven out! Pass Line loses.');
           if (state.bets.dontPass) msgs.push(`Seven out! Don't Pass wins $${state.bets.dontPass}!`);
+          if (state.bets.odds) { msgs.push(`Pass odds lose $${state.bets.odds}.`); state.bets.odds = 0; }
+          if (state.bets.dontOdds) {
+            const p = oddsProfit(state.bets.dontOdds, LAY_ODDS[point]);
+            state.chips += state.bets.dontOdds + p;
+            msgs.push(`Don't odds win $${p}.`);
+            state.bets.dontOdds = 0;
+          }
           settle(state, 'dontPass', 'win');
           state.bets.pass = 0;
           state.point = null;
@@ -226,7 +273,7 @@
       return msgs;
     }
 
-    // ---------- Browser layer ----------
+        // ---------- Browser layer ----------
     const $ = (sel) => document.querySelector(sel);
     let state = newState(window.CardsBank.get());
     let selectedChip = 10;
@@ -257,6 +304,8 @@
       $('#amt-pass').textContent = state.bets.pass ? `$${state.bets.pass}` : '';
       $('#amt-dontPass').textContent = state.bets.dontPass ? `$${state.bets.dontPass}` : '';
       $('#amt-field').textContent = state.bets.field ? `$${state.bets.field}` : '';
+      $('#amt-odds').textContent = state.bets.odds ? `$${state.bets.odds}` : '';
+      $('#amt-dontOdds').textContent = state.bets.dontOdds ? `$${state.bets.dontOdds}` : '';
       $('#phase').textContent = state.point === null
         ? 'Come-out roll. Place a Pass Line or Don\'t Pass bet.'
         : `Point is ${state.point}. Line bets are locked.`;
@@ -268,7 +317,10 @@
       document.querySelectorAll('.zone').forEach((z) => {
         const type = z.dataset.bet;
         const lineLocked = (type === 'pass' || type === 'dontPass') && state.point !== null;
-        z.disabled = rolling || bankrupt || lineLocked;
+        let off = rolling || bankrupt || lineLocked;
+        if (type === 'odds') off = rolling || bankrupt || state.point === null || state.bets.pass === 0;
+        if (type === 'dontOdds') off = rolling || bankrupt || state.point === null || state.bets.dontPass === 0;
+        z.disabled = off;
       });
       document.querySelectorAll('.chip').forEach((c) => { c.disabled = rolling || bankrupt; });
       $('#clear').disabled = rolling || state.point !== null || !hasBets;
