@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b14" />
+  <meta name="description" content="European roulette in your browser. Play money only." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Roulette" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/cards/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/cards/icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/cards/shared/cards.css" />
+  <title>Roulette | Cards</title>
+  <style>
+    .result {
+      width: 84px; height: 84px; margin: 4px auto 12px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 2rem; font-weight: 800; color: #fff; border: 4px solid #f5c96a;
+      background: #1b2a4a; font-variant-numeric: tabular-nums;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+    .result.red { background: #b3223a; }
+    .result.black { background: #111; }
+    .result.green { background: #0b7a3c; }
+    .result.spinning { animation: pulse 0.25s linear infinite; }
+    @keyframes pulse { 50% { transform: scale(1.06); } }
+
+    .numgrid {
+      display: grid;
+      grid-template-columns: 30px repeat(12, minmax(0, 1fr));
+      grid-auto-rows: 36px;
+      gap: 3px;
+      margin-bottom: 10px;
+    }
+    .num {
+      appearance: none; border: 1px solid rgba(255, 255, 255, 0.6); border-radius: 6px;
+      color: #fff; font: inherit; font-size: 0.85rem; font-weight: 700; padding: 0;
+      cursor: pointer; font-variant-numeric: tabular-nums; position: relative; min-width: 0;
+    }
+    .num.red { background: #b3223a; }
+    .num.black { background: #1d1d1d; }
+    .num.zero { grid-row: 1 / 4; grid-column: 1; background: #0b7a3c; font-size: 0.95rem; }
+    .num .amt {
+      position: absolute; bottom: -1px; right: 1px; font-size: 0.55rem; color: var(--gold);
+      background: rgba(0, 0, 0, 0.6); border-radius: 4px; padding: 0 2px; line-height: 1.2;
+    }
+    .num:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .outside { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+    .outside .zone { min-height: 52px; padding: 8px 4px; }
+    .outside .zone .zname { font-size: 0.9rem; }
+    .outside .zone .zpay { font-size: 0.72rem; }
+    .outside .zone.wide-2 { grid-column: span 2; }
+    .outside .zone.red-bet { background: rgba(179, 34, 58, 0.55); }
+    .outside .zone.black-bet { background: rgba(0, 0, 0, 0.45); }
+
+    .controls { margin-top: 14px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+    @media (max-width: 480px) {
+      .numgrid { grid-template-columns: 24px repeat(12, minmax(0, 1fr)); grid-auto-rows: 32px; gap: 2px; }
+      .num { font-size: 0.72rem; }
+      .outside { grid-template-columns: repeat(2, 1fr); }
+      .outside .zone.wide-2 { grid-column: span 2; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="topbar">
+      <a class="back" href="/cards/">&larr; All games</a>
+      <h1>Roulette</h1>
+      <div class="bankroll" aria-live="polite">Credits: $<span id="bank">0</span></div>
+    </header>
+
+    <section class="table" aria-label="Roulette table">
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+      <div class="result" id="result" aria-label="Last result">&ndash;</div>
+
+      <div class="numgrid" id="numgrid" aria-label="Numbers"></div>
+
+      <div class="outside" id="outside">
+        <button class="zone red-bet" data-bet="red" type="button"><span class="zname">Red</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
+        <button class="zone black-bet" data-bet="black" type="button"><span class="zname">Black</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
+        <button class="zone" data-bet="odd" type="button"><span class="zname">Odd</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
+        <button class="zone" data-bet="even" type="button"><span class="zname">Even</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
+        <button class="zone" data-bet="low" type="button"><span class="zname">1 to 18</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
+        <button class="zone" data-bet="high" type="button"><span class="zname">19 to 36</span><span class="zpay">1 to 1</span><span class="zamt"></span></button>
+        <button class="zone" data-bet="d1" type="button"><span class="zname">1st 12</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
+        <button class="zone" data-bet="d2" type="button"><span class="zname">2nd 12</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
+        <button class="zone" data-bet="d3" type="button"><span class="zname">3rd 12</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
+        <button class="zone" data-bet="c1" type="button"><span class="zname">Column 1</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
+        <button class="zone" data-bet="c2" type="button"><span class="zname">Column 2</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
+        <button class="zone" data-bet="c3" type="button"><span class="zname">Column 3</span><span class="zpay">2 to 1</span><span class="zamt"></span></button>
+      </div>
+
+      <div class="controls">
+        <div class="chips" role="group" aria-label="Bet size">
+          <button class="chip" data-chip="5" type="button">$5</button>
+          <button class="chip selected" data-chip="10" type="button">$10</button>
+          <button class="chip" data-chip="25" type="button">$25</button>
+          <button class="chip" data-chip="100" type="button">$100</button>
+        </div>
+        <div class="actions">
+          <button class="btn" id="clear" type="button">Clear bets</button>
+          <button class="btn primary" id="spin" type="button">Spin</button>
+        </div>
+      </div>
+    </section>
+
+    <details>
+      <summary>How it plays</summary>
+      <ul>
+        <li>Tap a number to bet on that number alone (pays 35 to 1), or tap an outside bet.</li>
+        <li>Red, black, odd, even, 1 to 18 and 19 to 36 pay 1 to 1. Dozens and columns pay 2 to 1.</li>
+        <li>This is a European wheel with a single zero. The zero is not red, black, odd, even, or in any dozen or column, so outside bets lose on it.</li>
+        <li>You can place bets on several spots before you spin. Bets are cleared after each spin.</li>
+      </ul>
+    </details>
+
+    <p class="note">Play money only. Credits are shared with the other games.</p>
+  </main>
+
+  <script src="/cards/shared/cards.js"></script>
+  <script>
+    // ---------- Game logic (no DOM access) ----------
+    const RED = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
+    const WHEEL = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
+
+    function colorOf(n) {
+      if (n === 0) return 'green';
+      return RED.includes(n) ? 'red' : 'black';
+    }
+
+    // Returns the payout multiplier (profit per 1 credit) for a bet key, or 0 if it loses.
+    // Straight bets use keys like 'n17'.
+    function multiplierFor(key, n) {
+      if (key[0] === 'n') return Number(key.slice(1)) === n ? 35 : 0;
+      if (n === 0) return 0;
+      switch (key) {
+        case 'red': return colorOf(n) === 'red' ? 1 : 0;
+        case 'black': return colorOf(n) === 'black' ? 1 : 0;
+        case 'odd': return n % 2 === 1 ? 1 : 0;
+        case 'even': return n % 2 === 0 ? 1 : 0;
+        case 'low': return n <= 18 ? 1 : 0;
+        case 'high': return n >= 19 ? 1 : 0;
+        case 'd1': return n <= 12 ? 2 : 0;
+        case 'd2': return n >= 13 && n <= 24 ? 2 : 0;
+        case 'd3': return n >= 25 ? 2 : 0;
+        case 'c1': return n % 3 === 1 ? 2 : 0;
+        case 'c2': return n % 3 === 2 ? 2 : 0;
+        case 'c3': return n % 3 === 0 ? 2 : 0;
+        default: return 0;
+      }
+    }
+
+    // Credits returned for a set of bets (stakes included) given the winning number.
+    function settleSpin(bets, n) {
+      let back = 0;
+      for (const [key, stake] of Object.entries(bets)) {
+        const m = multiplierFor(key, n);
+        back += m ? stake + stake * m : 0;
+      }
+      return back;
+    }
+
+    // ---------- Browser layer ----------
+    const $ = (sel) => document.querySelector(sel);
+    let bankNow = window.CardsBank.get();
+    let selectedChip = 10;
+    let bets = {};
+    let spinning = false;
+
+    function save() { window.CardsBank.set(bankNow); }
+    function total() { return Object.values(bets).reduce((a, b) => a + b, 0); }
+
+    function buildNumbers() {
+      const grid = $('#numgrid');
+      const zero = document.createElement('button');
+      zero.className = 'num zero';
+      zero.type = 'button';
+      zero.dataset.bet = 'n0';
+      zero.innerHTML = '0<span class="amt"></span>';
+      grid.appendChild(zero);
+      // Top row is 3,6,...36; middle 2,5,...35; bottom 1,4,...34.
+      const rows = [
+        (c) => 3 * c,
+        (c) => 3 * c - 1,
+        (c) => 3 * c - 2
+      ];
+      for (const rowFn of rows) {
+        for (let c = 1; c <= 12; c++) {
+          const n = rowFn(c);
+          const b = document.createElement('button');
+          b.className = 'num ' + colorOf(n);
+          b.type = 'button';
+          b.dataset.bet = 'n' + n;
+          b.innerHTML = n + '<span class="amt"></span>';
+          grid.appendChild(b);
+        }
+      }
+    }
+
+    function render() {
+      $('#bank').textContent = bankNow.toLocaleString('en-US');
+      document.querySelectorAll('[data-bet]').forEach((el) => {
+        const amt = bets[el.dataset.bet] || 0;
+        const amtEl = el.querySelector('.amt, .zamt');
+        if (amtEl) amtEl.textContent = amt ? '$' + amt : '';
+        el.disabled = spinning;
+      });
+      document.querySelectorAll('.chip').forEach((c) => { c.disabled = spinning; });
+      $('#clear').disabled = spinning || total() === 0;
+      $('#spin').disabled = spinning || total() === 0;
+      if (bankNow === 0 && total() === 0 && !spinning) {
+        say('Out of credits. Start over with a fresh balance.');
+        $('#spin').textContent = 'Start over';
+        $('#spin').disabled = false;
+      } else {
+        $('#spin').textContent = 'Spin';
+      }
+    }
+
+    function say(msg) { $('#status').textContent = msg; }
+
+    function placeBet(key) {
+      if (spinning) return;
+      if (bankNow < selectedChip) { say('Not enough credits for that chip.'); return; }
+      bankNow -= selectedChip;
+      bets[key] = (bets[key] || 0) + selectedChip;
+      save();
+      say('');
+      render();
+    }
+
+    function clearBets() {
+      bankNow += total();
+      bets = {};
+      save();
+      say('');
+      render();
+    }
+
+    function spin() {
+      if (bankNow === 0 && total() === 0) {
+        bankNow = window.CardsBank.START_CHIPS;
+        save();
+        say('Fresh start with $' + bankNow + ' in credits.');
+        render();
+        return;
+      }
+      if (total() === 0) { say('Place a bet first.'); return; }
+      spinning = true;
+      const result = $('#result');
+      result.classList.add('spinning');
+      say('No more bets. Spinning...');
+      render();
+
+      const timer = setInterval(() => {
+        const n = WHEEL[Math.floor(Math.random() * WHEEL.length)];
+        result.textContent = n;
+        result.className = 'result spinning ' + colorOf(n);
+      }, 80);
+
+      setTimeout(() => {
+        clearInterval(timer);
+        const n = WHEEL[Math.floor(Math.random() * WHEEL.length)];
+        result.textContent = n;
+        result.className = 'result ' + colorOf(n);
+        const back = settleSpin(bets, n);
+        const staked = total();
+        bankNow += back;
+        const net = back - staked;
+        bets = {};
+        save();
+        spinning = false;
+        const verb = net > 0 ? `You win $${net}.` : net < 0 ? `You lose $${-net}.` : 'Even.';
+        say(`${n} ${colorOf(n)}. ${verb}`);
+        render();
+      }, 1400);
+    }
+
+    buildNumbers();
+    document.querySelectorAll('[data-bet]').forEach((el) => {
+      el.addEventListener('click', () => placeBet(el.dataset.bet));
+    });
+    document.querySelectorAll('.chip').forEach((c) => {
+      c.addEventListener('click', () => {
+        selectedChip = Number(c.dataset.chip);
+        document.querySelectorAll('.chip').forEach((o) => o.classList.toggle('selected', o === c));
+      });
+    });
+    $('#clear').addEventListener('click', clearBets);
+    $('#spin').addEventListener('click', spin);
+    render();
+  </script>
+</body>
+</html>

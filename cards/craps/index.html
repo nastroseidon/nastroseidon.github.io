@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b14" />
+  <meta name="description" content="Play craps in your browser. Play money only." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Craps" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/cards/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/cards/icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/cards/shared/cards.css" />
+  <title>Craps | Cards</title>
+  <style>
+    .dice { display: flex; justify-content: center; gap: 18px; min-height: 96px; align-items: center; margin-bottom: 12px; }
+    .die {
+      width: 70px; height: 70px; background: #fff; border-radius: 14px;
+      display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+      padding: 10px; box-shadow: 0 6px 0 #c9cdd6, 0 12px 22px rgba(0, 0, 0, 0.45);
+    }
+    .die.rolling { animation: shake 0.5s linear infinite; }
+    @keyframes shake {
+      0% { transform: rotate(0deg); } 25% { transform: rotate(-18deg); }
+      50% { transform: rotate(18deg); } 75% { transform: rotate(-9deg); } 100% { transform: rotate(0deg); }
+    }
+    .pip { width: 12px; height: 12px; border-radius: 50%; background: #111; align-self: center; justify-self: center; visibility: hidden; }
+    .pip.on { visibility: visible; }
+    .phase { text-align: center; font-size: 0.98rem; color: #d9f5e6; margin-bottom: 8px; min-height: 1.4em; }
+    .bets { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .bets .zone.wide { grid-column: 1 / -1; }
+    .controls { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="topbar">
+      <a class="back" href="/cards/">&larr; All games</a>
+      <h1>Craps</h1>
+      <div class="bankroll" aria-live="polite">Credits: $<span id="bank">0</span></div>
+    </header>
+
+    <section class="table" aria-label="Craps table">
+      <div class="phase" id="phase"></div>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+
+      <div class="dice">
+        <div class="die" id="die1" aria-label="Die 1"></div>
+        <div class="die" id="die2" aria-label="Die 2"></div>
+      </div>
+
+      <div class="bets">
+        <button class="zone" data-bet="pass" type="button">
+          <span class="zname">Pass Line</span>
+          <span class="zpay">Pays 1 to 1</span>
+          <span class="zamt" id="amt-pass"></span>
+        </button>
+        <button class="zone" data-bet="dontPass" type="button">
+          <span class="zname">Don't Pass</span>
+          <span class="zpay">Pays 1 to 1</span>
+          <span class="zamt" id="amt-dontPass"></span>
+        </button>
+        <button class="zone wide" data-bet="field" type="button">
+          <span class="zname">Field</span>
+          <span class="zpay">Wins on 2, 3, 4, 9, 10, 11, 12 &middot; 2 pays 2 to 1, 12 pays 3 to 1</span>
+          <span class="zamt" id="amt-field"></span>
+        </button>
+      </div>
+
+      <div class="controls">
+        <div class="chips" role="group" aria-label="Bet size">
+          <button class="chip" data-chip="5" type="button">$5</button>
+          <button class="chip selected" data-chip="10" type="button">$10</button>
+          <button class="chip" data-chip="25" type="button">$25</button>
+          <button class="chip" data-chip="100" type="button">$100</button>
+        </div>
+        <div class="actions">
+          <button class="btn" id="clear" type="button">Clear bets</button>
+          <button class="btn primary" id="roll" type="button">Roll dice</button>
+        </div>
+      </div>
+
+      <div class="history" id="history" aria-label="Recent rolls"></div>
+    </section>
+
+    <details>
+      <summary>How it plays</summary>
+      <ul>
+        <li><strong>Come-out roll:</strong> a 7 or 11 wins the Pass Line. 2, 3 or 12 loses it. Any other number (4, 5, 6, 8, 9, 10) becomes the point.</li>
+        <li><strong>Point phase:</strong> roll the point again to win the Pass Line. Roll a 7 first and it loses. Other numbers do nothing.</li>
+        <li><strong>Don't Pass:</strong> the opposite of Pass Line, except a 12 on the come-out is a push (your bet is returned).</li>
+        <li><strong>Line bets</strong> (Pass Line and Don't Pass) are locked once a point is set. You can only have one line bet at a time.</li>
+        <li><strong>Field:</strong> resolves on every roll and is cleared afterwards, so place it again before each roll if you want it.</li>
+        <li>No odds bets or other proposition bets are included.</li>
+      </ul>
+    </details>
+
+    <p class="note">Play money only. Credits are shared with the other games.</p>
+  </main>
+
+  <script src="/cards/shared/cards.js"></script>
+  <script>
+    // ---------- Game logic (no DOM access) ----------
+    const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+    const FIELD_PAYOUT = { 2: 2, 3: 1, 4: 1, 9: 1, 10: 1, 11: 1, 12: 3 };
+
+    function emptyBets() { return { pass: 0, dontPass: 0, field: 0 }; }
+    function newState(chips) { return { chips, bets: emptyBets(), point: null, history: [] }; }
+    function totalBet(state) { return state.bets.pass + state.bets.dontPass + state.bets.field; }
+
+    function placeBet(state, type, amount) {
+      if (amount <= 0 || amount > state.chips) return { ok: false, msg: 'Not enough credits for that bet.' };
+      if ((type === 'pass' || type === 'dontPass') && state.point !== null) {
+        return { ok: false, msg: 'Line bets are locked until the point is made or a 7 is rolled.' };
+      }
+      if (type === 'pass' && state.bets.dontPass > 0) return { ok: false, msg: 'You already have a Don\'t Pass bet down.' };
+      if (type === 'dontPass' && state.bets.pass > 0) return { ok: false, msg: 'You already have a Pass Line bet down.' };
+      state.chips -= amount;
+      state.bets[type] += amount;
+      return { ok: true, msg: '' };
+    }
+
+    function clearBets(state) {
+      if (state.point !== null) return { ok: false, msg: 'You cannot take bets down during a point.' };
+      state.chips += totalBet(state);
+      state.bets = emptyBets();
+      return { ok: true, msg: 'Bets cleared.' };
+    }
+
+    function settle(state, type, outcome) {
+      const stake = state.bets[type];
+      state.bets[type] = 0;
+      if (stake === 0) return;
+      if (outcome === 'win') state.chips += stake * 2;
+      if (outcome === 'push') state.chips += stake;
+    }
+
+    function applyRoll(state, d1, d2) {
+      const total = d1 + d2;
+      const msgs = [];
+      state.history.unshift(total);
+      if (state.history.length > 12) state.history.pop();
+
+      if (state.bets.field > 0) {
+        const stake = state.bets.field;
+        const mult = FIELD_PAYOUT[total];
+        if (mult) { state.chips += stake + stake * mult; msgs.push(`Field wins $${stake * mult}.`); }
+        else { msgs.push(`Field loses $${stake}.`); }
+        state.bets.field = 0;
+      }
+
+      if (state.point === null) {
+        if (total === 7 || total === 11) {
+          if (state.bets.pass) msgs.push(`${total} — Pass Line wins $${state.bets.pass}!`);
+          if (state.bets.dontPass) msgs.push(`${total} — Don't Pass loses.`);
+          settle(state, 'pass', 'win');
+          state.bets.dontPass = 0;
+        } else if (total === 2 || total === 3 || total === 12) {
+          if (state.bets.pass) msgs.push(`Craps ${total} — Pass Line loses.`);
+          if (state.bets.dontPass) {
+            if (total === 12) { msgs.push('12 — Don\'t Pass pushes.'); settle(state, 'dontPass', 'push'); }
+            else { msgs.push(`Craps ${total} — Don't Pass wins $${state.bets.dontPass}!`); settle(state, 'dontPass', 'win'); }
+          }
+          state.bets.pass = 0;
+        } else {
+          state.point = total;
+          msgs.push(`Point is ${total}. Roll ${total} again before a 7 to win the Pass Line.`);
+        }
+      } else {
+        if (total === state.point) {
+          if (state.bets.pass) msgs.push(`Point made! Pass Line wins $${state.bets.pass}.`);
+          if (state.bets.dontPass) msgs.push('Point made — Don\'t Pass loses.');
+          settle(state, 'pass', 'win');
+          state.bets.dontPass = 0;
+          state.point = null;
+        } else if (total === 7) {
+          if (state.bets.pass) msgs.push('Seven out! Pass Line loses.');
+          if (state.bets.dontPass) msgs.push(`Seven out! Don't Pass wins $${state.bets.dontPass}!`);
+          settle(state, 'dontPass', 'win');
+          state.bets.pass = 0;
+          state.point = null;
+        } else {
+          msgs.push(`Rolled ${total}. No decision yet — point is still ${state.point}.`);
+        }
+      }
+      return msgs;
+    }
+
+    // ---------- Browser layer ----------
+    const $ = (sel) => document.querySelector(sel);
+    let state = newState(window.CardsBank.get());
+    let selectedChip = 10;
+    let rolling = false;
+
+    function save() { window.CardsBank.set(state.chips); }
+
+    function setDie(el, value) {
+      el.querySelectorAll('.pip').forEach((pip, i) => pip.classList.toggle('on', PIPS[value].includes(i)));
+    }
+
+    function initDice() {
+      document.querySelectorAll('.die').forEach((die) => {
+        for (let i = 0; i < 9; i++) {
+          const pip = document.createElement('i');
+          pip.className = 'pip';
+          die.appendChild(pip);
+        }
+        setDie(die, 1);
+      });
+    }
+
+    function say(msg) { $('#status').textContent = msg; }
+
+    function render() {
+      $('#bank').textContent = state.chips.toLocaleString('en-US');
+      $('#amt-pass').textContent = state.bets.pass ? `$${state.bets.pass}` : '';
+      $('#amt-dontPass').textContent = state.bets.dontPass ? `$${state.bets.dontPass}` : '';
+      $('#amt-field').textContent = state.bets.field ? `$${state.bets.field}` : '';
+      $('#phase').textContent = state.point === null
+        ? 'Come-out roll. Place a Pass Line or Don\'t Pass bet.'
+        : `Point is ${state.point}. Line bets are locked.`;
+
+      const bankrupt = state.chips === 0 && totalBet(state) === 0;
+      const hasBets = totalBet(state) > 0;
+
+      document.querySelectorAll('.zone').forEach((z) => {
+        const type = z.dataset.bet;
+        const lineLocked = (type === 'pass' || type === 'dontPass') && state.point !== null;
+        z.disabled = rolling || bankrupt || lineLocked;
+      });
+      document.querySelectorAll('.chip').forEach((c) => { c.disabled = rolling || bankrupt; });
+      $('#clear').disabled = rolling || state.point !== null || !hasBets;
+      $('#roll').disabled = rolling || !hasBets;
+      $('#roll').textContent = 'Roll dice';
+
+      const history = $('#history');
+      history.innerHTML = '';
+      state.history.forEach((t) => {
+        const span = document.createElement('span');
+        span.className = 'roll-chip' + (t === 7 ? ' seven' : '');
+        span.textContent = t;
+        history.appendChild(span);
+      });
+
+      if (bankrupt) {
+        say('You are out of credits. Start over with a fresh balance.');
+        $('#roll').textContent = 'Start over';
+        $('#roll').disabled = false;
+      }
+    }
+
+    function onBetClick(type) {
+      if (rolling) return;
+      const res = placeBet(state, type, selectedChip);
+      if (!res.ok) { say(res.msg); return; }
+      save();
+      say('');
+      render();
+    }
+
+    function onRoll() {
+      if (rolling) return;
+      if (state.chips === 0 && totalBet(state) === 0) {
+        state = newState(window.CardsBank.START_CHIPS);
+        save();
+        say('Fresh start with $' + window.CardsBank.START_CHIPS + ' in credits.');
+        render();
+        return;
+      }
+      if (totalBet(state) === 0) { say('Place a bet first.'); return; }
+
+      rolling = true;
+      const d1El = $('#die1');
+      const d2El = $('#die2');
+      d1El.classList.add('rolling');
+      d2El.classList.add('rolling');
+      say('Rolling...');
+      render();
+
+      const timer = setInterval(() => {
+        setDie(d1El, 1 + Math.floor(Math.random() * 6));
+        setDie(d2El, 1 + Math.floor(Math.random() * 6));
+      }, 70);
+
+      setTimeout(() => {
+        clearInterval(timer);
+        const a = 1 + Math.floor(Math.random() * 6);
+        const b = 1 + Math.floor(Math.random() * 6);
+        setDie(d1El, a);
+        setDie(d2El, b);
+        d1El.classList.remove('rolling');
+        d2El.classList.remove('rolling');
+        const msgs = applyRoll(state, a, b);
+        say(`${a} + ${b} = ${a + b}. ${msgs.join(' ')}`);
+        save();
+        rolling = false;
+        render();
+      }, 700);
+    }
+
+    function onClear() {
+      const res = clearBets(state);
+      if (!res.ok) { say(res.msg); return; }
+      save();
+      say(res.msg);
+      render();
+    }
+
+    document.querySelectorAll('.zone').forEach((z) => z.addEventListener('click', () => onBetClick(z.dataset.bet)));
+    document.querySelectorAll('.chip').forEach((c) => {
+      c.addEventListener('click', () => {
+        selectedChip = Number(c.dataset.chip);
+        document.querySelectorAll('.chip').forEach((o) => o.classList.toggle('selected', o === c));
+      });
+    });
+    $('#roll').addEventListener('click', onRoll);
+    $('#clear').addEventListener('click', onClear);
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); onRoll(); }
+    });
+
+    initDice();
+    render();
+  </script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+// Service worker for /cards: caches the app shell so games open offline and
+// the site can be installed as a standalone app. Bump CACHE when shipping changes.
+const CACHE = 'cards-v2';
+const SHELL = [
+  '/cards/',
+  '/cards/shared/cards.css',
+  '/cards/shared/cards.js',
+  '/cards/craps/',
+  '/cards/blackjack/',
+  '/cards/poker/',
+  '/cards/roulette/',
+  '/cards/manifest.webmanifest',
+  '/cards/icons/icon-192.png',
+  '/cards/icons/icon-512.png',
+  '/cards/icons/icon-maskable-512.png',
+  '/cards/icons/apple-touch-icon.png'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin || !url.pathname.startsWith('/cards/')) return;
+
+  // Network first for pages (so updates show up), cache fallback when offline.
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+          return res;
+        })
+        .catch(() => caches.match(req).then((r) => r || caches.match('/cards/')))
+    );
+    return;
+  }
+
+  // Cache first for static assets.
+  event.respondWith(
+    caches.match(req).then((cached) => cached || fetch(req).then((res) => {
+      if (res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
+      return res;
+    }))
+  );
+});

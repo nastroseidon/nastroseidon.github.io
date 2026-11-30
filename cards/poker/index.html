@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b14" />
+  <meta name="description" content="Three Card Poker in your browser. Play money only." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Three Card Poker" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/cards/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/cards/icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/cards/shared/cards.css" />
+  <title>Three Card Poker | Cards</title>
+  <style>
+    .controls { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+    .bets { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .zone.wide { grid-column: 1 / -1; }
+    .hand-name { text-align: center; font-weight: 700; color: var(--gold); min-height: 1.3em; margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="topbar">
+      <a class="back" href="/cards/">&larr; All games</a>
+      <h1>Three Card Poker</h1>
+      <div class="bankroll" aria-live="polite">Credits: $<span id="bank">0</span></div>
+    </header>
+
+    <section class="table" aria-label="Three Card Poker table">
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+
+      <div class="label">Dealer</div>
+      <div class="hand-row" id="dealer"></div>
+      <div class="hand-name" id="dealer-name"></div>
+
+      <div class="label">You</div>
+      <div class="hand-row" id="player"></div>
+      <div class="hand-name" id="player-name"></div>
+
+      <div class="bets">
+        <button class="zone" data-bet="ante" type="button">
+          <span class="zname">Ante</span>
+          <span class="zpay">Required. Play or fold after you see your cards.</span>
+          <span class="zamt" id="amt-ante"></span>
+        </button>
+        <button class="zone" data-bet="pair" type="button">
+          <span class="zname">Pair Plus</span>
+          <span class="zpay">Optional. Pays on your hand alone.</span>
+          <span class="zamt" id="amt-pair"></span>
+        </button>
+      </div>
+
+      <div class="controls">
+        <div class="chips" role="group" aria-label="Bet size">
+          <button class="chip" data-chip="5" type="button">$5</button>
+          <button class="chip selected" data-chip="10" type="button">$10</button>
+          <button class="chip" data-chip="25" type="button">$25</button>
+          <button class="chip" data-chip="100" type="button">$100</button>
+        </div>
+        <div class="actions" id="bet-actions">
+          <button class="btn" id="clear" type="button">Clear bets</button>
+          <button class="btn primary" id="deal" type="button">Deal</button>
+        </div>
+        <div class="actions" id="play-actions" hidden>
+          <button class="btn" id="fold" type="button">Fold</button>
+          <button class="btn primary" id="play" type="button">Play (match ante)</button>
+        </div>
+      </div>
+    </section>
+
+    <details>
+      <summary>How it plays</summary>
+      <ul>
+        <li>Place an Ante, optionally a Pair Plus, then press Deal. You and the dealer each get three cards.</li>
+        <li>Pair Plus pays on your hand alone: straight flush 40 to 1, three of a kind 30 to 1, straight 6 to 1, flush 3 to 1, pair 1 to 1.</li>
+        <li>Then choose Play (put up a bet equal to your ante) or Fold (forfeit the ante).</li>
+        <li>The dealer qualifies with a queen high or better. If not, your ante pays 1 to 1 and your Play bet is returned.</li>
+        <li>If the dealer qualifies, the better hand wins. Ante and Play both pay 1 to 1, and ties push.</li>
+        <li>Ante bonus: a straight pays 1 to 1, three of a kind 4 to 1, and a straight flush 5 to 1. This is paid on your hand whether you play or fold.</li>
+      </ul>
+    </details>
+
+    <p class="note">Play money only. Credits are shared with the other games.</p>
+  </main>
+
+  <script src="/cards/shared/cards.js"></script>
+  <script>
+    // ---------- Game logic (no DOM access) ----------
+    const SUITS = ['♠', '♥', '♦', '♣'];
+    const CATS = { STRAIGHT_FLUSH: 6, TRIPS: 5, STRAIGHT: 4, FLUSH: 3, PAIR: 2, HIGH: 1 };
+    const CAT_NAMES = { 6: 'Straight flush', 5: 'Three of a kind', 4: 'Straight', 3: 'Flush', 2: 'Pair', 1: 'High card' };
+    const PAIR_PLUS = { 6: 40, 5: 30, 4: 6, 3: 3, 2: 1 };
+    const ANTE_BONUS = { 6: 5, 5: 4, 4: 1 };
+
+    function shuffle(a) {
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function makeDeck() {
+      const d = [];
+      for (const s of SUITS) for (let r = 2; r <= 14; r++) d.push({ r, s });
+      return shuffle(d);
+    }
+
+    // Returns { cat, key } where key is an array that compares higher-is-better.
+    function evaluate(cards) {
+      const ranks = cards.map((c) => c.r).sort((a, b) => b - a);
+      const flush = cards.every((c) => c.s === cards[0].s);
+      // Ace can be low: A-2-3 is a straight with a 3 high card.
+      const isWheel = ranks[0] === 14 && ranks[1] === 3 && ranks[2] === 2;
+      const straight = isWheel || (ranks[0] - ranks[1] === 1 && ranks[1] - ranks[2] === 1);
+      const straightHigh = isWheel ? 3 : ranks[0];
+
+      if (straight && flush) return { cat: CATS.STRAIGHT_FLUSH, key: [straightHigh] };
+      if (ranks[0] === ranks[2]) return { cat: CATS.TRIPS, key: [ranks[0]] };
+      if (straight) return { cat: CATS.STRAIGHT, key: [straightHigh] };
+      if (flush) return { cat: CATS.FLUSH, key: ranks };
+      if (ranks[0] === ranks[1] || ranks[1] === ranks[2]) {
+        const pairRank = ranks[0] === ranks[1] ? ranks[0] : ranks[1];
+        const kicker = ranks[0] === ranks[1] ? ranks[2] : ranks[0];
+        return { cat: CATS.PAIR, key: [pairRank, kicker] };
+      }
+      return { cat: CATS.HIGH, key: ranks };
+    }
+
+    // Returns >0 if a beats b, <0 if b beats a, 0 for a tie.
+    function compareHands(a, b) {
+      if (a.cat !== b.cat) return a.cat - b.cat;
+      for (let i = 0; i < a.key.length; i++) {
+        if (a.key[i] !== b.key[i]) return a.key[i] - b.key[i];
+      }
+      return 0;
+    }
+
+    function dealerQualifies(hand) {
+      if (hand.cat >= CATS.PAIR) return true;
+      return hand.key[0] >= 12; // queen high or better
+    }
+
+    // Credits returned to the player for each part of the round (stakes included
+    // where a stake is returned; profit-only where stated).
+
+    // Pair Plus: pays on the player's hand alone. Stake returned with profit on a win.
+    function pairPlusReturn(pair, playerCat) {
+      const mult = PAIR_PLUS[playerCat];
+      return mult ? pair + pair * mult : 0;
+    }
+
+    // Ante bonus: profit only on a straight or better. Paid whether you play or fold.
+    function anteBonusProfit(ante, playerCat) {
+      const mult = ANTE_BONUS[playerCat];
+      return mult ? ante * mult : 0;
+    }
+
+    // Main hand result. Ante is returned on a win or dealer non-qualify; play likewise.
+    function mainReturn({ ante, play, playerCards, dealerCards, folded }) {
+      const ph = evaluate(playerCards);
+      const dh = evaluate(dealerCards);
+      if (folded) return { back: 0, msg: 'You folded. Ante lost.' };
+      if (!dealerQualifies(dh)) {
+        return { back: ante * 2 + play, msg: 'Dealer does not qualify. Ante pays 1 to 1, Play pushes.' };
+      }
+      const cmp = compareHands(ph, dh);
+      if (cmp > 0) return { back: ante * 2 + play * 2, msg: `You win with ${CAT_NAMES[ph.cat]}.` };
+      if (cmp < 0) return { back: 0, msg: `Dealer wins with ${CAT_NAMES[dh.cat]}.` };
+      return { back: ante + play, msg: 'Push.' };
+    }
+
+    // ---------- Browser layer ----------
+    const $ = (sel) => document.querySelector(sel);
+    const CARD_NAMES = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
+    let bankNow = window.CardsBank.get();
+    let selectedChip = 10;
+    let bets = { ante: 0, pair: 0 };
+    let round = null; // { deck, player, dealer, phase: 'bet'|'decide'|'done', play, ... }
+
+    function save() { window.CardsBank.set(bankNow); }
+
+    function cardEl(c, faceDown) {
+      const el = document.createElement('div');
+      if (faceDown) { el.className = 'card back-face'; return el; }
+      el.className = 'card' + (c.s === '♥' || c.s === '♦' ? ' red' : '');
+      const label = CARD_NAMES[c.r] || String(c.r);
+      el.innerHTML = `<span>${label}${c.s}</span><span class="suit-big">${c.s}</span><span class="bottom">${label}${c.s}</span>`;
+      return el;
+    }
+
+    function renderHand(el, cards, hideAll) {
+      el.innerHTML = '';
+      cards.forEach((c) => el.appendChild(cardEl(c, hideAll)));
+    }
+
+    function say(msg) { $('#status').textContent = msg; }
+
+    function render() {
+      $('#bank').textContent = bankNow.toLocaleString('en-US');
+      const betting = !round || round.phase === 'done' || round.phase === 'bet';
+      const deciding = round && round.phase === 'decide';
+
+      $('#amt-ante').textContent = bets.ante ? '$' + bets.ante : '';
+      $('#amt-pair').textContent = bets.pair ? '$' + bets.pair : '';
+
+      renderHand($('#dealer'), round ? round.dealer : [], deciding);
+      renderHand($('#player'), round ? round.player : []);
+      $('#dealer-name').textContent = round && round.phase === 'done' ? CAT_NAMES[evaluate(round.dealer).cat] : '';
+      $('#player-name').textContent = round && round.player.length === 3 ? CAT_NAMES[evaluate(round.player).cat] : '';
+
+      $('#bet-actions').hidden = !betting;
+      $('#play-actions').hidden = !deciding;
+      document.querySelectorAll('.zone').forEach((z) => { z.disabled = !betting; });
+      document.querySelectorAll('.chip').forEach((c) => { c.disabled = !betting; });
+      $('#clear').disabled = !betting || (bets.ante === 0 && bets.pair === 0);
+      $('#deal').disabled = !betting || bets.ante === 0;
+      $('#play').disabled = !deciding || bankNow < round.ante;
+
+      if (bankNow === 0 && betting && bets.ante === 0 && bets.pair === 0) {
+        say('Out of credits. Start over with a fresh balance.');
+        $('#deal').textContent = 'Start over';
+        $('#deal').disabled = false;
+      } else {
+        $('#deal').textContent = 'Deal';
+      }
+    }
+
+    function placeBet(type) {
+      if (!round || round.phase === 'done' || round.phase === 'bet') {
+        if (bankNow < selectedChip) { say('Not enough credits for that chip.'); return; }
+        bankNow -= selectedChip;
+        bets[type] += selectedChip;
+        save();
+        say('');
+        render();
+      }
+    }
+
+    function clearBets() {
+      bankNow += bets.ante + bets.pair;
+      bets = { ante: 0, pair: 0 };
+      save();
+      say('');
+      render();
+    }
+
+    function deal() {
+      if (bankNow === 0 && bets.ante === 0 && bets.pair === 0) {
+        bankNow = window.CardsBank.START_CHIPS;
+        save();
+        say('Fresh start with $' + bankNow + ' in credits.');
+        render();
+        return;
+      }
+      if (bets.ante === 0) return;
+      const deck = makeDeck();
+      round = {
+        phase: 'decide',
+        player: [deck.pop(), deck.pop(), deck.pop()],
+        dealer: [deck.pop(), deck.pop(), deck.pop()],
+        ante: bets.ante,
+        play: 0
+      };
+      const pcat = evaluate(round.player).cat;
+      // Pair Plus settles right away on the player's hand.
+      const pairBack = pairPlusReturn(bets.pair, pcat);
+      const pairMsg = bets.pair
+        ? (pairBack ? `Pair Plus pays $${pairBack - bets.pair}. ` : 'Pair Plus loses. ')
+        : '';
+      bankNow += pairBack;
+      bets.pair = 0;
+      // Ante bonus is paid now on a straight or better.
+      bankNow += anteBonusProfit(round.ante, pcat);
+      save();
+      say(pairMsg + (anteBonusProfit(round.ante, pcat) ? 'Ante bonus paid. ' : '') + 'Play to match your ante, or fold.');
+      render();
+    }
+
+    function finish(folded) {
+      const res = mainReturn({
+        ante: round.ante,
+        play: folded ? 0 : round.play,
+        playerCards: round.player,
+        dealerCards: round.dealer,
+        folded
+      });
+      bankNow += res.back;
+      bets.ante = 0;
+      save();
+      round.phase = 'done';
+      say(res.msg);
+      render();
+    }
+
+    function playHand() {
+      if (bankNow < round.ante) { say('Not enough credits to play.'); return; }
+      bankNow -= round.ante;
+      round.play = round.ante;
+      save();
+      finish(false);
+    }
+
+    $('#play').addEventListener('click', playHand);
+    $('#fold').addEventListener('click', () => finish(true));
+
+    // Pair Plus and Ante are placed from the same bet size.
+    document.querySelectorAll('.zone').forEach((z) => {
+      z.addEventListener('click', () => placeBet(z.dataset.bet));
+    });
+    document.querySelectorAll('.chip').forEach((c) => {
+      c.addEventListener('click', () => {
+        selectedChip = Number(c.dataset.chip);
+        document.querySelectorAll('.chip').forEach((o) => o.classList.toggle('selected', o === c));
+      });
+    });
+    $('#clear').addEventListener('click', clearBets);
+    $('#deal').addEventListener('click', deal);
+
+    render();
+  </script>
+</body>
+</html>
