@@ -52,6 +52,7 @@
           </div>
         <div class="actions" id="bet-actions">
           <button class="btn" id="clear" type="button">Clear bets</button>
+          <button class="btn" id="rebet" type="button" title="Place your last bets again">Rebet</button>
           <button class="btn primary" id="deal" type="button">Deal</button>
         </div>
         <div class="actions" id="play-actions" hidden>
@@ -168,6 +169,7 @@
     let bankNow = window.CardsBank.get();
     let selectedChip = 10;
     let bets = { ante: 0, pair: 0 };
+    let lastBets = window.CardsLast.get('poker', { ante: 0, pair: 0 });
     let round = null; // { deck, player, dealer, phase: 'bet'|'decide'|'done', play, ... }
 
     function save() { window.CardsBank.set(bankNow); }
@@ -206,6 +208,7 @@
       document.querySelectorAll('.zone').forEach((z) => { z.disabled = !betting; });
       document.querySelectorAll('.chip').forEach((c) => { c.disabled = !betting; });
       $('#clear').disabled = !betting || (bets.ante === 0 && bets.pair === 0);
+      $('#rebet').disabled = !betting || lastBets.ante === 0;
       $('#deal').disabled = !betting || bets.ante === 0;
       $('#play').disabled = !deciding || bankNow < round.ante;
 
@@ -246,6 +249,8 @@
         return;
       }
       if (bets.ante === 0) return;
+      lastBets = { ante: bets.ante, pair: bets.pair };
+      window.CardsLast.set('poker', lastBets);
       const deck = makeDeck();
       round = {
         phase: 'decide',
@@ -307,6 +312,18 @@
       });
     });
     $('#clear').addEventListener('click', clearBets);
+    $('#rebet').addEventListener('click', () => {
+      if (lastBets.ante === 0) { say('No previous bets yet.'); return; }
+      bankNow += bets.ante + bets.pair;
+      bets = { ante: 0, pair: 0 };
+      const cost = lastBets.ante + lastBets.pair;
+      if (cost > bankNow) { say('Not enough credits to rebet.'); save(); render(); return; }
+      bankNow -= cost;
+      bets = { ante: lastBets.ante, pair: lastBets.pair };
+      save();
+      say('Previous bets placed.');
+      render();
+    });
     $('#deal').addEventListener('click', deal);
 
     render();
