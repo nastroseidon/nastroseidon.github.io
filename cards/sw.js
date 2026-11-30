@@ -1,6 +1,6 @@
 // Service worker for /cards: caches the app shell so games open offline and
 // the site can be installed as a standalone app. Bump CACHE when shipping changes.
-const CACHE = 'cards-v2';
+const CACHE = 'cards-v3';
 const SHELL = [
   '/cards/',
   '/cards/shared/cards.css',
@@ -48,11 +48,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache first for static assets.
+  // Network first for everything else too, so fixes reach visitors right away;
+  // the cache is only used when offline.
   event.respondWith(
-    caches.match(req).then((cached) => cached || fetch(req).then((res) => {
+    fetch(req).then((res) => {
       if (res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
       return res;
-    }))
+    }).catch(() => caches.match(req))
   );
 });
