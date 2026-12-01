@@ -6,18 +6,20 @@
   const ART = cfg.art || {};
   const KEY = 'cards-slot-' + cfg.id;
   // Penny machines: a denomination in cents, times the number of coins played.
-  const DENOMS = [1, 2, 5, 7, 10];
-  const COIN_LEVELS = [1, 5, 10, 20];
-  const MAX_COINS = 20;
+  const LADDER = [1, 2, 5, 10, 20, 25, 50, 100, 200];  // total bet levels in cents
+  const MAX_BET = LADDER[LADDER.length - 1];
+  const SVGNS = 'http://www.w3.org/2000/svg';
   const BIG_WIN_X = 10;  // a win of this many bets or more shows the celebration overlay
   const $ = (sel) => document.querySelector(sel);
 
   let state = load();
-  let denom = 1;  // cents per coin
-  let coins = 1;
-  function betCents() { return denom * coins; }
+  let betIdx = 3;
+  function betCents() { return LADDER[betIdx]; }
   let spinning = false;
   let ovTimer = null;
+  let announceTimer = null;
+  let freeTotal = 0;     // winnings collected during the current free-spin round
+  let shownLines = null; // winning lines currently drawn, redrawn on resize
 
   function load() {
     try {
@@ -37,13 +39,22 @@
     const s = cfg.symbols.find((x) => x.id === id);
     return s ? s.name : id;
   }
-  function artImg(src, cls) {
+  // onFail runs once if the image cannot load, so a missing file never shows as a broken icon or an empty cell.
+  function artImg(src, cls, onFail) {
     const i = document.createElement('img');
-    i.src = src;
+    i.decoding = 'sync';
     i.alt = '';
     i.draggable = false;
     i.className = cls;
+    if (onFail) i.addEventListener('error', () => onFail(i), { once: true });
+    i.src = src;
     return i;
+  }
+  // Symbol art is loaded once up front and kept, so reels repaint from memory instead of refetching.
+  const preloaded = [];
+  function preloadArt() {
+    cfg.symbols.forEach((s) => { if (s.art) { const p = new Image(); p.src = s.art; preloaded.push(p); } });
+    [ART.locked, ART.intro, ART.outro, ART.win].forEach((u) => { if (u) { const p = new Image(); p.src = u; preloaded.push(p); } });
   }
   function bgUrl(src) { return `url("${src}")`; }
 
@@ -52,7 +63,7 @@
     const ov = $('#overlay');
     clearTimeout(ovTimer);
     ov.innerHTML = '';
-    ov.appendChild(artImg(src, cls || 'ov'));
+    ov.appendChild(artImg(src, cls || 'ov', (img) => img.remove()));
     ov.hidden = false;
     ovTimer = setTimeout(() => { ov.hidden = true; ov.innerHTML = ''; }, ms);
   }
@@ -65,7 +76,11 @@
     if (ART.logo) {
       const m = $('.marquee');
       m.innerHTML = '';
-      m.appendChild(artImg(ART.logo, 'logo'));
+      m.appendChild(artImg(ART.logo, 'logo', () => {
+        m.textContent = cfg.title;
+        m.removeAttribute('role');
+        m.removeAttribute('aria-label');
+      }));
       m.setAttribute('role', 'img');
       m.setAttribute('aria-label', cfg.title);
     }
@@ -91,12 +106,16 @@
         const cell = grid ? grid[r][row] : null;
         const sym = cell ? cfg.symbols.find((x) => x.id === cell.id) : null;
         const d = document.createElement('div');
-        d.className = 'sym' + (sym ? '' : ' empty');
-        if (sym) {
+        const blank = !!sym && !sym.art && sym.name === 'Blank';
+        d.className = 'sym' + (sym && !blank ? '' : ' empty');
+        if (sym && !blank) {
           d.title = sym.name;
           d.setAttribute('aria-label', sym.name);
           if (sym.art) {
-            d.appendChild(artImg(sym.art, 'art'));
+            d.appendChild(artImg(sym.art, 'art', (img) => {
+              img.insertAdjacentHTML('afterend', window.SlotIcons.svg(sym.shape || 'orb', sym.color));
+              img.remove();
+            }));
           } else {
             d.innerHTML = window.SlotIcons.svg(sym.shape || 'orb', sym.color);
           }
@@ -114,6 +133,123 @@
         el.appendChild(d);
       }
     }
+  }
+
+  // ---- Winning connections: every winning symbol is linked to the winning symbols on the next reel. ----
+  function clearWins() {
+    shownLines = null;
+    const svg = $('#winlines');
+    if (svg) svg.innerHTML = '';
+    document.querySelectorAll('#reels .sym.win').forEach((c) => c.classList.remove('win'));
+  }
+
+  function drawWins(lines) {
+    clearWins();
+    if (!lines || !lines.length) return;
+    shownLines = lines;
+    const win = $('.window');
+    const svg = $('#winlines');
+    const cells = document.querySelectorAll('#reels .sym');
+    const box = win.getBoundingClientRect();
+    svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
+    const centre = (reel, row) => {
+      const r = cells[row * cfg.reels + reel].getBoundingClientRect();
+      return [r.left - box.left + r.width / 2, r.top - box.top + r.height / 2];
+    };
+    lines.forEach((ln, li) => {
+      for (let r = 0; r < ln.cols.length; r++) {
+        ln.cols[r].forEach((row) => {
+          cells[row * cfg.reels + r].classList.add('win');
+          if (r + 1 >= ln.cols.length) return;
+          ln.cols[r + 1].forEach((row2) => {
+            const [x1, y1] = centre(r, row);
+            const [x2, y2] = centre(r + 1, row2);
+            const seg = document.createElementNS(SVGNS, 'line');
+            seg.setAttribute('x1', x1); seg.setAttribute('y1', y1);
+            seg.setAttribute('x2', x2); seg.setAttribute('y2', y2);
+            seg.setAttribute('class', 'wl wl' + (li % 4));
+            svg.appendChild(seg);
+          });
+        });
+      }
+    });
+  }
+  window.addEventListener('resize', () => { if (shownLines) drawWins(shownLines); });
+
+  // ---- Jackpots ----
+  function buildJackpots() {
+    const strip = document.createElement('div');
+    strip.className = 'jackpots';
+    strip.id = 'jackpots';
+    Logic.JACKPOTS.slice().reverse().forEach((j) => {
+      const d = document.createElement('div');
+      d.className = 'jp jp-' + j.id;
+      d.dataset.jp = j.id;
+      d.innerHTML = `<span class="jp-name">${j.name}</span><span class="jp-amt"></span>`;
+      strip.appendChild(d);
+    });
+    const anchor = $('.marquee');
+    anchor.insertAdjacentElement('afterend', strip);
+  }
+
+  function renderJackpots(hitId) {
+    document.querySelectorAll('#jackpots .jp').forEach((d) => {
+      d.querySelector('.jp-amt').textContent = money(Math.round((state.jp || {})[d.dataset.jp] || 0));
+      d.classList.toggle('hit', d.dataset.jp === hitId);
+    });
+  }
+
+  // ---- Bonus clarity: a ribbon while a bonus is running and a big announcement when one starts or ends. ----
+  function buildBonusLayers() {
+    const win = $('.window');
+    const svg = document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('id', 'winlines');
+    svg.setAttribute('class', 'winlines');
+    svg.setAttribute('aria-hidden', 'true');
+    win.appendChild(svg);
+    const ribbon = document.createElement('div');
+    ribbon.id = 'ribbon';
+    ribbon.className = 'ribbon';
+    ribbon.hidden = true;
+    win.appendChild(ribbon);
+    const an = document.createElement('div');
+    an.id = 'announce';
+    an.className = 'announce';
+    an.hidden = true;
+    an.setAttribute('role', 'status');
+    win.appendChild(an);
+  }
+
+  function announce(title, sub, kind) {
+    const an = $('#announce');
+    clearTimeout(announceTimer);
+    an.className = 'announce ' + (kind || 'bonus');
+    an.innerHTML = `<b>${title}</b>` + (sub ? `<span>${sub}</span>` : '');
+    an.hidden = false;
+    announceTimer = setTimeout(() => { an.hidden = true; }, kind === 'jackpot' ? 3600 : 2600);
+  }
+
+  function renderBonusMode() {
+    const f = cfg.feature;
+    const free = f.type === 'free' && state.freeLeft > 0;
+    const boost = f.type === 'meter' && state.boost;
+    const board = $('.slots');
+    board.classList.toggle('bonus', free || boost);
+    const ribbon = $('#ribbon');
+    ribbon.hidden = !(free || boost);
+    if (free) ribbon.textContent = `FREE SPINS • ${state.freeLeft} LEFT • ${freeMult()}x`;
+    else if (boost) ribbon.textContent = `BOOST ACTIVE • NEXT SPIN ${f.boostMult}x`;
+  }
+
+  function announceFor(res, endedFree) {
+    const f = cfg.feature;
+    if (res.jackpot) return announce(`${res.jackpot.name.toUpperCase()} JACKPOT!`, money(res.jackpot.amt), 'jackpot');
+    if (res.freeTriggered) return announce('FREE SPINS!', `${f.spins} free spins${f.rising ? ', rising multiplier' : (f.freeMult > 1 ? `, ${f.freeMult}x wins` : '')}`);
+    if (res.retrigger) return announce('MORE FREE SPINS!', `+${f.spins} spins added`);
+    if (res.holdTriggered) return announce('RESPIN BONUS!', `Coins paid ${money(res.holdPay)}`);
+    if (res.bankOpened) return announce('VAULT OPENED!', money(res.bankPay));
+    if (res.meterFilled) return announce('BOOST!', `Next spin pays ${f.boostMult}x`);
+    if (endedFree) return announce('FREE SPINS COMPLETE', `Total won ${money(freeTotal)}`);
   }
 
   function freeMult() {
@@ -181,6 +317,7 @@
     if (res.holdTriggered) parts.push(`Respins paid ${money(res.holdPay)}.`);
     if (res.bankOpened) parts.push(`Vault opened for ${money(res.bankPay)}.`);
     if (res.meterFilled) parts.push('Meter full. Next spin is boosted.');
+    if (res.jackpot) parts.push(`${res.jackpot.name} jackpot ${money(res.jackpot.amt)}!`);
     if (res.boosted && !res.meterFilled) parts.push(`Boosted ${f.boostMult}x.`);
     return parts.join(' ');
   }
@@ -196,21 +333,22 @@
       return;
     }
     if ((res.boosted || res.meterFilled) && ART.boostBanner) return showOverlay(ART.boostBanner, 1600, 'ov banner');
-    if (ART.win && res.total >= bet * BIG_WIN_X) showOverlay(ART.win, 1800);
+    if (ART.win && res.total >= bet * BIG_WIN_X) showOverlay(ART.win, 1800, 'ov win');
   }
 
   function updateButtons() {
     const free = state.freeLeft > 0;
     const spin = $('#spin');
     spin.disabled = spinning;
-    spin.textContent = free ? 'Free spin' : 'Spin';
-    document.querySelectorAll('.chip').forEach((c) => { c.disabled = spinning || free; });
+    spin.textContent = free ? `Free spin (${state.freeLeft} left)` : 'Spin';
+    document.querySelectorAll('.ctl .stp, .ctl .maxbtn').forEach((c) => { c.disabled = spinning || free; });
   }
 
   function renderInfo() {
     $('#feature').textContent = featureText();
     $('#bank').textContent = money(cents());
     renderExtras();
+    renderBonusMode();
     refreshBet();
     updateButtons();
   }
@@ -224,60 +362,81 @@
       setCents(cents() - bet);
     }
     spinning = true;
+    clearWins();
     say(wasFree ? 'Free spin...' : 'Spinning...');
+    showWin(0);
     updateButtons();
-    const res = Logic.playSpin(state, cfg, bet, Math.random);
+    const res = Logic.playSpin(state, cfg, bet, Math.random, MAX_BET);
     const timer = setInterval(() => paint(Logic.spinGrid(cfg, bet, Math.random)), 70);
     setTimeout(() => {
       clearInterval(timer);
       paint(res.grid, res.holdTriggered);
       setCents(cents() + res.total);
+      showWin(res.total);
       save();
       spinning = false;
       say(summary(res));
-      celebrate(res, bet, wasFree && state.freeLeft === 0);
+      const endedFree = wasFree && state.freeLeft === 0;
+      if (wasFree || res.freeTriggered) freeTotal = (res.freeTriggered && !wasFree ? 0 : freeTotal) + res.total;
+      drawWins(res.lines);
+      celebrate(res, bet, endedFree);
+      announceFor(res, endedFree);
       renderInfo();
+      renderJackpots(res.jackpot && res.jackpot.id);
     }, 900);
   }
 
+  let winAnim = null;
+  function showWin(c) {
+    const el = $('#winamt');
+    if (!el) return;
+    cancelAnimationFrame(winAnim);
+    el.classList.toggle('hot', c > 0);
+    if (c <= 0) { el.textContent = money(0); return; }
+    const t0 = performance.now(), dur = Math.min(1400, 500 + c * 2);
+    (function tick(t) {
+      const k = Math.min(1, (t - t0) / dur);
+      el.textContent = money(Math.round(c * k));
+      if (k < 1) winAnim = requestAnimationFrame(tick);
+    })(t0);
+  }
+
   function refreshBet() {
-    document.querySelectorAll('[data-denom]').forEach((b) => b.classList.toggle('selected', Number(b.dataset.denom) === denom));
-    document.querySelectorAll('[data-coins]').forEach((b) => b.classList.toggle('selected', Number(b.dataset.coins) === coins));
-    const label = $('#bet-label');
-    if (label) label.textContent = `Bet ${money(betCents())} (${coins} x ${denom}¢). Max bet ${money(MAX_COINS * denom)}.`;
+    const v = $('#betamt');
+    if (v) v.textContent = money(betCents());
+    const dn = $('#bet-dn'), up = $('#bet-up');
+    if (dn) dn.disabled = spinning || state.freeLeft > 0 || betIdx === 0;
+    if (up) up.disabled = spinning || state.freeLeft > 0 || betIdx === LADDER.length - 1;
   }
 
-  function makeChip(text, attr, value, onPick) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'chip';
-    btn.dataset[attr] = String(value);
-    btn.textContent = text;
-    btn.addEventListener('click', () => { onPick(value); refreshBet(); });
-    return btn;
-  }
-
+  // One control strip under the reels: info, bet stepper, win readout, max bet, spin.
   function buildChips() {
-    const box = $('#chips');
-    const denomRow = document.createElement('div');
-    denomRow.className = 'bet-row';
-    DENOMS.forEach((d) => denomRow.appendChild(makeChip(d + '¢', 'denom', d, (v) => { denom = v; })));
-    const coinRow = document.createElement('div');
-    coinRow.className = 'bet-row';
-    COIN_LEVELS.forEach((n) => coinRow.appendChild(makeChip(n + (n === 1 ? ' coin' : ' coins'), 'coins', n, (v) => { coins = v; })));
-    const maxBtn = document.createElement('button');
-    maxBtn.type = 'button';
-    maxBtn.className = 'chip';
-    maxBtn.id = 'max-bet';
-    maxBtn.textContent = 'Max bet';
-    maxBtn.addEventListener('click', () => { coins = MAX_COINS; refreshBet(); });
-    coinRow.appendChild(maxBtn);
-    const label = document.createElement('div');
-    label.id = 'bet-label';
-    label.className = 'bet-label';
-    box.appendChild(denomRow);
-    box.appendChild(coinRow);
-    box.appendChild(label);
+    const board = document.querySelector('.board.slots');
+    const side = document.querySelector('.side');
+    const spinBtn = $('#spin');
+    const bar = document.createElement('div');
+    bar.className = 'ctl';
+    const mk = (cls, txt, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = txt; if (label) b.setAttribute('aria-label', label); return b; };
+    const info = mk('infobtn', 'i', 'Pay table');
+    info.addEventListener('click', () => { const d = $('#paytable'); if (d && d.showModal) d.showModal(); });
+    const bet = document.createElement('div'); bet.className = 'betbox';
+    const dn = mk('stp', '\u2212', 'Lower bet'); dn.id = 'bet-dn';
+    const up = mk('stp', '+', 'Raise bet'); up.id = 'bet-up';
+    const mid = document.createElement('div'); mid.className = 'bm';
+    mid.innerHTML = '<small>TOTAL BET</small><b id="betamt"></b>';
+    dn.addEventListener('click', () => { if (betIdx > 0) { betIdx--; refreshBet(); } });
+    up.addEventListener('click', () => { if (betIdx < LADDER.length - 1) { betIdx++; refreshBet(); } });
+    bet.append(dn, mid, up);
+    const win = document.createElement('div'); win.className = 'winbox';
+    win.innerHTML = '<small>WIN</small><b id="winamt">$0.00</b>';
+    const max = mk('maxbtn', 'MAX BET'); max.id = 'max-bet';
+    max.addEventListener('click', () => { betIdx = LADDER.length - 1; refreshBet(); });
+    spinBtn.classList.add('spinbtn');
+    bar.append(info, bet, win, max, spinBtn);
+    board.appendChild(bar);
+    if (side) side.hidden = true;
+    const blurb = document.querySelector('.slot-blurb');
+    if (blurb) { blurb.classList.add('fine'); board.appendChild(blurb); }
     refreshBet();
   }
 
@@ -292,12 +451,19 @@
     const li = document.createElement('li');
     li.textContent = featureRule();
     list.appendChild(li);
+    const jp = document.createElement('li');
+    jp.textContent = 'Jackpots: Mini, Minor, Major and Grand grow with every bet and can drop on any spin, more often at higher bets.';
+    list.appendChild(jp);
     const note = document.createElement('li');
-    note.textContent = 'Ways: symbols pay from the left, one way per matching cell on each reel. Wild substitutes for any symbol except the bonus symbols.';
+    note.textContent = 'Ways: symbols pay from the left on neighbouring reels in any row, one way per matching cell. Winning symbols are joined by blinking lines until the next spin. Wild substitutes for any symbol except the bonus symbols.';
     list.appendChild(note);
   }
 
   applyArt();
+  preloadArt();
+  buildBonusLayers();
+  buildJackpots();
+  renderJackpots();
   buildChips();
   buildPaytable();
   paint(null);

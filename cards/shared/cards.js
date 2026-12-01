@@ -92,7 +92,21 @@
     }
   };
 
+  var VERSION = 'v20';
+  window.CARDS_VERSION = VERSION;
+  document.addEventListener('DOMContentLoaded', function () {
+    var tag = document.createElement('div');
+    tag.className = 'ver';
+    tag.textContent = VERSION;
+    tag.setAttribute('aria-label', 'Version ' + VERSION);
+    document.body.appendChild(tag);
+  });
+
   if ('serviceWorker' in navigator) {
+    var hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (hadController && !window.__reloaded) { window.__reloaded = true; location.reload(); }
+    });
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('/cards/sw.js', { scope: '/cards/' }).catch(function () { /* offline install not available */ });
     });

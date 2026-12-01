@@ -387,18 +387,6 @@ dialog.rules .btn { margin-top: 4px; }
   gap: clamp(4px, 1vh, 8px);
   box-shadow: inset 0 0 18px #000, 0 0 0 2px #d4a64a;
 }
-.slots .payline {
-  position: absolute;
-  left: 4px;
-  right: 4px;
-  top: 50%;
-  height: 3px;
-  margin-top: -1.5px;
-  background: linear-gradient(90deg, transparent, #ffd45c 10%, #ffd45c 90%, transparent);
-  box-shadow: 0 0 8px #ffd45c;
-  pointer-events: none;
-  opacity: 0.85;
-}
 .slots .sym {
   display: flex;
   align-items: center;
@@ -432,8 +420,19 @@ dialog.rules .btn { margin-top: 4px; }
 .slots.art { background-image: var(--bg-p); background-size: cover; background-position: center; }
 @media (orientation: landscape) { .slots.art { background-image: var(--bg-l, var(--bg-p)); } }
 .slots .logo { display: block; height: clamp(28px, 7vh, 52px); width: auto; margin: 0 auto; }
-.slots .marquee[role="img"] { padding: 2px 0; }
-.slots .feature.banner { background-size: 100% 100%; background-repeat: no-repeat; padding: 6px 10px; min-height: 2.6em; text-shadow: 0 1px 3px #000; }
+.slots .marquee[role="img"] {
+  padding: 2px 0;
+  background: linear-gradient(#1d2140, #0a0c18);
+  box-shadow: 0 0 0 3px #c9a13a, 0 0 18px rgba(255, 190, 60, 0.45);
+}
+.slots .marquee[role="img"]::before, .slots .marquee[role="img"]::after { display: none; }
+.slots .feature.banner {
+  /* The plaque already carries the feature name, so the rule text sits below it, never on top of it. */
+  background-size: auto 2.6em; background-position: top center; background-repeat: no-repeat;
+  padding: 2.9em 10px 2px; min-height: 0;
+  text-shadow: 0 0 6px #000, 0 1px 3px #000;
+}
+.slots.art .status { text-shadow: 0 0 6px #000, 0 0 3px #000, 0 1px 3px #000; }
 .slots .meter {
   width: min(70%, 320px); height: clamp(26px, 5vh, 40px); margin: 4px auto;
   background-size: 100% 100%; background-repeat: no-repeat;
@@ -458,3 +457,92 @@ dialog.rules .btn { margin-top: 4px; }
 .slots .overlay img.ov { max-width: 100%; max-height: 100%; object-fit: contain; animation: ovfade 0.3s ease-out; }
 .slots .overlay img.ov.banner { width: 100%; height: auto; }
 @keyframes ovfade { from { opacity: 0; } to { opacity: 1; } }
+
+/* Winning connections */
+.slots .winlines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; overflow: visible; }
+.slots .winlines .wl { stroke: #ffe066; stroke-width: 4; stroke-linecap: round; filter: drop-shadow(0 0 5px #ffb300); animation: wlblink 0.8s steps(1, end) infinite; }
+.slots .winlines .wl1 { stroke: #8be9ff; filter: drop-shadow(0 0 5px #00b4d8); }
+.slots .winlines .wl2 { stroke: #ff9ecb; filter: drop-shadow(0 0 5px #ff3d8b); }
+.slots .winlines .wl3 { stroke: #b6ff8b; filter: drop-shadow(0 0 5px #38b000); }
+@keyframes wlblink { 0%, 100% { opacity: 1; } 50% { opacity: 0.12; } }
+.slots .sym.win { box-shadow: 0 0 0 2px #ffe066, 0 0 12px #ffb300, inset 0 2px 0 rgba(255, 255, 255, 0.09); animation: winglow 0.8s steps(1, end) infinite; }
+@keyframes winglow { 0%, 100% { filter: brightness(1.25); } 50% { filter: brightness(0.8); } }
+
+/* Jackpots */
+.slots .jackpots { display: flex; gap: 4px; margin: 2px 0; }
+.slots .jp {
+  flex: 1; min-width: 0; text-align: center; border-radius: 8px; padding: 2px 2px 3px;
+  background: linear-gradient(#1d2140, #0a0c18); border: 1px solid #c9a13a; color: #fff;
+  line-height: 1.1; transition: transform 0.2s;
+}
+.slots .jp .jp-name { display: block; font-size: clamp(0.55rem, 1.5vh, 0.7rem); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #ffd45c; }
+.slots .jp .jp-amt { display: block; font-size: clamp(0.7rem, 2vh, 0.9rem); font-weight: 900; font-variant-numeric: tabular-nums; }
+.slots .jp-grand { border-color: #ff5d8f; } .slots .jp-grand .jp-name { color: #ff8fb3; }
+.slots .jp-major { border-color: #b57bff; } .slots .jp-major .jp-name { color: #cfa6ff; }
+.slots .jp-minor { border-color: #4cc9f0; } .slots .jp-minor .jp-name { color: #8fe0ff; }
+.slots .jp.hit { animation: jphit 0.5s ease-in-out 6; }
+@keyframes jphit { 0%, 100% { transform: scale(1); filter: none; } 50% { transform: scale(1.12); filter: brightness(1.6); } }
+
+/* Bonus mode: the whole cabinet changes while free spins or a boost are running */
+.slots.bonus { animation: bonuspulse 1.4s ease-in-out infinite; }
+@keyframes bonuspulse { 0%, 100% { box-shadow: 0 0 0 3px #ffd45c, 0 0 18px rgba(255, 212, 92, 0.7); } 50% { box-shadow: 0 0 0 3px #fff2a8, 0 0 34px rgba(255, 140, 0, 0.95); } }
+.slots .ribbon {
+  position: absolute; left: 6px; right: 6px; top: -2px; z-index: 5; text-align: center; pointer-events: none;
+  font-weight: 900; letter-spacing: 0.08em; font-size: clamp(0.75rem, 2.2vh, 1rem); color: #3b1d00;
+  background: linear-gradient(#fff1a8, #ffc233 55%, #c98a12); border-radius: 0 0 12px 12px;
+  padding: 3px 8px 5px; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
+}
+.slots .ribbon[hidden], .slots .announce[hidden] { display: none; }
+.slots .announce {
+  position: absolute; left: 50%; top: 50%; z-index: 6; transform: translate(-50%, -50%); text-align: center; pointer-events: none;
+  width: 92%; padding: 14px 10px; border-radius: 18px;
+  background: radial-gradient(rgba(20, 8, 40, 0.92), rgba(8, 4, 20, 0.85));
+  border: 3px solid #ffd45c; box-shadow: 0 0 30px rgba(255, 190, 40, 0.9);
+  animation: announcein 0.35s ease-out;
+}
+.slots .announce b { display: block; font-size: clamp(1.4rem, 5.5vh, 2.4rem); font-weight: 900; letter-spacing: 0.06em; color: #ffe066; text-shadow: 0 0 14px #ff9d00, 0 2px 0 #7a3a00; }
+.slots .announce span { display: block; margin-top: 4px; font-size: clamp(0.9rem, 2.6vh, 1.2rem); font-weight: 800; color: #fff; }
+.slots .announce.jackpot { border-color: #ff5d8f; box-shadow: 0 0 40px rgba(255, 60, 140, 0.95); }
+.slots .announce.jackpot b { color: #fff; text-shadow: 0 0 16px #ff3d8b, 0 2px 0 #6b0030; font-size: clamp(1.6rem, 6.5vh, 2.8rem); }
+@keyframes announcein { from { opacity: 0; transform: translate(-50%, -50%) scale(0.6); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+
+/* Big-win burst fills the window and fades out at the edges instead of showing as a hard-edged strip */
+.slots .overlay img.ov.win { width: 100%; height: 100%; object-fit: cover; -webkit-mask-image: radial-gradient(closest-side, #000 50%, transparent 100%); mask-image: radial-gradient(closest-side, #000 50%, transparent 100%); }
+
+.ver { text-align: center; font-size: 0.75rem; opacity: 0.6; padding: 6px 0 14px; color: #fff; }
+.slots .feature, .slots .status { background: rgba(8, 6, 20, 0.72); border-radius: 10px; padding: 3px 12px; width: fit-content; max-width: 94%; margin-left: auto; margin-right: auto; }
+.slots .feature:empty, .slots .status:empty { display: none; }
+.slots .feature.banner { background-color: transparent; }
+
+/* ---- v19 control strip and tighter reels ---- */
+.slots .reels { gap: 3px; padding: 3px; background: linear-gradient(#120c22, #0a0716); border-radius: 12px; border: 2px solid #d9a93a; box-shadow: inset 0 0 14px #000, 0 0 18px rgba(217, 169, 58, .35); }
+.slots .sym { border: 0; border-radius: 6px; background: linear-gradient(#2a1d4a, #150e29); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.slots .sym img { width: 94%; height: 94%; object-fit: contain; }
+.slots .fine { font-size: .72rem; opacity: .7; margin: 2px 8px 0; }
+.ctl { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: 'i bet win' 'max max spin'; align-items: stretch; gap: 6px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); margin: 6px -2px 0;
+  background: linear-gradient(#2b2a9a, #14125e); border-top: 2px solid #6b6bff; border-radius: 12px; box-shadow: 0 -2px 14px rgba(0, 0, 0, .5); }
+.ctl button { font-family: inherit; font-weight: 900; border: 0; cursor: pointer; color: #fff; }
+.ctl button:disabled { opacity: .5; }
+.ctl .infobtn { flex: 0 0 34px; border-radius: 9px; background: linear-gradient(#a45bff, #5a21b8); font-style: italic; font-size: 1.1rem; }
+.ctl .betbox { flex: 0 0 auto; display: flex; align-items: center; gap: 3px; }
+.ctl .stp { width: 30px; height: 34px; border-radius: 8px; background: linear-gradient(#8a89ff, #3b39c9); font-size: 1.3rem; line-height: 1; }
+.ctl .bm, .ctl .winbox { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; color: #fff; }
+.ctl small { font-size: .55rem; letter-spacing: .06em; opacity: .8; }
+.ctl .bm b { font-size: .85rem; }
+.ctl .winbox { flex: 1 1 auto; min-width: 0; background: #0a0828; border-radius: 8px; padding: 2px 6px; box-shadow: inset 0 0 8px #000; }
+.ctl .winbox b { font-size: 1.05rem; color: #ffe27a; font-variant-numeric: tabular-nums; }
+.ctl .winbox b.hot { color: #fff; text-shadow: 0 0 10px #ffd34d; }
+.ctl .maxbtn { flex: 0 0 auto; padding: 0 8px; border-radius: 9px; background: linear-gradient(#6d6dff, #2d2bb8); font-size: .7rem; }
+.ctl .spinbtn { flex: 0 0 auto; min-width: 84px; border-radius: 10px; background: linear-gradient(#7dff5a, #1fae2b); color: #073d0b !important; font-size: 1.1rem; padding: 0 10px; text-shadow: 0 1px 0 rgba(255, 255, 255, .4); }
+.ctl .spinbtn:active { transform: translateY(1px); }
+
+.ctl .infobtn { grid-area: i; width: 36px; }
+.ctl .betbox { grid-area: bet; justify-self: start; }
+.ctl .winbox { grid-area: win; min-width: 96px; }
+.ctl .maxbtn { grid-area: max; min-height: 44px; font-size: .8rem; }
+.ctl .spinbtn { grid-area: spin; min-width: 140px; min-height: 44px; font-size: 1.2rem; }
+.slots .sym.empty { background: rgba(0, 0, 0, .35); box-shadow: none; opacity: 1; }
+.slots .marquee[role="img"] { padding: 0; box-shadow: 0 0 0 2px #c9a13a; }
+.slots .logo { height: clamp(40px, 8vh, 64px); }
+
+.ver { position: fixed; right: 8px; bottom: calc(6px + env(safe-area-inset-bottom, 0px)); z-index: 50; padding: 2px 8px; border-radius: 999px; background: rgba(0, 0, 0, .6); color: #ffe27a; font: 700 11px/1.4 system-ui, sans-serif; letter-spacing: .04em; pointer-events: none; opacity: 1; }
