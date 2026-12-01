@@ -546,3 +546,14 @@ dialog.rules .btn { margin-top: 4px; }
 .slots .logo { height: clamp(40px, 8vh, 64px); }
 
 .ver { position: fixed; right: 8px; bottom: calc(6px + env(safe-area-inset-bottom, 0px)); z-index: 50; padding: 2px 8px; border-radius: 999px; background: rgba(0, 0, 0, .6); color: #ffe27a; font: 700 11px/1.4 system-ui, sans-serif; letter-spacing: .04em; pointer-events: none; opacity: 1; }
+
+/* v21: reels never collapse; symbols are sized by the cell, not by the image load */
+.slots .window { display: flex; flex-direction: column; justify-content: center; }
+.slots .reels { flex: 0 0 auto; width: 100%; height: auto; aspect-ratio: 5 / 3; grid-template-rows: repeat(3, 1fr); }
+.slots .sym { position: relative; }
+.slots .sym img { position: absolute; inset: 3%; width: 94%; height: 94%; object-fit: contain; }
+.slots .sym .val { position: absolute; bottom: 3%; left: 50%; transform: translateX(-50%); margin: 0; z-index: 2; }
+.slots.spinning .sym img { filter: blur(1.2px); }
+.slots .marquee[role="img"] { background: none; box-shadow: none; }
+.slots .logo { height: clamp(56px, 10vh, 88px); filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .7)); }
+body:has(.board.slots) .topbar [data-rules] { display: none; }
