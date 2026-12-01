@@ -39,10 +39,9 @@
         const d = document.createElement('div');
         d.className = 'sym' + (sym ? '' : ' empty');
         if (sym) {
-          d.style.background = sym.color;
-          const n = document.createElement('span');
-          n.textContent = sym.name;
-          d.appendChild(n);
+          d.title = sym.name;
+          d.setAttribute('aria-label', sym.name);
+          d.innerHTML = window.SlotIcons.svg(sym.shape || 'orb', sym.color);
           if (cell.v !== undefined) {
             const v = document.createElement('span');
             v.className = 'val';
