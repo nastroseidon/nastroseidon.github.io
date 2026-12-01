@@ -37,6 +37,11 @@
     .section-title { margin: 22px 0 4px; font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
     .install-row { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 22px; }
     .hint { color: var(--muted); font-size: 0.85rem; text-align: center; max-width: 520px; line-height: 1.45; }
+    .bank-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 16px; margin-top: 12px; }
+    .bank-panel h2 { margin: 0 0 6px; font-size: 1.05rem; }
+    .bank-panel .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+    .bank-panel input { width: 110px; font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg, #0b1020); color: var(--text); }
+    .bank-panel .btn[disabled] { opacity: 0.45; }
   </style>
 </head>
 <body>
@@ -47,6 +52,20 @@
     </header>
 
     <p class="hint" style="margin:0 0 6px;">Play money only. One credit balance is shared by every game.</p>
+
+    <section class="bank-panel" aria-labelledby="bank-title">
+      <h2 id="bank-title">Bank</h2>
+      <p class="hint" style="text-align:left;margin:0;">Savings: $<span id="savings">0</span>. Move credits into savings to keep them safe, or move them back to play.</p>
+      <div class="row">
+        <input id="bank-amount" type="number" min="1" step="1" inputmode="numeric" placeholder="Amount" aria-label="Amount in credits" />
+        <button class="btn" id="bank-save" type="button">Save to bank</button>
+        <button class="btn" id="bank-withdraw" type="button">Withdraw</button>
+      </div>
+      <div class="row">
+        <button class="btn primary" id="bank-reload" type="button">Reload $1,000</button>
+        <span class="hint" id="bank-msg" role="status" style="text-align:left;"></span>
+      </div>
+    </section>
 
     <div class="section-title">Table games</div>
     <nav class="games" aria-label="Table games">
@@ -138,7 +157,42 @@
 
   <script src="/cards/shared/cards.js"></script>
   <script>
-    document.getElementById('bank').textContent = window.CardsBank.get().toLocaleString('en-US');
+    (function () {
+      var B = window.CardsBank;
+      var fmt = function (n) { return n.toLocaleString('en-US'); };
+      var msg = document.getElementById('bank-msg');
+      var amt = document.getElementById('bank-amount');
+      function say(t) { msg.textContent = t; }
+      function paint() {
+        document.getElementById('bank').textContent = fmt(B.get());
+        document.getElementById('savings').textContent = fmt(B.savings());
+        document.getElementById('bank-reload').disabled = B.get() > 0;
+      }
+      function amount() {
+        var v = Math.floor(Number(amt.value));
+        return v > 0 ? v : 0;
+      }
+      document.getElementById('bank-save').addEventListener('click', function () {
+        var a = amount();
+        if (!a) return say('Enter an amount first.');
+        var moved = B.save(a);
+        say(moved ? 'Saved $' + fmt(moved) + '.' : 'No credits to save.');
+        paint();
+      });
+      document.getElementById('bank-withdraw').addEventListener('click', function () {
+        var a = amount();
+        if (!a) return say('Enter an amount first.');
+        var moved = B.withdraw(a);
+        say(moved ? 'Moved $' + fmt(moved) + ' back to play.' : 'Not enough in savings.');
+        paint();
+      });
+      document.getElementById('bank-reload').addEventListener('click', function () {
+        var added = B.reload();
+        say(added ? 'Reloaded $' + fmt(added) + '.' : 'Reload is only available when credits are empty.');
+        paint();
+      });
+      paint();
+    })();
   </script>
 </body>
 </html>
