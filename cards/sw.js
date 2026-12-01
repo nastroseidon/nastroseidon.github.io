@@ -1,6 +1,6 @@
 // Service worker for /cards: caches the app shell so games open offline and
 // the site can be installed as a standalone app. Bump CACHE when shipping changes.
-const CACHE = 'cards-v15';
+const CACHE = 'cards-v20';
 const SHELL = [
   '/cards/',
   '/cards/shared/cards.css',
@@ -50,7 +50,7 @@ self.addEventListener('fetch', (event) => {
   // Network first for pages (so updates show up), cache fallback when offline.
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy));
@@ -64,7 +64,7 @@ self.addEventListener('fetch', (event) => {
   // Network first for everything else too, so fixes reach visitors right away;
   // the cache is only used when offline.
   event.respondWith(
-    fetch(req).then((res) => {
+    fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then((res) => {
       if (res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
       return res;
     }).catch(() => caches.match(req))

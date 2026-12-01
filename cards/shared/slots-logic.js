@@ -74,15 +74,18 @@
       if (sym.id === cfg.wild || !sym.pays || sym.pays.every((p) => p === 0)) continue;
       let ways = 1;
       let n = 0;
+      const cols = [];  // matching rows on each paying reel, used to draw the winning connections
       for (let r = 0; r < cfg.reels; r++) {
-        const c = grid[r].filter((cell) => cell && (cell.id === sym.id || cell.id === cfg.wild)).length;
-        if (c === 0) break;
-        ways *= c;
+        const rows = [];
+        grid[r].forEach((cell, row) => { if (cell && (cell.id === sym.id || cell.id === cfg.wild)) rows.push(row); });
+        if (rows.length === 0) break;
+        ways *= rows.length;
+        cols.push(rows);
         n = r + 1;
       }
       if (n >= 3) {
         const amt = stochRound(sym.pays[n - 3] * ways * bet, rnd);
-        if (amt > 0) { total += amt; lines.push({ id: sym.id, reels: n, ways, amt }); }
+        if (amt > 0) { total += amt; lines.push({ id: sym.id, reels: n, ways, amt, cols }); }
       }
     }
     return { total, lines };
@@ -108,12 +111,42 @@
     return { pay, triggered: true, respins: spins };
   }
 
+  // Progressive jackpots. Each pool (in cents) grows with every paid bet and resets to its seed when won.
+  // rate: share of the bet added to the pool. chance: odds per spin at max bet (smaller bets are less likely).
+  const JACKPOTS = [
+    { id: 'grand', name: 'Grand', seed: 5000, rate: 0.002, chance: 1 / 12000 },
+    { id: 'major', name: 'Major', seed: 1000, rate: 0.004, chance: 1 / 2500 },
+    { id: 'minor', name: 'Minor', seed: 300, rate: 0.006, chance: 1 / 600 },
+    { id: 'mini', name: 'Mini', seed: 100, rate: 0.01, chance: 1 / 150 }
+  ];
+
+  function freshPools() {
+    const jp = {};
+    JACKPOTS.forEach((j) => { jp[j.id] = j.seed; });
+    return jp;
+  }
+
   function initState() {
-    return { bank: 0, meter: 0, boost: false, freeLeft: 0, freeNo: 0 };
+    return { bank: 0, meter: 0, boost: false, freeLeft: 0, freeNo: 0, jp: freshPools() };
+  }
+
+  // Adds the bet's share to every pool, then rolls once for a jackpot (biggest tier first).
+  function rollJackpot(state, bet, paid, maxBet, rnd) {
+    if (!state.jp) state.jp = freshPools();
+    if (paid) JACKPOTS.forEach((j) => { state.jp[j.id] += bet * j.rate; });
+    const scale = maxBet ? Math.min(1, 0.25 + 0.75 * (bet / maxBet)) : 1;
+    for (const j of JACKPOTS) {
+      if (rnd() < j.chance * scale) {
+        const amt = Math.round(state.jp[j.id]);
+        state.jp[j.id] = j.seed;
+        return { id: j.id, name: j.name, amt };
+      }
+    }
+    return null;
   }
 
   // Applies one spin to a grid and the machine state. Mutates state.
-  function resolveSpin(state, cfg, bet, grid, rnd) {
+  function resolveSpin(state, cfg, bet, grid, rnd, maxBet) {
     const f = cfg.feature;
     const inFree = state.freeLeft > 0;
     let freeMult = 1;
@@ -173,23 +206,24 @@
     }
     if (inFree) state.freeLeft -= 1;
 
-    const total = waysWin + holdPay + bankPay;
+    const jackpot = rollJackpot(state, bet, !inFree, maxBet, rnd);
+    const total = waysWin + holdPay + bankPay + (jackpot ? jackpot.amt : 0);
     return {
-      grid, lines: ev.lines, waysWin, holdPay, holdTriggered, bankPay, bankOpened,
+      grid, lines: ev.lines, waysWin, holdPay, holdTriggered, bankPay, bankOpened, jackpot, jp: Object.assign({}, state.jp),
       meterFilled, boosted, mult, freeTriggered, retrigger, inFree, total,
       freeLeft: state.freeLeft, freeNo: state.freeNo, bank: state.bank, meter: state.meter, boost: state.boost
     };
   }
 
-  function playSpin(state, cfg, bet, rnd) {
+  function playSpin(state, cfg, bet, rnd, maxBet) {
     const r = rnd || Math.random;
     const grid = spinGrid(cfg, bet, r);
-    return resolveSpin(state, cfg, bet, grid, r);
+    return resolveSpin(state, cfg, bet, grid, r, maxBet);
   }
 
   Object.assign(Slots, {
     pickSymbol, makeCell, emptyGrid, fillGrid, spinGrid, allCells, countId,
-    evaluateWays, resolveHold, initState, resolveSpin, playSpin
+    evaluateWays, resolveHold, initState, resolveSpin, playSpin, JACKPOTS
   });
 
   root.Slots = Slots;
