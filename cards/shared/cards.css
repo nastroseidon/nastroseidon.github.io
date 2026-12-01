@@ -564,3 +564,8 @@ body:has(.board.slots) .topbar [data-rules] { display: none; }
 .slots .sym.land { animation: landbounce .3s ease-out; }
 @keyframes landbounce { 0% { transform: translateY(-9%); } 55% { transform: translateY(3%); } 100% { transform: translateY(0); } }
 .slots .sym.tease { box-shadow: 0 0 14px 2px #ffd34d, inset 0 0 10px rgba(255, 211, 77, .6); }
+
+/* v24: keep clear of rounded phone corners; version badge centred */
+body.fit { padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(26px, calc(env(safe-area-inset-bottom) + 12px)) max(16px, env(safe-area-inset-left)); }
+.ver { right: auto; left: 50%; transform: translateX(-50%); bottom: max(6px, env(safe-area-inset-bottom)); }
+.ctl small { white-space: nowrap; font-size: .5rem; } .ctl .stp { width: 28px; }
