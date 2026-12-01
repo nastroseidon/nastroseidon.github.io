@@ -3,6 +3,83 @@
   'use strict';
   const cfg = window.SLOT_CONFIG;
   const Logic = window.Slots;
+
+  // Synthesised sound (WebAudio, no audio files). Muting is remembered per device.
+  const Snd = (() => {
+    let ac = null, master = null, muted = false, loopNode = null;
+    try { muted = localStorage.getItem('cards-mute') === '1'; } catch (e) { /* ignore */ }
+    function ctx() {
+      if (!ac) {
+        const C = window.AudioContext || window.webkitAudioContext;
+        if (!C) return null;
+        ac = new C(); master = ac.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(ac.destination);
+      }
+      if (ac.state === 'suspended') ac.resume();
+      return ac;
+    }
+    function tone(f, t0, dur, type, vol, f2) {
+      const a = ctx(); if (!a) return;
+      const o = a.createOscillator(), g = a.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(f, a.currentTime + t0);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, a.currentTime + t0 + dur);
+      g.gain.setValueAtTime(0.0001, a.currentTime + t0);
+      g.gain.exponentialRampToValueAtTime(vol || 0.2, a.currentTime + t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + t0 + dur);
+      o.connect(g); g.connect(master); o.start(a.currentTime + t0); o.stop(a.currentTime + t0 + dur + 0.05);
+    }
+    function noise(t0, dur, vol, hp) {
+      const a = ctx(); if (!a) return;
+      const n = Math.floor(a.sampleRate * dur), b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+      src.buffer = b; f.type = 'highpass'; f.frequency.value = hp || 800; g.gain.value = vol || 0.15;
+      src.connect(f); f.connect(g); g.connect(master); src.start(a.currentTime + t0);
+    }
+    const N = { c5: 523, e5: 659, g5: 784, c6: 1047, e6: 1319, g6: 1568 };
+    return {
+      get muted() { return muted; },
+      setMuted(m) {
+        muted = m;
+        try { localStorage.setItem('cards-mute', m ? '1' : '0'); } catch (e) { /* ignore */ }
+        if (master) master.gain.value = m ? 0 : 0.5;
+        if (m) this.spinStop();
+      },
+      unlock() { ctx(); },
+      click() { tone(900, 0, 0.05, 'square', 0.06); },
+      spinStart() {
+        const a = ctx(); if (!a || muted) return;
+        this.spinStop();
+        const o = a.createOscillator(), l = a.createOscillator(), lg = a.createGain(), g = a.createGain();
+        o.type = 'sawtooth'; o.frequency.value = 90; l.frequency.value = 14; lg.gain.value = 40; l.connect(lg); lg.connect(o.frequency);
+        g.gain.value = 0.05; o.connect(g); g.connect(master); o.start(); l.start();
+        loopNode = { o, l, g };
+      },
+      spinStop() {
+        if (!loopNode) return;
+        try { loopNode.g.gain.setTargetAtTime(0, ac.currentTime, 0.05); loopNode.o.stop(ac.currentTime + 0.3); loopNode.l.stop(ac.currentTime + 0.3); } catch (e) { /* ignore */ }
+        loopNode = null;
+      },
+      stop(r) { tone(180 + r * 25, 0, 0.12, 'triangle', 0.25, 90); noise(0, 0.06, 0.08, 1500); },
+      tease() { tone(300, 0, 0.7, 'sine', 0.1, 900); },
+      win(level) {
+        const seq = level >= 2 ? [N.c5, N.e5, N.g5, N.c6, N.e6] : level === 1 ? [N.c5, N.e5, N.g5] : [N.g5, N.c6];
+        seq.forEach((f, i) => tone(f, i * 0.09, 0.28, 'triangle', 0.18));
+      },
+      coins() { for (let i = 0; i < 14; i++) tone(1800 + (i % 3) * 300, i * 0.07, 0.08, 'square', 0.05); },
+      bonus() {
+        [N.c5, N.e5, N.g5, N.c6, N.g5, N.c6, N.e6, N.g6].forEach((f, i) => tone(f, i * 0.11, 0.4, 'triangle', 0.2));
+        tone(131, 0, 1.1, 'sine', 0.2);
+      },
+      wheelTicks(ms) {
+        let t = 0, gap = 0.05;
+        while (t < ms / 1000) { tone(1400, t, 0.03, 'square', 0.07); gap *= 1.045; t += gap; }
+      },
+      jackpot() {
+        [N.c5, N.e5, N.g5, N.c6, N.e6, N.g6, N.e6, N.g6, N.c6 * 2].forEach((f, i) => tone(f, i * 0.12, 0.5, 'triangle', 0.22));
+        this.coins();
+      }
+    };
+  })();
   const ART = cfg.art || {};
   const KEY = 'cards-slot-' + cfg.id;
   // Penny machines: a denomination in cents, times the number of coins played.
@@ -302,6 +379,7 @@
       (o.sub ? `<div class="sub">${o.sub}</div>` : '') +
       `<button type="button" class="go">${o.button || 'OK'}</button>`;
     board.appendChild(st);
+    if (o.amount !== undefined) Snd.coins(); else Snd.bonus();
     if (o.amount !== undefined) countUp(st.querySelector('.amt'), o.amount, 1600);
     st.querySelector('.go').addEventListener('click', () => { closeStage(); if (o.onDone) o.onDone(); });
     updateButtons();
@@ -331,9 +409,11 @@
     const jitter = (Math.random() - 0.5) * 24;
     const deg = 360 * 6 - (target * 45 + 22.5 + jitter);
     const disc = st.querySelector('#disc');
+    Snd.wheelTicks(4800);
     requestAnimationFrame(() => requestAnimationFrame(() => { disc.style.transform = `rotate(${deg}deg)`; }));
     setTimeout(() => {
       $('#wsub').textContent = `${jp.name.toUpperCase()} JACKPOT`;
+      Snd.jackpot();
       const a = $('#wamt'); a.hidden = false; countUp(a, jp.amt, 1400);
       const go = $('#wgo'); go.hidden = false;
       go.addEventListener('click', () => { closeStage(); });
@@ -460,6 +540,8 @@
       if (cents() < bet) { say('Not enough credits for that bet.'); return; }
       setCents(cents() - bet);
     }
+    Snd.unlock();
+    Snd.spinStart();
     spinning = true;
     clearWins();
     say(wasFree ? 'Free spin...' : 'Spinning...');
@@ -475,7 +557,7 @@
     const tease = [];
     let t = 700, seen = 0;
     for (let r = 0; r < cfg.reels; r++) {
-      if (sid && need && r >= 2 && seen >= need - 1 && seen < need) { t += 650; tease[r] = true; }
+      if (sid && need && r >= 2 && seen >= need - 1 && seen < need) { t += 650; tease[r] = true; setTimeout(() => Snd.tease(), t - 650); }
       stopAt[r] = t;
       t += 320;
       seen += res.grid[r].filter((c) => c && c.id === sid).length;
@@ -492,6 +574,8 @@
           stopped[r] = true;
           nStopped++;
           paintReel(r, res.grid[r], 'land', res.holdTriggered);
+          Snd.stop(r);
+          if (nStopped >= cfg.reels) Snd.spinStop();
           if (tease[r]) document.querySelectorAll('#reels .sym').forEach((d, i) => { if (i % cfg.reels === r) d.classList.add('tease'); });
         } else {
           paintReel(r, rnd[r], 'spin');
@@ -504,6 +588,7 @@
       document.querySelectorAll('#reels .sym.tease').forEach((d) => d.classList.remove('tease'));
       setCents(cents() + res.total);
       showWin(res.total);
+      if (res.total > 0 && !res.jackpot) Snd.win(res.total >= bet * 10 ? 2 : res.total >= bet * 3 ? 1 : 0);
       save();
       spinning = false;
       say(summary(res));
@@ -574,8 +659,8 @@
     const up = mk('stp', '+', 'Raise bet'); up.id = 'bet-up';
     const mid = document.createElement('div'); mid.className = 'bm';
     mid.innerHTML = '<small>TOTAL BET</small><b id="betamt"></b>';
-    dn.addEventListener('click', () => { if (betIdx > 0) { betIdx--; refreshBet(); } });
-    up.addEventListener('click', () => { if (betIdx < LADDER.length - 1) { betIdx++; refreshBet(); } });
+    dn.addEventListener('click', () => { Snd.click(); if (betIdx > 0) { betIdx--; refreshBet(); } });
+    up.addEventListener('click', () => { Snd.click(); if (betIdx < LADDER.length - 1) { betIdx++; refreshBet(); } });
     bet.append(dn, mid, up);
     const win = document.createElement('div'); win.className = 'winbox';
     win.innerHTML = '<small>WIN</small><b id="winamt">$0.00</b>';
@@ -584,6 +669,12 @@
     spinBtn.classList.add('spinbtn');
     bar.append(info, bet, win, max, spinBtn);
     board.appendChild(bar);
+    const mute = document.createElement('button');
+    mute.type = 'button'; mute.className = 'mutebtn';
+    const paintMute = () => { mute.textContent = Snd.muted ? '\u{1F507}' : '\u{1F50A}'; mute.setAttribute('aria-label', Snd.muted ? 'Sound off' : 'Sound on'); };
+    mute.addEventListener('click', () => { Snd.setMuted(!Snd.muted); paintMute(); Snd.click(); });
+    paintMute();
+    board.appendChild(mute);
     if (side) side.hidden = true;
     const blurb = document.querySelector('.slot-blurb');
     if (blurb) { blurb.classList.add('fine'); board.appendChild(blurb); }

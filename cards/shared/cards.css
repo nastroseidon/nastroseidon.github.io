@@ -609,3 +609,6 @@ body.fit header.topbar .bankroll { flex: 0 0 auto; }
 .wheelbox .wptr-fb { position: absolute; left: 50%; top: -2%; width: 0; height: 0; transform: translateX(-50%); border: 14px solid transparent; border-top: 28px solid #ffd23f; z-index: 3; }
 .wheelstage .amt[hidden], .wheelstage .go[hidden] { display: none; }
 .wheelstage.landed .wheelbox { animation: gopulse 1s ease-in-out 2; }
+
+/* v27: sound toggle */
+.mutebtn { position: absolute; top: 8px; right: 8px; z-index: 6; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .25); background: rgba(0, 0, 0, .45); color: #fff; font-size: 16px; line-height: 1; padding: 0; display: grid; place-items: center; }
