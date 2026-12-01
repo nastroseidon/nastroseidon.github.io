@@ -45,8 +45,18 @@
     return grid;
   }
 
-  function spinGrid(cfg, bet, rnd) {
-    return fillGrid(cfg, bet, rnd, emptyGrid(cfg));
+  // Bet levels: the first `full` reels show all rows, the remaining reels only the middle row.
+  // Disabled positions hold an inert cell that never matches or counts.
+  function applyMask(cfg, grid, full) {
+    if (full == null || full >= cfg.reels) return grid;
+    const mid = Math.floor(cfg.rows / 2);
+    for (let r = full; r < cfg.reels; r++) for (let row = 0; row < cfg.rows; row++) if (row !== mid) grid[r][row] = { id: '#off', off: true };
+    return grid;
+  }
+  function spinGrid(cfg, bet, rnd, full) {
+    const g = emptyGrid(cfg);
+    applyMask(cfg, g, full);
+    return fillGrid(cfg, bet, rnd, g);
   }
 
   function allCells(grid) {
@@ -146,7 +156,8 @@
   }
 
   // Applies one spin to a grid and the machine state. Mutates state.
-  function resolveSpin(state, cfg, bet, grid, rnd, maxBet) {
+  function resolveSpin(state, cfg, bet, grid, rnd, maxBet, opts) {
+    const payMult = (opts && opts.payMult) || 1;
     const f = cfg.feature;
     const inFree = state.freeLeft > 0;
     let freeMult = 1;
@@ -166,7 +177,7 @@
       holdTriggered = h.triggered;
     }
 
-    const ev = evaluateWays(grid, cfg, bet, rnd);
+    const ev = evaluateWays(grid, cfg, bet * payMult, rnd);
     const mult = freeMult * boostMult;
     const waysWin = ev.total * mult;
 
@@ -215,14 +226,14 @@
     };
   }
 
-  function playSpin(state, cfg, bet, rnd, maxBet) {
+  function playSpin(state, cfg, bet, rnd, maxBet, opts) {
     const r = rnd || Math.random;
-    const grid = spinGrid(cfg, bet, r);
-    return resolveSpin(state, cfg, bet, grid, r, maxBet);
+    const grid = spinGrid(cfg, bet, r, opts && opts.full);
+    return resolveSpin(state, cfg, bet, grid, r, maxBet, opts);
   }
 
   Object.assign(Slots, {
-    pickSymbol, makeCell, emptyGrid, fillGrid, spinGrid, allCells, countId,
+    pickSymbol, makeCell, emptyGrid, fillGrid, spinGrid, applyMask, allCells, countId,
     evaluateWays, resolveHold, initState, resolveSpin, playSpin, JACKPOTS
   });
 
