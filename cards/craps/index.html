@@ -7,7 +7,7 @@
   <meta name="description" content="Play craps in your browser. Play money only." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Craps" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <link rel="manifest" href="/cards/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/cards/icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="/cards/shared/cards.css" />
@@ -407,8 +407,7 @@
       state.chips -= cost;
       state.bets = { pass: lastBets.pass, dontPass: lastBets.dontPass, field: lastBets.field };
       save();
-      say('Previous bets placed.');
-      render();
+      onRoll();
     }
 
     function onClear() {
