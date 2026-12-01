@@ -83,15 +83,18 @@
   const ART = cfg.art || {};
   const KEY = 'cards-slot-' + cfg.id;
   // Penny machines: a denomination in cents, times the number of coins played.
-  const LADDER = [1, 2, 5, 10, 20, 25, 50, 100, 200];  // total bet levels in cents
-  const MAX_BET = LADDER[LADDER.length - 1];
+  // Total bet = bet units x coin value x bet level (the 243 ways are always all in play).
+  const UNITS = 10;
+  const COINS = [1, 2, 5, 10];           // coin value in cents
+  const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const MAX_BET = UNITS * COINS[COINS.length - 1] * LEVELS[LEVELS.length - 1];
   const SVGNS = 'http://www.w3.org/2000/svg';
   const BIG_WIN_X = 10;  // a win of this many bets or more shows the celebration overlay
   const $ = (sel) => document.querySelector(sel);
 
   let state = load();
-  let betIdx = 3;
-  function betCents() { return LADDER[betIdx]; }
+  let coinIdx = 0, lvlIdx = 0;
+  function betCents() { return UNITS * COINS[coinIdx] * LEVELS[lvlIdx]; }
   let spinning = false;
   let ovTimer = null;
   let announceTimer = null;
@@ -636,12 +639,41 @@
     })(t0);
   }
 
+  function openBetSheet() {
+    let sh = $('#betsheet');
+    if (!sh) {
+      sh = document.createElement('div'); sh.id = 'betsheet'; sh.className = 'betsheet';
+      sh.addEventListener('click', (e) => { if (e.target === sh) sh.hidden = true; });
+      document.body.appendChild(sh);
+    }
+    sh.hidden = false;
+    renderBetSheet();
+  }
+  function renderBetSheet() {
+    const sh = $('#betsheet');
+    if (!sh || sh.hidden) return;
+    const cv = COINS[coinIdx], lv = LEVELS[lvlIdx];
+    sh.innerHTML = '<div class="bsx"><h3>BET SETTINGS</h3>' +
+      '<div class="row"><span>WAYS</span><b>243</b></div>' +
+      `<div class="row"><span>COIN VALUE</span><div class="seg" id="bs-coin">${COINS.map((c, i) => `<button type="button" data-i="${i}" class="${i === coinIdx ? 'on' : ''}">${money(c)}</button>`).join('')}</div></div>` +
+      `<div class="row"><span>BET LEVEL</span><div class="seg lv" id="bs-lvl">${LEVELS.map((l, i) => `<button type="button" data-i="${i}" class="${i === lvlIdx ? 'on' : ''}">${l}</button>`).join('')}</div></div>` +
+      `<div class="formula">${UNITS} \u00D7 ${money(cv)} \u00D7 ${lv}</div>` +
+      `<div class="tot">TOTAL BET <b>${money(betCents())}</b></div>` +
+      '<div class="acts"><button type="button" id="bs-min">MIN</button><button type="button" id="bs-max">MAX BET</button><button type="button" id="bs-ok" class="ok">OK</button></div></div>';
+    sh.querySelectorAll('#bs-coin button').forEach((b) => b.addEventListener('click', () => { Snd.click(); coinIdx = +b.dataset.i; refreshBet(); }));
+    sh.querySelectorAll('#bs-lvl button').forEach((b) => b.addEventListener('click', () => { Snd.click(); lvlIdx = +b.dataset.i; refreshBet(); }));
+    sh.querySelector('#bs-min').addEventListener('click', () => { coinIdx = 0; lvlIdx = 0; refreshBet(); });
+    sh.querySelector('#bs-max').addEventListener('click', () => { coinIdx = COINS.length - 1; lvlIdx = LEVELS.length - 1; refreshBet(); });
+    sh.querySelector('#bs-ok').addEventListener('click', () => { sh.hidden = true; });
+  }
   function refreshBet() {
     const v = $('#betamt');
     if (v) v.textContent = money(betCents());
     const dn = $('#bet-dn'), up = $('#bet-up');
-    if (dn) dn.disabled = spinning || state.freeLeft > 0 || betIdx === 0;
-    if (up) up.disabled = spinning || state.freeLeft > 0 || betIdx === LADDER.length - 1;
+    if (dn) dn.disabled = spinning || state.freeLeft > 0 || (lvlIdx === 0 && coinIdx === 0);
+    if (up) up.disabled = spinning || state.freeLeft > 0 || (lvlIdx === LEVELS.length - 1 && coinIdx === COINS.length - 1);
+    const mx = $('#max-bet'); if (mx) mx.disabled = spinning || state.freeLeft > 0;
+    renderBetSheet();
   }
 
   // One control strip under the reels: info, bet stepper, win readout, max bet, spin.
@@ -659,13 +691,14 @@
     const up = mk('stp', '+', 'Raise bet'); up.id = 'bet-up';
     const mid = document.createElement('div'); mid.className = 'bm';
     mid.innerHTML = '<small>TOTAL BET</small><b id="betamt"></b>';
-    dn.addEventListener('click', () => { Snd.click(); if (betIdx > 0) { betIdx--; refreshBet(); } });
-    up.addEventListener('click', () => { Snd.click(); if (betIdx < LADDER.length - 1) { betIdx++; refreshBet(); } });
+    dn.addEventListener('click', () => { Snd.click(); if (lvlIdx > 0) lvlIdx--; else if (coinIdx > 0) { coinIdx--; lvlIdx = LEVELS.length - 1; } refreshBet(); });
+    up.addEventListener('click', () => { Snd.click(); if (lvlIdx < LEVELS.length - 1) lvlIdx++; else if (coinIdx < COINS.length - 1) { coinIdx++; lvlIdx = 0; } refreshBet(); });
     bet.append(dn, mid, up);
     const win = document.createElement('div'); win.className = 'winbox';
     win.innerHTML = '<small>WIN</small><b id="winamt">$0.00</b>';
     const max = mk('maxbtn', 'MAX BET'); max.id = 'max-bet';
-    max.addEventListener('click', () => { betIdx = LADDER.length - 1; refreshBet(); });
+    max.addEventListener('click', () => { Snd.click(); coinIdx = COINS.length - 1; lvlIdx = LEVELS.length - 1; refreshBet(); });
+    mid.addEventListener('click', () => { if (!spinning && state.freeLeft === 0) openBetSheet(); });
     spinBtn.classList.add('spinbtn');
     bar.append(info, bet, win, max, spinBtn);
     board.appendChild(bar);
