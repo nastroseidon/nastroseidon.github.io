@@ -612,3 +612,23 @@ body.fit header.topbar .bankroll { flex: 0 0 auto; }
 
 /* v27: sound toggle */
 .mutebtn { position: absolute; top: 8px; right: 8px; z-index: 6; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .25); background: rgba(0, 0, 0, .45); color: #fff; font-size: 16px; line-height: 1; padding: 0; display: grid; place-items: center; }
+
+/* v28: bet sheet */
+.ctl .bm { cursor: pointer; }
+.betsheet { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 60; background: rgba(0, 0, 0, .6); display: flex; align-items: flex-end; justify-content: center; }
+.betsheet[hidden] { display: none; }
+.betsheet .bsx { width: 100%; max-width: 520px; box-sizing: border-box; padding: 14px 14px calc(16px + env(safe-area-inset-bottom)); background: linear-gradient(#2a2a7a, #15153f); border-radius: 18px 18px 0 0; color: #fff; display: grid; gap: 10px; }
+.betsheet h3 { margin: 0; text-align: center; letter-spacing: .12em; font-size: .85rem; color: #ffd23f; }
+.betsheet .row { display: grid; gap: 5px; }
+.betsheet .row > span { font-size: .65rem; letter-spacing: .1em; opacity: .75; }
+.betsheet .row > b { font-size: 1.1rem; }
+.betsheet .seg { display: flex; gap: 5px; flex-wrap: wrap; }
+.betsheet .seg button { flex: 1 1 0; min-width: 44px; padding: 9px 4px; border-radius: 9px; background: rgba(255, 255, 255, .12); color: #fff; font-weight: 700; }
+.betsheet .seg.lv button { min-width: 30px; flex: 0 0 calc(20% - 4px); }
+.betsheet .seg button.on { background: linear-gradient(#ffe066, #e0a31a); color: #2b1a00; }
+.betsheet .formula { text-align: center; opacity: .8; font-size: .9rem; }
+.betsheet .tot { text-align: center; font-size: .75rem; letter-spacing: .1em; }
+.betsheet .tot b { display: block; font-size: 1.7rem; color: #ffd23f; letter-spacing: 0; }
+.betsheet .acts { display: flex; gap: 8px; }
+.betsheet .acts button { flex: 1; padding: 12px; border-radius: 10px; background: linear-gradient(#6d6dff, #2d2bb8); color: #fff; font-weight: 800; }
+.betsheet .acts button.ok { background: linear-gradient(#7dff6a, #25b52a); color: #052a07; }
