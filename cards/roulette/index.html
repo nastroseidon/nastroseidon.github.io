@@ -7,7 +7,7 @@
   <meta name="description" content="European roulette in your browser. Play money only." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Roulette" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <link rel="manifest" href="/cards/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/cards/icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="/cards/shared/cards.css" />
@@ -326,8 +326,7 @@
       bankNow -= cost;
       bets = { ...lastBets };
       save();
-      say('Previous bets placed.');
-      render();
+      spin();
     });
     $('#spin').addEventListener('click', spin);
     render();

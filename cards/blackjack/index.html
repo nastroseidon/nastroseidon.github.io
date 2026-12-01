@@ -7,7 +7,7 @@
   <meta name="description" content="Blackjack in your browser. Play money only." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Blackjack" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <link rel="manifest" href="/cards/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/cards/icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="/cards/shared/cards.css" />
@@ -327,8 +327,7 @@
       bankNow -= lastBet;
       pendingBet = lastBet;
       save();
-      say('Previous bet placed.');
-      render();
+      startRound();
     });
     $('#clear').addEventListener('click', clearBet);
     $('#deal').addEventListener('click', () => {

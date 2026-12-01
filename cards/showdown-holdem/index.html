@@ -7,7 +7,7 @@
   <meta name="description" content="Showdown Hold'em in your browser: ante, blind and bets on five community cards. Play money only." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Showdown Hold'em" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <link rel="manifest" href="/cards/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/cards/icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="/cards/shared/cards.css" />
@@ -383,8 +383,7 @@
       bankNow -= cost;
       bets = { ante: lastBets.ante, trips: lastBets.trips };
       save();
-      say('Previous bets placed.');
-      render();
+      deal();
     });
     $('#deal').addEventListener('click', deal);
 

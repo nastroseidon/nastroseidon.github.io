@@ -7,7 +7,7 @@
   <meta name="description" content="Three Card Poker in your browser. Play money only." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Three Card Poker" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <link rel="manifest" href="/cards/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/cards/icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="/cards/shared/cards.css" />
@@ -321,8 +321,7 @@
       bankNow -= cost;
       bets = { ante: lastBets.ante, pair: lastBets.pair };
       save();
-      say('Previous bets placed.');
-      render();
+      deal();
     });
     $('#deal').addEventListener('click', deal);
 
