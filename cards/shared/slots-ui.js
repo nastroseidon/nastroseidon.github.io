@@ -669,6 +669,7 @@
   function refreshBet() {
     const v = $('#betamt');
     if (v) v.textContent = money(betCents());
+    const fx = $('#betfx'); if (fx) fx.textContent = `${UNITS}\u00D7${money(COINS[coinIdx])}\u00D7${LEVELS[lvlIdx]}`;
     const dn = $('#bet-dn'), up = $('#bet-up');
     if (dn) dn.disabled = spinning || state.freeLeft > 0 || (lvlIdx === 0 && coinIdx === 0);
     if (up) up.disabled = spinning || state.freeLeft > 0 || (lvlIdx === LEVELS.length - 1 && coinIdx === COINS.length - 1);
@@ -690,7 +691,7 @@
     const dn = mk('stp', '\u2212', 'Lower bet'); dn.id = 'bet-dn';
     const up = mk('stp', '+', 'Raise bet'); up.id = 'bet-up';
     const mid = document.createElement('div'); mid.className = 'bm';
-    mid.innerHTML = '<small>TOTAL BET</small><b id="betamt"></b>';
+    mid.innerHTML = '<small>BET \u25BE</small><b id="betamt"></b><em id="betfx"></em>';
     dn.addEventListener('click', () => { Snd.click(); if (lvlIdx > 0) lvlIdx--; else if (coinIdx > 0) { coinIdx--; lvlIdx = LEVELS.length - 1; } refreshBet(); });
     up.addEventListener('click', () => { Snd.click(); if (lvlIdx < LEVELS.length - 1) lvlIdx++; else if (coinIdx < COINS.length - 1) { coinIdx++; lvlIdx = 0; } refreshBet(); });
     bet.append(dn, mid, up);
@@ -740,7 +741,7 @@
   renderJackpots();
   buildChips();
   buildPaytable();
-  paint(null);
+  paint(Logic.spinGrid(cfg, betCents(), Math.random));
   renderInfo();
   say('Press Spin to play.');
   $('#spin').addEventListener('click', spin);
