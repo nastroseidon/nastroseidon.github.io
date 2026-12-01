@@ -18,7 +18,7 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
-html { background: #15234a; overscroll-behavior: none; }
+html { background: #15234a; overscroll-behavior: none; color-scheme: dark; }
 html, body { margin: 0; height: 100%; }
 
 body {
