@@ -367,9 +367,11 @@
     showWin(0);
     updateButtons();
     const res = Logic.playSpin(state, cfg, bet, Math.random, MAX_BET);
-    const timer = setInterval(() => paint(Logic.spinGrid(cfg, bet, Math.random)), 70);
+    document.querySelector('.board.slots').classList.add('spinning');
+    const timer = setInterval(() => paint(Logic.spinGrid(cfg, bet, Math.random)), 90);
     setTimeout(() => {
       clearInterval(timer);
+      document.querySelector('.board.slots').classList.remove('spinning');
       paint(res.grid, res.holdTriggered);
       setCents(cents() + res.total);
       showWin(res.total);

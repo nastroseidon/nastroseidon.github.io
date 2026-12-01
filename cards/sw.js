@@ -1,6 +1,6 @@
 // Service worker for /cards: caches the app shell so games open offline and
 // the site can be installed as a standalone app. Bump CACHE when shipping changes.
-const CACHE = 'cards-v20';
+const CACHE = 'cards-v21';
 const SHELL = [
   '/cards/',
   '/cards/shared/cards.css',
