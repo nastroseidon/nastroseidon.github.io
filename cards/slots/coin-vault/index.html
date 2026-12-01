@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#070b14" />
   <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#070b14" />
   <meta name="description" content="Coins add to the vault. Land five coins on one spin to open it. Play money only." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Coin Vault" />
@@ -26,7 +26,8 @@
       <section class="board table felt slots" aria-label="Coin Vault reels">
         <div class="marquee">Coin Vault</div>
         <div class="feature" id="feature" role="status" aria-live="polite"></div>
-        <div class="window"><div class="reels" id="reels" aria-label="Reels"></div><div class="payline" aria-hidden="true"></div></div>
+        <div class="meter" id="meter" hidden></div>
+        <div class="window"><div class="reels" id="reels" aria-label="Reels"></div><div class="payline" aria-hidden="true"></div><div class="counter" id="counter" hidden></div><div class="badge" id="badge" hidden></div><div class="overlay" id="overlay" aria-hidden="true" hidden></div></div>
         <div class="status" id="status" role="status" aria-live="polite"></div>
       </section>
       <aside class="side">
@@ -44,7 +45,7 @@
   <script src="/cards/shared/cards.js"></script>
   <script src="/cards/shared/slot-icons.js"></script>
   <script src="/cards/shared/slots-logic.js"></script>
-  <script>window.SLOT_CONFIG = {"id":"coin-vault","title":"Coin Vault","reels":5,"rows":3,"wild":"W","symbols":[{"id":"K","name":"Key","color":"#a0785a","weight":9,"pays":[0.05,0.15,0.6],"shape":"bar"},{"id":"R","name":"Ruby","color":"#c0392b","weight":9,"pays":[0.05,0.15,0.6],"shape":"gem"},{"id":"S","name":"Sapphire","color":"#2c6cb0","weight":8,"pays":[0.05,0.08,0.3],"shape":"gem"},{"id":"G","name":"Gem","color":"#7d5ba6","weight":8,"pays":[0.05,0.08,0.3],"shape":"gem"},{"id":"V","name":"Vault","color":"#3d4d5f","weight":7,"pays":[0.05,0.05,0.13],"shape":"shield"},{"id":"C","name":"Coin","color":"#e0b13a","weight":8,"pays":[0,0,0],"shape":"coin"},{"id":"W","name":"Wild","color":"#ffffff","weight":3,"pays":[0,0,0],"shape":"crown"},{"id":"X","name":"Blank","color":"#2b2b2b","weight":20,"pays":[0,0,0],"shape":"orb"}],"feature":{"type":"bank","symbol":"C","need":5,"maxMult":5,"deposit":0.18073803677486083}};</script>
+  <script>window.SLOT_CONFIG = {"id":"coin-vault","title":"Coin Vault","reels":5,"rows":3,"wild":"W","symbols":[{"id":"K","name":"Key","color":"#a0785a","weight":9,"pays":[0.05,0.15,0.6],"shape":"bar","art":"/cards/art/coin-vault/symbols/k.png"},{"id":"R","name":"Ruby","color":"#c0392b","weight":9,"pays":[0.05,0.15,0.6],"shape":"gem","art":"/cards/art/coin-vault/symbols/r.png"},{"id":"S","name":"Sapphire","color":"#2c6cb0","weight":8,"pays":[0.05,0.08,0.3],"shape":"gem","art":"/cards/art/coin-vault/symbols/s.png"},{"id":"G","name":"Gem","color":"#7d5ba6","weight":8,"pays":[0.05,0.08,0.3],"shape":"gem","art":"/cards/art/coin-vault/symbols/g.png"},{"id":"V","name":"Vault","color":"#3d4d5f","weight":7,"pays":[0.05,0.05,0.13],"shape":"shield","art":"/cards/art/coin-vault/symbols/v.png"},{"id":"C","name":"Coin","color":"#e0b13a","weight":8,"pays":[0,0,0],"shape":"coin","art":"/cards/art/coin-vault/symbols/c.png"},{"id":"W","name":"Wild","color":"#ffffff","weight":3,"pays":[0,0,0],"shape":"crown","art":"/cards/art/coin-vault/symbols/w.png"},{"id":"X","name":"Blank","color":"#2b2b2b","weight":20,"pays":[0,0,0],"shape":"orb"}],"feature":{"type":"bank","symbol":"C","need":5,"maxMult":5,"deposit":0.18073803677486083},"art":{"logo":"/cards/art/coin-vault/logo.png","bgPortrait":"/cards/art/coin-vault/bg-portrait.jpg","bgLandscape":"/cards/art/coin-vault/bg-landscape.jpg","intro":"/cards/art/coin-vault/feature-intro.png","outro":"/cards/art/coin-vault/feature-outro.png","banner":"/cards/art/coin-vault/feature-banner.png","counter":"/cards/art/coin-vault/bonus-counter.png","win":"/cards/art/coin-vault/win-celebration.png","vaultMeter":"/cards/art/coin-vault/vault-meter.png","vaultOpen":["/cards/art/coin-vault/vault-open-1.png","/cards/art/coin-vault/vault-open-2.png","/cards/art/coin-vault/vault-open-3.png"]}};</script>
   <script src="/cards/shared/slots-ui.js"></script>
 </body>
 </html>

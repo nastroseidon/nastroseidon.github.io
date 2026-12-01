@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#070b14" />
   <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#070b14" />
   <meta name="description" content="Three jade coins trigger respins. Each coin is worth a random multiple of your bet. Play money only." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Jade Relay" />
@@ -26,7 +26,8 @@
       <section class="board table felt slots" aria-label="Jade Relay reels">
         <div class="marquee">Jade Relay</div>
         <div class="feature" id="feature" role="status" aria-live="polite"></div>
-        <div class="window"><div class="reels" id="reels" aria-label="Reels"></div><div class="payline" aria-hidden="true"></div></div>
+        <div class="meter" id="meter" hidden></div>
+        <div class="window"><div class="reels" id="reels" aria-label="Reels"></div><div class="payline" aria-hidden="true"></div><div class="counter" id="counter" hidden></div><div class="badge" id="badge" hidden></div><div class="overlay" id="overlay" aria-hidden="true" hidden></div></div>
         <div class="status" id="status" role="status" aria-live="polite"></div>
       </section>
       <aside class="side">
@@ -44,7 +45,7 @@
   <script src="/cards/shared/cards.js"></script>
   <script src="/cards/shared/slot-icons.js"></script>
   <script src="/cards/shared/slots-logic.js"></script>
-  <script>window.SLOT_CONFIG = {"id":"jade-relay","title":"Jade Relay","reels":5,"rows":3,"wild":"W","symbols":[{"id":"D","name":"Dragon","color":"#2e8b57","weight":9,"pays":[0.29,1.08,4.31],"shape":"shield"},{"id":"P","name":"Pearl","color":"#9bb7d4","weight":9,"pays":[0.29,1.08,4.31],"shape":"orb"},{"id":"T","name":"Tile","color":"#6b7f9e","weight":8,"pays":[0.14,0.54,2.15],"shape":"bar"},{"id":"F","name":"Fan","color":"#c47a4a","weight":8,"pays":[0.14,0.54,2.15],"shape":"leaf"},{"id":"Y","name":"Yin","color":"#5a5a5a","weight":7,"pays":[0.07,0.22,0.9],"shape":"moon"},{"id":"J","name":"Jade","color":"#4fbf8f","weight":3,"pays":[0,0,0],"shape":"gem"},{"id":"W","name":"Wild","color":"#ffffff","weight":3,"pays":[0,0,0],"shape":"crown"},{"id":"X","name":"Blank","color":"#2b2b2b","weight":24,"pays":[0,0,0],"shape":"orb"}],"feature":{"type":"hold","symbol":"J","need":3,"respins":3,"maxMult":10}};</script>
+  <script>window.SLOT_CONFIG = {"id":"jade-relay","title":"Jade Relay","reels":5,"rows":3,"wild":"W","symbols":[{"id":"D","name":"Dragon","color":"#2e8b57","weight":9,"pays":[0.29,1.08,4.31],"shape":"shield","art":"/cards/art/jade-relay/symbols/d.png"},{"id":"P","name":"Pearl","color":"#9bb7d4","weight":9,"pays":[0.29,1.08,4.31],"shape":"orb","art":"/cards/art/jade-relay/symbols/p.png"},{"id":"T","name":"Tile","color":"#6b7f9e","weight":8,"pays":[0.14,0.54,2.15],"shape":"bar","art":"/cards/art/jade-relay/symbols/t.png"},{"id":"F","name":"Fan","color":"#c47a4a","weight":8,"pays":[0.14,0.54,2.15],"shape":"leaf","art":"/cards/art/jade-relay/symbols/f.png"},{"id":"Y","name":"Yin","color":"#5a5a5a","weight":7,"pays":[0.07,0.22,0.9],"shape":"moon","art":"/cards/art/jade-relay/symbols/y.png"},{"id":"J","name":"Jade","color":"#4fbf8f","weight":3,"pays":[0,0,0],"shape":"gem","art":"/cards/art/jade-relay/symbols/j.png"},{"id":"W","name":"Wild","color":"#ffffff","weight":3,"pays":[0,0,0],"shape":"crown","art":"/cards/art/jade-relay/symbols/w.png"},{"id":"X","name":"Blank","color":"#2b2b2b","weight":24,"pays":[0,0,0],"shape":"orb"}],"feature":{"type":"hold","symbol":"J","need":3,"respins":3,"maxMult":10},"art":{"logo":"/cards/art/jade-relay/logo.png","bgPortrait":"/cards/art/jade-relay/bg-portrait.jpg","bgLandscape":"/cards/art/jade-relay/bg-landscape.jpg","intro":"/cards/art/jade-relay/feature-intro.png","outro":"/cards/art/jade-relay/feature-outro.png","banner":"/cards/art/jade-relay/feature-banner.png","counter":"/cards/art/jade-relay/bonus-counter.png","win":"/cards/art/jade-relay/win-celebration.png","locked":"/cards/art/jade-relay/jade-locked.png"}};</script>
   <script src="/cards/shared/slots-ui.js"></script>
 </body>
 </html>

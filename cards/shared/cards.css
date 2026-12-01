@@ -427,3 +427,34 @@ dialog.rules .btn { margin-top: 4px; }
 .slots .bet-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .slots .bet-row .chip { min-width: 3.6rem; font-size: 0.85rem; }
 .slots .bet-label { text-align: center; font-size: 0.8rem; color: var(--muted); }
+
+/* Slot artwork (art/<game-id>/). Layers sit over the cabinet; overlays are semi-transparent. */
+.slots.art { background-image: var(--bg-p); background-size: cover; background-position: center; }
+@media (orientation: landscape) { .slots.art { background-image: var(--bg-l, var(--bg-p)); } }
+.slots .logo { display: block; height: clamp(28px, 7vh, 52px); width: auto; margin: 0 auto; }
+.slots .marquee[role="img"] { padding: 2px 0; }
+.slots .feature.banner { background-size: 100% 100%; background-repeat: no-repeat; padding: 6px 10px; min-height: 2.6em; text-shadow: 0 1px 3px #000; }
+.slots .meter {
+  width: min(70%, 320px); height: clamp(26px, 5vh, 40px); margin: 4px auto;
+  background-size: 100% 100%; background-repeat: no-repeat;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-weight: 800; font-size: clamp(0.7rem, 2vh, 0.9rem); text-shadow: 0 1px 2px #000;
+}
+.slots .meter[hidden] { display: none; }
+.slots .sym { position: relative; }
+.slots .sym img.art { width: 84%; height: 84%; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.6)); pointer-events: none; }
+.slots .sym img.lock { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; z-index: 2; }
+.slots .counter, .slots .badge {
+  position: absolute; top: 6px; left: 6px; z-index: 3;
+  width: clamp(56px, 14vh, 84px); height: clamp(22px, 5.5vh, 32px);
+  background-size: 100% 100%; background-repeat: no-repeat;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-weight: 900; font-size: clamp(0.8rem, 2.2vh, 1rem); text-shadow: 0 1px 2px #000;
+}
+.slots .counter[hidden], .slots .badge[hidden] { display: none; }
+.slots .badge { left: auto; right: 6px; width: clamp(52px, 13vh, 76px); height: clamp(52px, 13vh, 76px); border-radius: 50%; }
+.slots .overlay { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.slots .overlay[hidden] { display: none; }
+.slots .overlay img.ov { max-width: 100%; max-height: 100%; object-fit: contain; animation: ovfade 0.3s ease-out; }
+.slots .overlay img.ov.banner { width: 100%; height: auto; }
+@keyframes ovfade { from { opacity: 0; } to { opacity: 1; } }
