@@ -460,7 +460,7 @@ dialog.rules .btn { margin-top: 4px; }
 
 /* Winning connections */
 .slots .winlines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; overflow: visible; }
-.slots .winlines .wl { stroke: #ffe066; stroke-width: 4; stroke-linecap: round; filter: drop-shadow(0 0 5px #ffb300); animation: wlblink 0.8s steps(1, end) infinite; }
+.slots .winlines .wl { stroke: #ffe066; stroke-width: 5; stroke-linecap: round; filter: drop-shadow(0 0 5px #ffb300); animation: wlblink 0.8s steps(1, end) infinite; }
 .slots .winlines .wl1 { stroke: #8be9ff; filter: drop-shadow(0 0 5px #00b4d8); }
 .slots .winlines .wl2 { stroke: #ff9ecb; filter: drop-shadow(0 0 5px #ff3d8b); }
 .slots .winlines .wl3 { stroke: #b6ff8b; filter: drop-shadow(0 0 5px #38b000); }

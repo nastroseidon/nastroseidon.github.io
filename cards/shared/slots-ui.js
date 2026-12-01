@@ -143,32 +143,44 @@
     document.querySelectorAll('#reels .sym.win').forEach((c) => c.classList.remove('win'));
   }
 
+  // Short stubs only: along each centre-to-centre link, a segment starts where the link leaves
+  // (or enters) a cell and runs 20% of the way from that edge towards the cell centre, so the
+  // symbols stay clear.
+  const STUB = 0.2;
   function drawWins(lines) {
     clearWins();
     if (!lines || !lines.length) return;
     shownLines = lines;
-    const win = $('.window');
     const svg = $('#winlines');
     const cells = document.querySelectorAll('#reels .sym');
-    const box = win.getBoundingClientRect();
+    const box = svg.getBoundingClientRect();  // the svg's own box, so coordinates always line up
     svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
-    const centre = (reel, row) => {
+    const info = (reel, row) => {
       const r = cells[row * cfg.reels + reel].getBoundingClientRect();
-      return [r.left - box.left + r.width / 2, r.top - box.top + r.height / 2];
+      return { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2, hw: r.width / 2, hh: r.height / 2 };
+    };
+    const add = (x1, y1, x2, y2, cls) => {
+      const seg = document.createElementNS(SVGNS, 'line');
+      seg.setAttribute('x1', x1); seg.setAttribute('y1', y1);
+      seg.setAttribute('x2', x2); seg.setAttribute('y2', y2);
+      seg.setAttribute('class', cls);
+      svg.appendChild(seg);
     };
     lines.forEach((ln, li) => {
+      const cls = 'wl wl' + (li % 4);
       for (let r = 0; r < ln.cols.length; r++) {
         ln.cols[r].forEach((row) => {
           cells[row * cfg.reels + r].classList.add('win');
           if (r + 1 >= ln.cols.length) return;
           ln.cols[r + 1].forEach((row2) => {
-            const [x1, y1] = centre(r, row);
-            const [x2, y2] = centre(r + 1, row2);
-            const seg = document.createElementNS(SVGNS, 'line');
-            seg.setAttribute('x1', x1); seg.setAttribute('y1', y1);
-            seg.setAttribute('x2', x2); seg.setAttribute('y2', y2);
-            seg.setAttribute('class', 'wl wl' + (li % 4));
-            svg.appendChild(seg);
+            const A = info(r, row), B = info(r + 1, row2);
+            const dx = B.x - A.x, dy = B.y - A.y;
+            // fraction of the link from a cell centre to its boundary
+            const t = Math.min(A.hw / Math.abs(dx || 1e-6), A.hh / Math.abs(dy || 1e-6));
+            const ax = A.x + dx * t, ay = A.y + dy * t;      // where the link leaves A
+            const bx = B.x - dx * t, by = B.y - dy * t;      // where it enters B
+            add(ax, ay, ax + (A.x - ax) * STUB, ay + (A.y - ay) * STUB, cls);
+            add(bx, by, bx + (B.x - bx) * STUB, by + (B.y - by) * STUB, cls);
           });
         });
       }
@@ -381,6 +393,7 @@
       const endedFree = wasFree && state.freeLeft === 0;
       if (wasFree || res.freeTriggered) freeTotal = (res.freeTriggered && !wasFree ? 0 : freeTotal) + res.total;
       drawWins(res.lines);
+      requestAnimationFrame(() => { if (shownLines) drawWins(shownLines); });
       celebrate(res, bet, endedFree);
       announceFor(res, endedFree);
       renderInfo();
