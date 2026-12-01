@@ -271,7 +271,6 @@
 
   function announceFor(res, endedFree) {
     const f = cfg.feature;
-    if (res.jackpot) return announce(`${res.jackpot.name.toUpperCase()} JACKPOT!`, money(res.jackpot.amt), 'jackpot');
     if (res.retrigger) return announce('MORE FREE SPINS!', `+${f.spins} spins added`);
     if (res.bankOpened) return announce('VAULT OPENED!', money(res.bankPay));
     if (res.meterFilled) return announce('BOOST!', `Next spin pays ${f.boostMult}x`);
@@ -305,6 +304,41 @@
     board.appendChild(st);
     if (o.amount !== undefined) countUp(st.querySelector('.amt'), o.amount, 1600);
     st.querySelector('.go').addEventListener('click', () => { closeStage(); if (o.onDone) o.onDone(); });
+    updateButtons();
+  }
+  // Jackpot wheel: spins and lands on the tier that was won, then shows the amount.
+  const WHEEL = ['mini', 'minor', 'mini', 'major', 'mini', 'minor', 'mini', 'grand'];
+  const WHEEL_ART = { rim: '/cards/art/shared/wheel-rim.png', hub: '/cards/art/shared/wheel-hub.png', pointer: '/cards/art/shared/wheel-pointer.png' };
+  function showWheel(jp) {
+    const board = $('.board.slots');
+    closeStage();
+    stageOpen = true;
+    const st = document.createElement('div');
+    st.id = 'stage';
+    st.className = 'stage wheelstage';
+    const names = { mini: 'MINI', minor: 'MINOR', major: 'MAJOR', grand: 'GRAND' };
+    const labels = WHEEL.map((id, i) => `<span class="wl-${id}" style="transform:rotate(${i * 45 + 22.5}deg)"><b>${names[id]}</b></span>`).join('');
+    st.innerHTML = '<div class="rays"></div><div class="sparks"></div>' +
+      '<div class="kick">BONUS</div><div class="big">JACKPOT WHEEL</div>' +
+      `<div class="wheelbox"><div class="disc" id="disc"><div class="face"></div>${labels}</div>` +
+      `<img class="wrim" src="${WHEEL_ART.rim}" alt="" onerror="this.remove()"><img class="whub" src="${WHEEL_ART.hub}" alt="" onerror="this.remove()">` +
+      `<img class="wptr" src="${WHEEL_ART.pointer}" alt="" onerror="this.outerHTML='<i class=wptr-fb></i>'"></div>` +
+      '<div class="amt" id="wamt" hidden></div><div class="sub" id="wsub">Spinning...</div>' +
+      '<button type="button" class="go" id="wgo" hidden>COLLECT</button>';
+    board.appendChild(st);
+    const slots = WHEEL.map((id, i) => (id === jp.id ? i : -1)).filter((i) => i >= 0);
+    const target = slots[Math.floor(Math.random() * slots.length)];
+    const jitter = (Math.random() - 0.5) * 24;
+    const deg = 360 * 6 - (target * 45 + 22.5 + jitter);
+    const disc = st.querySelector('#disc');
+    requestAnimationFrame(() => requestAnimationFrame(() => { disc.style.transform = `rotate(${deg}deg)`; }));
+    setTimeout(() => {
+      $('#wsub').textContent = `${jp.name.toUpperCase()} JACKPOT`;
+      const a = $('#wamt'); a.hidden = false; countUp(a, jp.amt, 1400);
+      const go = $('#wgo'); go.hidden = false;
+      go.addEventListener('click', () => { closeStage(); });
+      st.classList.add('landed');
+    }, 5300);
     updateButtons();
   }
   function closeStage() {
@@ -484,7 +518,9 @@
       renderInfo();
       renderJackpots(res.jackpot && res.jackpot.id);
       const f2 = cfg.feature;
-      if (res.freeTriggered && !wasFree) {
+      if (res.jackpot) {
+        setTimeout(() => showWheel(res.jackpot), 900);
+      } else if (res.freeTriggered && !wasFree) {
         const sub = f2.rising ? 'Multiplier rises with every spin' : (f2.freeMult > 1 ? `All wins pay ${f2.freeMult}x` : 'Good luck');
         setTimeout(() => showStage({ kind: 'free', kick: 'BONUS', title: `${f2.spins} FREE SPINS`, sub, button: 'START', onDone: () => { autoFree = true; autoNext(); } }), 900);
       } else if (res.holdTriggered) {

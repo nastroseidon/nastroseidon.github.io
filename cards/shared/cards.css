@@ -593,3 +593,19 @@ body.fit { padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-
 @keyframes gopulse { 50% { transform: scale(1.06); } }
 body.fit header.topbar h1 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: clamp(.95rem, 3vh, 1.35rem); }
 body.fit header.topbar .bankroll { flex: 0 0 auto; }
+
+/* v26: jackpot wheel */
+.wheelstage { gap: 4px; }
+.wheelbox { position: relative; width: min(78%, 46vh); aspect-ratio: 1; margin: 6px 0; }
+.wheelbox .disc { position: absolute; inset: 7%; border-radius: 50%; transition: transform 5s cubic-bezier(.13, .67, .12, 1); }
+.wheelbox .face { position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(#d6a21c 0 45deg, #7a1fb3 45deg 90deg, #d6a21c 90deg 135deg, #1c6dd0 135deg 180deg, #d6a21c 180deg 225deg, #7a1fb3 225deg 270deg, #d6a21c 270deg 315deg, #c0213a 315deg 360deg);
+  box-shadow: inset 0 0 0 4px rgba(0, 0, 0, .35), inset 0 0 26px rgba(0, 0, 0, .55); }
+.wheelbox .disc span { position: absolute; left: 50%; top: 0; width: 0; height: 50%; transform-origin: 50% 100%; }
+.wheelbox .disc span b { position: absolute; top: 24%; left: 0; transform: translateX(-50%) rotate(180deg); writing-mode: vertical-rl; white-space: nowrap; font: 900 clamp(.58rem, 2.6vw, .75rem)/1 system-ui, sans-serif; letter-spacing: .04em; color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+.wheelbox .wrim { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.wheelbox .whub { position: absolute; left: 50%; top: 50%; width: 24%; transform: translate(-50%, -50%); pointer-events: none; }
+.wheelbox .wptr { position: absolute; left: 50%; top: -3%; width: 16%; transform: translateX(-50%); z-index: 3; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .6)); }
+.wheelbox .wptr-fb { position: absolute; left: 50%; top: -2%; width: 0; height: 0; transform: translateX(-50%); border: 14px solid transparent; border-top: 28px solid #ffd23f; z-index: 3; }
+.wheelstage .amt[hidden], .wheelstage .go[hidden] { display: none; }
+.wheelstage.landed .wheelbox { animation: gopulse 1s ease-in-out 2; }
