@@ -92,7 +92,7 @@
     }
   };
 
-  var VERSION = 'v29';
+  var VERSION = 'v30';
   window.CARDS_VERSION = VERSION;
   document.addEventListener('DOMContentLoaded', function () {
     var tag = document.createElement('div');

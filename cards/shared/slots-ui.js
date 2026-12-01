@@ -84,17 +84,20 @@
   const KEY = 'cards-slot-' + cfg.id;
   // Penny machines: a denomination in cents, times the number of coins played.
   // Total bet = bet units x coin value x bet level (the 243 ways are always all in play).
-  const UNITS = 10;
-  const COINS = [1, 2, 5, 10];           // coin value in cents
-  const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-  const MAX_BET = UNITS * COINS[COINS.length - 1] * LEVELS[LEVELS.length - 1];
+  // Total bet = ways in play x coin value. Five bet levels: 3, 9, 27, 81 and 243 ways; level 5 is the max bet.
+  const COINS = [1, 2, 5, 10, 20];            // coin value in cents
+  const LEVELS = [3, 9, 27, 81, 243];         // ways in play
+  const MAX_BET = LEVELS[LEVELS.length - 1] * COINS[COINS.length - 1];
+  // Payout scale per level so every level returns the same share of the bet (calibrated by simulation).
+  const PAY_CAL = {"bison-relay":[50.05,14.67,4.56,1.7,1],"coin-vault":[75.73,24.68,7.3,2.26,1],"ember-lanes":[43.51,12.02,3.6,1.66,1],"gust-garden":[36.5,10.54,3.27,1.59,1],"haunt-relay":[50.49,14.5,4.46,1.66,1],"jade-relay":[37.15,10.73,3.36,1.62,1],"lantern-charms":[38.28,11.45,3.57,1.62,1],"savanna-respin":[46.23,13.81,4.33,1.69,1]};
+  function payMult() { return ((PAY_CAL[cfg.id] || [])[lvlIdx]) || 1; }
   const SVGNS = 'http://www.w3.org/2000/svg';
   const BIG_WIN_X = 10;  // a win of this many bets or more shows the celebration overlay
   const $ = (sel) => document.querySelector(sel);
 
   let state = load();
-  let coinIdx = 0, lvlIdx = 0;
-  function betCents() { return UNITS * COINS[coinIdx] * LEVELS[lvlIdx]; }
+  let coinIdx = 0, lvlIdx = LEVELS.length - 1;
+  function betCents() { return LEVELS[lvlIdx] * COINS[coinIdx]; }
   let spinning = false;
   let ovTimer = null;
   let announceTimer = null;
@@ -550,7 +553,7 @@
     say(wasFree ? 'Free spin...' : 'Spinning...');
     showWin(0);
     updateButtons();
-    const res = Logic.playSpin(state, cfg, bet, Math.random, MAX_BET);
+    const res = Logic.playSpin(state, cfg, bet, Math.random, MAX_BET, { full: lvlIdx + 1, payMult: payMult() });
     // Reels stop one after another, left to right. If the bonus symbol is one short of
     // triggering, the last reels hang for an extra beat (anticipation).
     const f = cfg.feature || {};
@@ -570,7 +573,7 @@
     const t0 = performance.now();
     const timer = setInterval(() => {
       const now = performance.now() - t0;
-      const rnd = Logic.spinGrid(cfg, bet, Math.random);
+      const rnd = Logic.spinGrid(cfg, bet, Math.random, lvlIdx + 1);
       for (let r = 0; r < cfg.reels; r++) {
         if (stopped[r]) continue;
         if (now >= stopAt[r]) {
@@ -654,25 +657,31 @@
     if (!sh || sh.hidden) return;
     const cv = COINS[coinIdx], lv = LEVELS[lvlIdx];
     sh.innerHTML = '<div class="bsx"><h3>BET SETTINGS</h3>' +
-      '<div class="row"><span>WAYS</span><b>243</b></div>' +
       `<div class="row"><span>COIN VALUE</span><div class="seg" id="bs-coin">${COINS.map((c, i) => `<button type="button" data-i="${i}" class="${i === coinIdx ? 'on' : ''}">${money(c)}</button>`).join('')}</div></div>` +
-      `<div class="row"><span>BET LEVEL</span><div class="seg lv" id="bs-lvl">${LEVELS.map((l, i) => `<button type="button" data-i="${i}" class="${i === lvlIdx ? 'on' : ''}">${l}</button>`).join('')}</div></div>` +
-      `<div class="formula">${UNITS} \u00D7 ${money(cv)} \u00D7 ${lv}</div>` +
+      `<div class="row"><span>BET LEVEL</span><div class="seg lv" id="bs-lvl">${LEVELS.map((l, i) => `<button type="button" data-i="${i}" class="${i === lvlIdx ? 'on' : ''}"><b>${i + 1}</b><small>${l} ways</small></button>`).join('')}</div></div>` +
+      `<div class="formula">${lv} ways \u00D7 ${money(cv)}</div>` +
       `<div class="tot">TOTAL BET <b>${money(betCents())}</b></div>` +
-      '<div class="acts"><button type="button" id="bs-min">MIN</button><button type="button" id="bs-max">MAX BET</button><button type="button" id="bs-ok" class="ok">OK</button></div></div>';
+      '<div class="acts"><button type="button" id="bs-min">MIN</button><button type="button" id="bs-max">MAX BET \u00B7 243 WAYS</button><button type="button" id="bs-ok" class="ok">OK</button></div></div>';
     sh.querySelectorAll('#bs-coin button').forEach((b) => b.addEventListener('click', () => { Snd.click(); coinIdx = +b.dataset.i; refreshBet(); }));
-    sh.querySelectorAll('#bs-lvl button').forEach((b) => b.addEventListener('click', () => { Snd.click(); lvlIdx = +b.dataset.i; refreshBet(); }));
-    sh.querySelector('#bs-min').addEventListener('click', () => { coinIdx = 0; lvlIdx = 0; refreshBet(); });
-    sh.querySelector('#bs-max').addEventListener('click', () => { coinIdx = COINS.length - 1; lvlIdx = LEVELS.length - 1; refreshBet(); });
+    sh.querySelectorAll('#bs-lvl button').forEach((b) => b.addEventListener('click', () => { Snd.click(); setLevel(+b.dataset.i); }));
+    sh.querySelector('#bs-min').addEventListener('click', () => { coinIdx = 0; setLevel(0); });
+    sh.querySelector('#bs-max').addEventListener('click', () => { setLevel(LEVELS.length - 1); });
     sh.querySelector('#bs-ok').addEventListener('click', () => { sh.hidden = true; });
+  }
+  // Changing the level changes how many ways are live, so redraw the reels to show it.
+  function setLevel(i) {
+    if (i === lvlIdx) { refreshBet(); return; }
+    lvlIdx = i;
+    if (!spinning && !stageOpen) { clearWins(); paint(Logic.spinGrid(cfg, betCents(), Math.random, lvlIdx + 1)); }
+    refreshBet();
   }
   function refreshBet() {
     const v = $('#betamt');
     if (v) v.textContent = money(betCents());
-    const fx = $('#betfx'); if (fx) fx.textContent = `${UNITS}\u00D7${money(COINS[coinIdx])}\u00D7${LEVELS[lvlIdx]}`;
+    const fx = $('#betfx'); if (fx) fx.textContent = `${LEVELS[lvlIdx]} ways \u00D7 ${money(COINS[coinIdx])}`;
     const dn = $('#bet-dn'), up = $('#bet-up');
-    if (dn) dn.disabled = spinning || state.freeLeft > 0 || (lvlIdx === 0 && coinIdx === 0);
-    if (up) up.disabled = spinning || state.freeLeft > 0 || (lvlIdx === LEVELS.length - 1 && coinIdx === COINS.length - 1);
+    if (dn) dn.disabled = spinning || state.freeLeft > 0 || lvlIdx === 0;
+    if (up) up.disabled = spinning || state.freeLeft > 0 || lvlIdx === LEVELS.length - 1;
     const mx = $('#max-bet'); if (mx) mx.disabled = spinning || state.freeLeft > 0;
     renderBetSheet();
   }
@@ -692,13 +701,13 @@
     const up = mk('stp', '+', 'Raise bet'); up.id = 'bet-up';
     const mid = document.createElement('div'); mid.className = 'bm';
     mid.innerHTML = '<small>BET \u25BE</small><b id="betamt"></b><em id="betfx"></em>';
-    dn.addEventListener('click', () => { Snd.click(); if (lvlIdx > 0) lvlIdx--; else if (coinIdx > 0) { coinIdx--; lvlIdx = LEVELS.length - 1; } refreshBet(); });
-    up.addEventListener('click', () => { Snd.click(); if (lvlIdx < LEVELS.length - 1) lvlIdx++; else if (coinIdx < COINS.length - 1) { coinIdx++; lvlIdx = 0; } refreshBet(); });
+    dn.addEventListener('click', () => { Snd.click(); if (lvlIdx > 0) setLevel(lvlIdx - 1); });
+    up.addEventListener('click', () => { Snd.click(); if (lvlIdx < LEVELS.length - 1) setLevel(lvlIdx + 1); });
     bet.append(dn, mid, up);
     const win = document.createElement('div'); win.className = 'winbox';
     win.innerHTML = '<small>WIN</small><b id="winamt">$0.00</b>';
     const max = mk('maxbtn', 'MAX BET'); max.id = 'max-bet';
-    max.addEventListener('click', () => { Snd.click(); coinIdx = COINS.length - 1; lvlIdx = LEVELS.length - 1; refreshBet(); });
+    max.addEventListener('click', () => { Snd.click(); setLevel(LEVELS.length - 1); });
     mid.addEventListener('click', () => { if (!spinning && state.freeLeft === 0) openBetSheet(); });
     spinBtn.classList.add('spinbtn');
     bar.append(info, bet, win, max, spinBtn);
@@ -741,7 +750,7 @@
   renderJackpots();
   buildChips();
   buildPaytable();
-  paint(Logic.spinGrid(cfg, betCents(), Math.random));
+  paint(Logic.spinGrid(cfg, betCents(), Math.random, lvlIdx + 1));
   renderInfo();
   say('Press Spin to play.');
   $('#spin').addEventListener('click', spin);

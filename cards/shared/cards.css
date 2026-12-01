@@ -636,3 +636,9 @@ body.fit header.topbar .bankroll { flex: 0 0 auto; }
 /* v29: bet box reads as a button */
 .ctl .bm { padding: 2px 3px; max-width: 74px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .08); }
 .ctl .bm em { font-style: normal; font-size: .45rem; letter-spacing: -.02em; opacity: .75; white-space: nowrap; }
+
+/* v30: ways levels */
+.betsheet .seg.lv button { flex: 1 1 0; min-width: 0; display: grid; gap: 1px; padding: 7px 2px; }
+.betsheet .seg.lv button b { font-size: 1.05rem; }
+.betsheet .seg.lv button small { font-size: .55rem; opacity: .8; }
+.betsheet .acts button#bs-max { flex: 2; }
