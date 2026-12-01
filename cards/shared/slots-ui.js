@@ -272,12 +272,51 @@
   function announceFor(res, endedFree) {
     const f = cfg.feature;
     if (res.jackpot) return announce(`${res.jackpot.name.toUpperCase()} JACKPOT!`, money(res.jackpot.amt), 'jackpot');
-    if (res.freeTriggered) return announce('FREE SPINS!', `${f.spins} free spins${f.rising ? ', rising multiplier' : (f.freeMult > 1 ? `, ${f.freeMult}x wins` : '')}`);
     if (res.retrigger) return announce('MORE FREE SPINS!', `+${f.spins} spins added`);
-    if (res.holdTriggered) return announce('RESPIN BONUS!', `Coins paid ${money(res.holdPay)}`);
     if (res.bankOpened) return announce('VAULT OPENED!', money(res.bankPay));
     if (res.meterFilled) return announce('BOOST!', `Next spin pays ${f.boostMult}x`);
-    if (endedFree) return announce('FREE SPINS COMPLETE', `Total won ${money(freeTotal)}`);
+  }
+
+  // ---- Full-screen bonus stage: burst, big title, tap to start / collect. ----
+  let stageOpen = false;
+  let autoFree = false;
+  function countUp(el, cents, ms) {
+    const t0 = performance.now();
+    (function tick(t) {
+      const k = Math.min(1, (t - t0) / ms);
+      el.textContent = money(Math.round(cents * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) requestAnimationFrame(tick);
+    })(t0);
+  }
+  function showStage(o) {
+    const board = $('.board.slots');
+    closeStage();
+    stageOpen = true;
+    const st = document.createElement('div');
+    st.id = 'stage';
+    st.className = 'stage ' + (o.kind || '');
+    let sparks = '';
+    for (let i = 0; i < 16; i++) sparks += `<i style="left:${(i * 37) % 100}%;animation-delay:${(i % 7) * 0.35}s;animation-duration:${2.4 + (i % 5) * 0.5}s"></i>`;
+    st.innerHTML = `<div class="rays"></div><div class="sparks">${sparks}</div>` +
+      `<div class="kick">${o.kick || ''}</div><div class="big">${o.title}</div>` +
+      (o.amount !== undefined ? '<div class="amt">$0.00</div>' : '') +
+      (o.sub ? `<div class="sub">${o.sub}</div>` : '') +
+      `<button type="button" class="go">${o.button || 'OK'}</button>`;
+    board.appendChild(st);
+    if (o.amount !== undefined) countUp(st.querySelector('.amt'), o.amount, 1600);
+    st.querySelector('.go').addEventListener('click', () => { closeStage(); if (o.onDone) o.onDone(); });
+    updateButtons();
+  }
+  function closeStage() {
+    const st = $('#stage');
+    if (st) st.remove();
+    stageOpen = false;
+    updateButtons();
+  }
+  // Free spins play themselves once started; each spin waits for the previous one to finish.
+  function autoNext() {
+    if (!autoFree || stageOpen || spinning || state.freeLeft <= 0) { if (state.freeLeft <= 0) autoFree = false; return; }
+    setTimeout(() => { if (autoFree && !stageOpen && !spinning && state.freeLeft > 0) spin(); }, 1500);
   }
 
   function freeMult() {
@@ -352,10 +391,7 @@
 
   // Picks the one overlay that matters most for this spin. Intro > outro > vault > boost > big win.
   function celebrate(res, bet, endedFree) {
-    if (res.freeTriggered || res.holdTriggered) {
-      if (ART.intro) return showOverlay(ART.intro, 2200);
-    }
-    if (endedFree && ART.outro) return showOverlay(ART.outro, 2200);
+    if (res.freeTriggered || res.holdTriggered || endedFree) return;  // the bonus stage covers these
     if (res.bankOpened && ART.vaultOpen && ART.vaultOpen.length) {
       ART.vaultOpen.forEach((src, i) => setTimeout(() => showOverlay(src, 420), i * 420));
       return;
@@ -367,7 +403,7 @@
   function updateButtons() {
     const free = state.freeLeft > 0;
     const spin = $('#spin');
-    spin.disabled = spinning;
+    spin.disabled = spinning || stageOpen;
     spin.textContent = free ? `Free spin (${state.freeLeft} left)` : 'Spin';
     document.querySelectorAll('.ctl .stp, .ctl .maxbtn').forEach((c) => { c.disabled = spinning || free; });
   }
@@ -382,8 +418,9 @@
   }
 
   function spin() {
-    if (spinning) return;
+    if (spinning || stageOpen) return;
     const wasFree = state.freeLeft > 0;
+    if (wasFree) autoFree = true;
     const bet = betCents();
     if (!wasFree) {
       if (cents() < bet) { say('Not enough credits for that bet.'); return; }
@@ -446,6 +483,20 @@
       announceFor(res, endedFree);
       renderInfo();
       renderJackpots(res.jackpot && res.jackpot.id);
+      const f2 = cfg.feature;
+      if (res.freeTriggered && !wasFree) {
+        const sub = f2.rising ? 'Multiplier rises with every spin' : (f2.freeMult > 1 ? `All wins pay ${f2.freeMult}x` : 'Good luck');
+        setTimeout(() => showStage({ kind: 'free', kick: 'BONUS', title: `${f2.spins} FREE SPINS`, sub, button: 'START', onDone: () => { autoFree = true; autoNext(); } }), 900);
+      } else if (res.holdTriggered) {
+        setTimeout(() => showStage({ kind: 'hold', kick: 'BONUS', title: 'RESPIN BONUS', amount: res.holdPay, sub: 'Locked coins paid', button: 'COLLECT' }), 900);
+      } else if (endedFree) {
+        autoFree = false;
+        setTimeout(() => showStage({ kind: 'free', kick: 'COMPLETE', title: 'FREE SPINS', amount: freeTotal, sub: 'Total won', button: 'COLLECT' }), 1200);
+      } else if (res.retrigger) {
+        // retrigger banner is handled by announceFor; keep auto-play going
+      }
+      if (wasFree && state.freeLeft > 0 && !res.freeTriggered) autoNext();
+      else if (res.retrigger) autoNext();
     }
   }
 
