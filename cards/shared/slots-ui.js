@@ -98,40 +98,56 @@
     if (ART.multBadge) $('#badge').style.backgroundImage = bgUrl(ART.multBadge);
   }
 
+  // Fills one reel cell from a grid cell (or empties it).
+  function fillCell(d, cell, lockHolds) {
+    const sym = cell ? cfg.symbols.find((x) => x.id === cell.id) : null;
+    const blank = !!sym && !sym.art && sym.name === 'Blank';
+    d.className = 'sym' + (sym && !blank ? '' : ' empty');
+    d.innerHTML = '';
+    d.removeAttribute('title');
+    d.removeAttribute('aria-label');
+    if (!sym || blank) return;
+    d.title = sym.name;
+    d.setAttribute('aria-label', sym.name);
+    if (sym.art) {
+      d.appendChild(artImg(sym.art, 'art', (img) => {
+        img.insertAdjacentHTML('afterend', window.SlotIcons.svg(sym.shape || 'orb', sym.color));
+        img.remove();
+      }));
+    } else {
+      d.innerHTML = window.SlotIcons.svg(sym.shape || 'orb', sym.color);
+    }
+    if (cell.v !== undefined) {
+      const v = document.createElement('span');
+      v.className = 'val';
+      v.textContent = '$' + cell.v;
+      d.appendChild(v);
+    }
+    // Locked hold coins get their frame once the respins have settled.
+    if (lockHolds && ART.locked && cell.id === cfg.feature.symbol) {
+      d.appendChild(artImg(ART.locked, 'lock'));
+    }
+  }
+
   function paint(grid, lockHolds) {
     const el = $('#reels');
     el.innerHTML = '';
     for (let row = 0; row < cfg.rows; row++) {
       for (let r = 0; r < cfg.reels; r++) {
-        const cell = grid ? grid[r][row] : null;
-        const sym = cell ? cfg.symbols.find((x) => x.id === cell.id) : null;
         const d = document.createElement('div');
-        const blank = !!sym && !sym.art && sym.name === 'Blank';
-        d.className = 'sym' + (sym && !blank ? '' : ' empty');
-        if (sym && !blank) {
-          d.title = sym.name;
-          d.setAttribute('aria-label', sym.name);
-          if (sym.art) {
-            d.appendChild(artImg(sym.art, 'art', (img) => {
-              img.insertAdjacentHTML('afterend', window.SlotIcons.svg(sym.shape || 'orb', sym.color));
-              img.remove();
-            }));
-          } else {
-            d.innerHTML = window.SlotIcons.svg(sym.shape || 'orb', sym.color);
-          }
-          if (cell.v !== undefined) {
-            const v = document.createElement('span');
-            v.className = 'val';
-            v.textContent = '$' + cell.v;
-            d.appendChild(v);
-          }
-          // Locked hold coins get their frame once the respins have settled.
-          if (lockHolds && ART.locked && cell.id === cfg.feature.symbol) {
-            d.appendChild(artImg(ART.locked, 'lock'));
-          }
-        }
+        fillCell(d, grid ? grid[r][row] : null, lockHolds);
         el.appendChild(d);
       }
+    }
+  }
+
+  // Repaints a single reel (one column) in place. mode: 'spin' (blurred, moving) or 'land' (bounce).
+  function paintReel(r, col, mode, lockHolds) {
+    const cells = document.querySelectorAll('#reels .sym');
+    for (let row = 0; row < cfg.rows; row++) {
+      const d = cells[row * cfg.reels + r];
+      fillCell(d, col ? col[row] : null, lockHolds);
+      if (mode) d.classList.add(mode === 'spin' ? 'rspin' : 'land');
     }
   }
 
@@ -379,12 +395,42 @@
     showWin(0);
     updateButtons();
     const res = Logic.playSpin(state, cfg, bet, Math.random, MAX_BET);
-    document.querySelector('.board.slots').classList.add('spinning');
-    const timer = setInterval(() => paint(Logic.spinGrid(cfg, bet, Math.random)), 90);
-    setTimeout(() => {
-      clearInterval(timer);
-      document.querySelector('.board.slots').classList.remove('spinning');
-      paint(res.grid, res.holdTriggered);
+    // Reels stop one after another, left to right. If the bonus symbol is one short of
+    // triggering, the last reels hang for an extra beat (anticipation).
+    const f = cfg.feature || {};
+    const need = f.need || f.goal || 0;
+    const sid = f.symbol;
+    const stopAt = [];
+    const tease = [];
+    let t = 700, seen = 0;
+    for (let r = 0; r < cfg.reels; r++) {
+      if (sid && need && r >= 2 && seen >= need - 1 && seen < need) { t += 650; tease[r] = true; }
+      stopAt[r] = t;
+      t += 320;
+      seen += res.grid[r].filter((c) => c && c.id === sid).length;
+    }
+    const stopped = [];
+    let nStopped = 0;
+    const t0 = performance.now();
+    const timer = setInterval(() => {
+      const now = performance.now() - t0;
+      const rnd = Logic.spinGrid(cfg, bet, Math.random);
+      for (let r = 0; r < cfg.reels; r++) {
+        if (stopped[r]) continue;
+        if (now >= stopAt[r]) {
+          stopped[r] = true;
+          nStopped++;
+          paintReel(r, res.grid[r], 'land', res.holdTriggered);
+          if (tease[r]) document.querySelectorAll('#reels .sym').forEach((d, i) => { if (i % cfg.reels === r) d.classList.add('tease'); });
+        } else {
+          paintReel(r, rnd[r], 'spin');
+        }
+      }
+      if (nStopped >= cfg.reels) { clearInterval(timer); finish(); }
+    }, 85);
+
+    function finish() {
+      document.querySelectorAll('#reels .sym.tease').forEach((d) => d.classList.remove('tease'));
       setCents(cents() + res.total);
       showWin(res.total);
       save();
@@ -392,13 +438,15 @@
       say(summary(res));
       const endedFree = wasFree && state.freeLeft === 0;
       if (wasFree || res.freeTriggered) freeTotal = (res.freeTriggered && !wasFree ? 0 : freeTotal) + res.total;
-      drawWins(res.lines);
-      requestAnimationFrame(() => { if (shownLines) drawWins(shownLines); });
+      setTimeout(() => {
+        drawWins(res.lines);
+        requestAnimationFrame(() => { if (shownLines) drawWins(shownLines); });
+      }, 320);
       celebrate(res, bet, endedFree);
       announceFor(res, endedFree);
       renderInfo();
       renderJackpots(res.jackpot && res.jackpot.id);
-    }, 900);
+    }
   }
 
   let winAnim = null;
