@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#070b14" />
   <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#070b14" />
   <meta name="description" content="Three mane coins trigger respins. Coins can pay up to 15x your bet. Play money only." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Savanna Respin" />
@@ -26,7 +26,8 @@
       <section class="board table felt slots" aria-label="Savanna Respin reels">
         <div class="marquee">Savanna Respin</div>
         <div class="feature" id="feature" role="status" aria-live="polite"></div>
-        <div class="window"><div class="reels" id="reels" aria-label="Reels"></div><div class="payline" aria-hidden="true"></div></div>
+        <div class="meter" id="meter" hidden></div>
+        <div class="window"><div class="reels" id="reels" aria-label="Reels"></div><div class="payline" aria-hidden="true"></div><div class="counter" id="counter" hidden></div><div class="badge" id="badge" hidden></div><div class="overlay" id="overlay" aria-hidden="true" hidden></div></div>
         <div class="status" id="status" role="status" aria-live="polite"></div>
       </section>
       <aside class="side">
@@ -44,7 +45,7 @@
   <script src="/cards/shared/cards.js"></script>
   <script src="/cards/shared/slot-icons.js"></script>
   <script src="/cards/shared/slots-logic.js"></script>
-  <script>window.SLOT_CONFIG = {"id":"savanna-respin","title":"Savanna Respin","reels":5,"rows":3,"wild":"W","symbols":[{"id":"L","name":"Lion","color":"#f5b041","weight":9,"pays":[0.18,0.68,2.73],"shape":"crown"},{"id":"Z","name":"Zebra","color":"#bfc9ca","weight":9,"pays":[0.18,0.68,2.73],"shape":"shield"},{"id":"G","name":"Giraffe","color":"#dc7633","weight":8,"pays":[0.09,0.34,1.36],"shape":"bar"},{"id":"E","name":"Elephant","color":"#7f8c8d","weight":8,"pays":[0.09,0.34,1.36],"shape":"orb"},{"id":"A","name":"Acacia","color":"#229954","weight":7,"pays":[0.05,0.14,0.57],"shape":"leaf"},{"id":"M","name":"Mane","color":"#d68910","weight":3,"pays":[0,0,0],"shape":"star"},{"id":"W","name":"Wild","color":"#ffffff","weight":3,"pays":[0,0,0],"shape":"crown"},{"id":"X","name":"Blank","color":"#2b2b2b","weight":24,"pays":[0,0,0],"shape":"orb"}],"feature":{"type":"hold","symbol":"M","need":3,"respins":4,"maxMult":15}};</script>
+  <script>window.SLOT_CONFIG = {"id":"savanna-respin","title":"Savanna Respin","reels":5,"rows":3,"wild":"W","symbols":[{"id":"L","name":"Lion","color":"#f5b041","weight":9,"pays":[0.18,0.68,2.73],"shape":"crown","art":"/cards/art/savanna-respin/symbols/l.png"},{"id":"Z","name":"Zebra","color":"#bfc9ca","weight":9,"pays":[0.18,0.68,2.73],"shape":"shield","art":"/cards/art/savanna-respin/symbols/z.png"},{"id":"G","name":"Giraffe","color":"#dc7633","weight":8,"pays":[0.09,0.34,1.36],"shape":"bar","art":"/cards/art/savanna-respin/symbols/g.png"},{"id":"E","name":"Elephant","color":"#7f8c8d","weight":8,"pays":[0.09,0.34,1.36],"shape":"orb","art":"/cards/art/savanna-respin/symbols/e.png"},{"id":"A","name":"Acacia","color":"#229954","weight":7,"pays":[0.05,0.14,0.57],"shape":"leaf","art":"/cards/art/savanna-respin/symbols/a.png"},{"id":"M","name":"Mane","color":"#d68910","weight":3,"pays":[0,0,0],"shape":"star","art":"/cards/art/savanna-respin/symbols/m.png"},{"id":"W","name":"Wild","color":"#ffffff","weight":3,"pays":[0,0,0],"shape":"crown","art":"/cards/art/savanna-respin/symbols/w.png"},{"id":"X","name":"Blank","color":"#2b2b2b","weight":24,"pays":[0,0,0],"shape":"orb"}],"feature":{"type":"hold","symbol":"M","need":3,"respins":4,"maxMult":15},"art":{"logo":"/cards/art/savanna-respin/logo.png","bgPortrait":"/cards/art/savanna-respin/bg-portrait.jpg","bgLandscape":"/cards/art/savanna-respin/bg-landscape.jpg","intro":"/cards/art/savanna-respin/feature-intro.png","outro":"/cards/art/savanna-respin/feature-outro.png","banner":"/cards/art/savanna-respin/feature-banner.png","counter":"/cards/art/savanna-respin/bonus-counter.png","win":"/cards/art/savanna-respin/win-celebration.png","locked":"/cards/art/savanna-respin/savanna-locked.png"}};</script>
   <script src="/cards/shared/slots-ui.js"></script>
 </body>
 </html>

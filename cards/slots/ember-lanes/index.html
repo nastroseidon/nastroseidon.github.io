@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#070b14" />
   <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#070b14" />
   <meta name="description" content="Ways to win across five reels. Three Gates start free spins at 2x. Play money only." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Ember Lanes" />
@@ -26,7 +26,8 @@
       <section class="board table felt slots" aria-label="Ember Lanes reels">
         <div class="marquee">Ember Lanes</div>
         <div class="feature" id="feature" role="status" aria-live="polite"></div>
-        <div class="window"><div class="reels" id="reels" aria-label="Reels"></div><div class="payline" aria-hidden="true"></div></div>
+        <div class="meter" id="meter" hidden></div>
+        <div class="window"><div class="reels" id="reels" aria-label="Reels"></div><div class="payline" aria-hidden="true"></div><div class="counter" id="counter" hidden></div><div class="badge" id="badge" hidden></div><div class="overlay" id="overlay" aria-hidden="true" hidden></div></div>
         <div class="status" id="status" role="status" aria-live="polite"></div>
       </section>
       <aside class="side">
@@ -44,7 +45,7 @@
   <script src="/cards/shared/cards.js"></script>
   <script src="/cards/shared/slot-icons.js"></script>
   <script src="/cards/shared/slots-logic.js"></script>
-  <script>window.SLOT_CONFIG = {"id":"ember-lanes","title":"Ember Lanes","reels":5,"rows":3,"wild":"W","symbols":[{"id":"E","name":"Ember","color":"#e4572e","weight":9,"pays":[0.4,1.49,5.98],"shape":"flame"},{"id":"F","name":"Flame","color":"#f49d37","weight":9,"pays":[0.4,1.49,5.98],"shape":"flame"},{"id":"L","name":"Lantern","color":"#d9b44a","weight":8,"pays":[0.2,0.75,2.99],"shape":"orb"},{"id":"K","name":"Koi","color":"#3aa6a0","weight":8,"pays":[0.2,0.75,2.99],"shape":"fish"},{"id":"B","name":"Bell","color":"#8e6cc9","weight":7,"pays":[0.1,0.3,1.24],"shape":"bell"},{"id":"S","name":"Gate","color":"#ff5d8f","weight":3,"pays":[0,0,0],"shape":"star"},{"id":"W","name":"Wild","color":"#ffffff","weight":3,"pays":[0,0,0],"shape":"crown"},{"id":"X","name":"Blank","color":"#2b2b2b","weight":24,"pays":[0,0,0],"shape":"orb"}],"feature":{"type":"free","symbol":"S","need":3,"spins":8,"rising":false,"freeMult":2}};</script>
+  <script>window.SLOT_CONFIG = {"id":"ember-lanes","title":"Ember Lanes","reels":5,"rows":3,"wild":"W","symbols":[{"id":"E","name":"Ember","color":"#e4572e","weight":9,"pays":[0.4,1.49,5.98],"shape":"flame","art":"/cards/art/ember-lanes/symbols/e.png"},{"id":"F","name":"Flame","color":"#f49d37","weight":9,"pays":[0.4,1.49,5.98],"shape":"flame","art":"/cards/art/ember-lanes/symbols/f.png"},{"id":"L","name":"Lantern","color":"#d9b44a","weight":8,"pays":[0.2,0.75,2.99],"shape":"orb","art":"/cards/art/ember-lanes/symbols/l.png"},{"id":"K","name":"Koi","color":"#3aa6a0","weight":8,"pays":[0.2,0.75,2.99],"shape":"fish","art":"/cards/art/ember-lanes/symbols/k.png"},{"id":"B","name":"Bell","color":"#8e6cc9","weight":7,"pays":[0.1,0.3,1.24],"shape":"bell","art":"/cards/art/ember-lanes/symbols/b.png"},{"id":"S","name":"Gate","color":"#ff5d8f","weight":3,"pays":[0,0,0],"shape":"star","art":"/cards/art/ember-lanes/symbols/s.png"},{"id":"W","name":"Wild","color":"#ffffff","weight":3,"pays":[0,0,0],"shape":"crown","art":"/cards/art/ember-lanes/symbols/w.png"},{"id":"X","name":"Blank","color":"#2b2b2b","weight":24,"pays":[0,0,0],"shape":"orb"}],"feature":{"type":"free","symbol":"S","need":3,"spins":8,"rising":false,"freeMult":2},"art":{"logo":"/cards/art/ember-lanes/logo.png","bgPortrait":"/cards/art/ember-lanes/bg-portrait.jpg","bgLandscape":"/cards/art/ember-lanes/bg-landscape.jpg","intro":"/cards/art/ember-lanes/feature-intro.png","outro":"/cards/art/ember-lanes/feature-outro.png","banner":"/cards/art/ember-lanes/feature-banner.png","counter":"/cards/art/ember-lanes/bonus-counter.png","win":"/cards/art/ember-lanes/win-celebration.png"}};</script>
   <script src="/cards/shared/slots-ui.js"></script>
 </body>
 </html>
