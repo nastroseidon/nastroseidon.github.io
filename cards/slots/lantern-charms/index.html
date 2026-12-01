@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b14" />
+  <meta name="description" content="Charms fill a meter. Every 10 boosts your next spin 2x. Play money only." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Lantern Charms" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/cards/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/cards/icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/cards/shared/cards.css" />
+  <title>Lantern Charms | Cards</title>
+</head>
+<body class="fit">
+  <main>
+    <header class="topbar">
+      <a class="back" href="/cards/">&larr; Games</a>
+      <h1>Lantern Charms</h1>
+      <div class="bankroll" aria-live="polite">Credits: $<span id="bank">0</span></div>
+      <button class="btn small" type="button" data-rules="paytable">Pays</button>
+    </header>
+    <div class="game-area">
+      <section class="board table felt slots" aria-label="Lantern Charms reels">
+        <div class="feature" id="feature" role="status" aria-live="polite"></div>
+        <div class="reels" id="reels" aria-label="Reels"></div>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+      </section>
+      <aside class="side">
+        <div class="chips" id="chips" role="group" aria-label="Bet size"></div>
+        <div class="actions"><button class="btn primary" id="spin" type="button">Spin</button></div>
+        <p class="slot-blurb">Charms fill a meter. Every 10 boosts your next spin 2x.</p>
+      </aside>
+    </div>
+    <dialog id="paytable" class="rules" aria-labelledby="pt-title">
+      <h2 id="pt-title">Pays</h2>
+      <ul id="pt-list"></ul>
+      <form method="dialog"><button class="btn primary" type="submit">Close</button></form>
+    </dialog>
+  </main>
+  <script src="/cards/shared/cards.js"></script>
+  <script src="/cards/shared/slots-logic.js"></script>
+  <script>window.SLOT_CONFIG = {"id":"lantern-charms","title":"Lantern Charms","reels":5,"rows":3,"wild":"W","symbols":[{"id":"L","name":"Lantern","color":"#e67e22","weight":9,"pays":[0.07,0.28,1.11]},{"id":"F","name":"Fan","color":"#c0392b","weight":9,"pays":[0.07,0.28,1.11]},{"id":"K","name":"Koi","color":"#2980b9","weight":8,"pays":[0.05,0.14,0.55]},{"id":"P","name":"Plum","color":"#8e44ad","weight":8,"pays":[0.05,0.14,0.55]},{"id":"B","name":"Bamboo","color":"#27ae60","weight":7,"pays":[0.05,0.06,0.23]},{"id":"Q","name":"Charm","color":"#f1c40f","weight":4,"pays":[0,0,0]},{"id":"W","name":"Wild","color":"#ffffff","weight":3,"pays":[0,0,0]}],"feature":{"type":"meter","symbol":"Q","goal":10,"boostMult":2}};</script>
+  <script src="/cards/shared/slots-ui.js"></script>
+</body>
+</html>
