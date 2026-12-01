@@ -7,18 +7,37 @@
   var KEY = 'cards-credits-v2';
   var SAVE_KEY = 'cards-savings-v1'; // v2 ignores balances saved by the earlier buggy build
 
+  // The balance is stored in cents so penny slots can bet fractions of a credit.
+  // get/set keep the whole-credit API the other games use; the remainder cents
+  // are preserved when a game sets whole credits.
+  var CENTS_KEY = 'cards-cents-v1';
+  function readCents() {
+    try {
+      var raw = localStorage.getItem(CENTS_KEY);
+      if (raw !== null) {
+        var c = Number(raw);
+        if (Number.isInteger(c) && c >= 0) return c;
+      }
+      var old = localStorage.getItem(KEY); // migrate the whole-credit balance
+      if (old !== null) {
+        var d = Number(old);
+        if (Number.isInteger(d) && d >= 0) return d * 100;
+      }
+      return START_CHIPS * 100;
+    } catch (e) { return START_CHIPS * 100; }
+  }
+  function writeCents(c) {
+    try { localStorage.setItem(CENTS_KEY, String(Math.max(0, Math.floor(c)))); } catch (e) { /* storage blocked */ }
+  }
+
   var Bank = {
-    get: function () {
-      try {
-        var raw = localStorage.getItem(KEY);
-        if (raw === null) return START_CHIPS; // first visit: no saved balance yet
-        var v = Number(raw);
-        return Number.isInteger(v) && v >= 0 ? v : START_CHIPS;
-      } catch (e) { return START_CHIPS; }
-    },
+    get: function () { return Math.floor(readCents() / 100); },
     set: function (n) {
-      try { localStorage.setItem(KEY, String(Math.max(0, Math.floor(n)))); } catch (e) { /* storage blocked */ }
+      var rem = readCents() % 100;
+      writeCents(Math.max(0, Math.floor(n)) * 100 + rem);
     },
+    getCents: function () { return readCents(); },
+    setCents: function (c) { writeCents(c); },
     reset: function () { this.set(START_CHIPS); },
     START_CHIPS: START_CHIPS,
     // Savings: money set aside in the bank. Only moves to and from credits.

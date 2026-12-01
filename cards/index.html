@@ -164,12 +164,12 @@
   <script>
     (function () {
       var B = window.CardsBank;
-      var fmt = function (n) { return n.toLocaleString('en-US'); };
+      var fmt = function (n) { return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); };
       var msg = document.getElementById('bank-msg');
       var amt = document.getElementById('bank-amount');
       function say(t) { msg.textContent = t; }
       function paint() {
-        document.getElementById('bank').textContent = fmt(B.get());
+        document.getElementById('bank').textContent = fmt(B.getCents() / 100);
         document.getElementById('savings').textContent = fmt(B.savings());
         document.getElementById('bank-reload').disabled = B.get() > 0;
       }
