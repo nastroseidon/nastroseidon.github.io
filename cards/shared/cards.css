@@ -423,3 +423,6 @@ dialog.rules .btn { margin-top: 4px; }
 }
 .slots .sym.empty { background: linear-gradient(#2a2238, #120c1c); opacity: 0.6; }
 .slots .side .chips .chip { min-width: 3.2rem; }
+.slots .bet-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.slots .bet-row .chip { min-width: 3.6rem; font-size: 0.85rem; }
+.slots .bet-label { text-align: center; font-size: 0.8rem; color: var(--muted); }

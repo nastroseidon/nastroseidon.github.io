@@ -60,7 +60,14 @@
   }
 
   // Ways: a symbol pays from the leftmost reel, multiplying the count of matching cells per reel.
-  function evaluateWays(grid, cfg, bet) {
+  // Unbiased rounding to whole cents: keeps the average payout exact at penny bets.
+  function stochRound(x, rnd) {
+    const f = Math.floor(x);
+    return f + (rnd() < x - f ? 1 : 0);
+  }
+
+  function evaluateWays(grid, cfg, bet, rnd) {
+    rnd = rnd || Math.random;
     let total = 0;
     const lines = [];
     for (const sym of cfg.symbols) {
@@ -74,7 +81,7 @@
         n = r + 1;
       }
       if (n >= 3) {
-        const amt = Math.floor(sym.pays[n - 3] * ways * bet);
+        const amt = stochRound(sym.pays[n - 3] * ways * bet, rnd);
         if (amt > 0) { total += amt; lines.push({ id: sym.id, reels: n, ways, amt }); }
       }
     }
@@ -126,7 +133,7 @@
       holdTriggered = h.triggered;
     }
 
-    const ev = evaluateWays(grid, cfg, bet);
+    const ev = evaluateWays(grid, cfg, bet, rnd);
     const mult = freeMult * boostMult;
     const waysWin = ev.total * mult;
 
@@ -134,7 +141,7 @@
     let bankOpened = false;
     if (f.type === 'bank') {
       const coins = allCells(grid).filter((c) => c.id === f.symbol);
-      state.bank += Math.floor(coins.reduce((a, c) => a + (c.v || 0), 0) * (f.deposit == null ? 1 : f.deposit));
+      state.bank += stochRound(coins.reduce((a, c) => a + (c.v || 0), 0) * (f.deposit == null ? 1 : f.deposit), rnd);
       if (coins.length >= f.need) {
         bankPay = state.bank;
         state.bank = 0;
