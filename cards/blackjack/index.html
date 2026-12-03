@@ -15,6 +15,13 @@
   <title>Blackjack | Cards</title>
   <style>
     .board .dealer-area, .board .player-area { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .hands { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+    .hand-block { display: flex; flex-direction: column; align-items: center; padding: 4px 6px; border-radius: 10px; }
+    .hand-block.active { outline: 2px solid #f5d76e; outline-offset: 2px; }
+    .result { margin: 4px auto; padding: 6px 12px; border-radius: 10px; background: rgba(8, 6, 20, 0.72); color: #fff; text-align: center; font-size: 0.85rem; max-width: 94%; }
+    .result[hidden] { display: none; }
+    .result .result-head { font-weight: 800; font-size: 1rem; }
+    .result .result-total { margin-top: 2px; color: #d9f5e6; }
     .bet-box { text-align: center; color: #fff; }
     .bet-box strong { color: var(--gold); font-variant-numeric: tabular-nums; }
     .actions.stack { flex-direction: column; }
@@ -36,9 +43,9 @@
           <div class="hand-row" id="dealer"></div>
         </div>
         <div class="bet-box">Bet: <strong id="bet">$0</strong></div>
+        <div class="result" id="result" role="status" aria-live="polite" hidden></div>
         <div class="player-area">
-          <div class="hand-row" id="player"></div>
-          <div class="label" id="player-label">You</div>
+          <div id="player" class="hands"></div>
         </div>
       </section>
       <aside class="side">
@@ -58,6 +65,7 @@
           <button class="btn" id="hit" type="button">Hit</button>
           <button class="btn" id="stand" type="button">Stand</button>
           <button class="btn primary" id="double" type="button">Double</button>
+          <button class="btn" id="split" type="button">Split</button>
         </div>
       </aside>
     </div>
@@ -69,7 +77,9 @@
           <li>A natural (ace plus a 10-value card) pays 3 to 2. Two naturals push.</li>
           <li>The dealer hits until 17 or more and stands on all 17s.</li>
           <li>Double down doubles your bet and takes exactly one more card.</li>
-          <li>Ties push. Splitting and insurance are not included.</li>
+          <li>A pair can be split into two hands for an equal bet. Split up to four hands.</li>
+          <li>Split aces get one card each. A 21 after a split pays even money, not 3 to 2.</li>
+          <li>Ties push. Insurance is not included.</li>
       </ul>
       <p class="hint" style="margin:0 0 8px;color:var(--muted);font-size:.85rem;">Play money only. Credits are shared with the other games.</p>
       <form method="dialog"><button class="btn primary" type="submit">Close</button></form>
@@ -81,6 +91,7 @@
     // ---------- Game logic (no DOM access) ----------
     const SUITS = ['♠', '♥', '♦', '♣'];
     const DECKS = 6;
+    const MAX_HANDS = 4;
 
     function shuffle(a) {
       for (let i = a.length - 1; i > 0; i--) {
@@ -112,7 +123,10 @@
 
     function isNatural(cards) { return cards.length === 2 && score(cards).total === 21; }
 
-    // Returns 'win' | 'lose' | 'push' for the player's hand against the dealer's.
+    // A pair is two cards of the same rank. Split is offered for any pair.
+    function isPair(cards) { return cards.length === 2 && cards[0].r === cards[1].r; }
+
+    // Returns 'win' | 'lose' | 'push' for a hand against the dealer's.
     function compare(player, dealer) {
       const p = score(player).total;
       const d = score(dealer).total;
@@ -123,11 +137,15 @@
       return 'push';
     }
 
-    function newRound(shoe) {
-      return { shoe, player: [], dealer: [], bet: 0, doubled: false, phase: 'bet', result: '' };
+    function makeHand(cards, bet) {
+      return { cards, bet, doubled: false, done: false, split: false };
     }
 
-    // Credits pay: returns the amount the player receives back (stake included).
+    function newRound(shoe) {
+      return { shoe, hands: [], dealer: [], active: 0, phase: 'bet', results: [] };
+    }
+
+    // Credits returned for a hand (stake included). Blackjack pays 3 to 2 only on the first two cards, not after a split.
     function payout(bet, outcome, natural) {
       if (outcome === 'blackjack') return bet + Math.floor(bet * 3 / 2);
       if (outcome === 'win') return bet * 2;
@@ -135,29 +153,50 @@
       return 0;
     }
 
+    // Checks naturals right after the deal. Returns null when play continues.
     function resolveNaturals(round) {
-      const pNat = isNatural(round.player);
+      const hand = round.hands[0];
+      const pNat = isNatural(hand.cards);
       const dNat = isNatural(round.dealer);
       if (!pNat && !dNat) return null;
       round.phase = 'done';
-      if (pNat && dNat) return { back: payout(round.bet, 'push'), msg: 'Both have blackjack. Push.' };
-      if (pNat) return { back: payout(round.bet, 'blackjack'), msg: 'Blackjack! You win 3 to 2.' };
+      hand.done = true;
+      if (pNat && dNat) {
+        round.results = [{ outcome: 'push', bet: hand.bet, back: payout(hand.bet, 'push') }];
+        return { back: round.results[0].back, msg: 'Both have blackjack. Push.' };
+      }
+      if (pNat) {
+        round.results = [{ outcome: 'blackjack', bet: hand.bet, back: payout(hand.bet, 'blackjack') }];
+        return { back: round.results[0].back, msg: 'Blackjack! You win 3 to 2.' };
+      }
+      round.results = [{ outcome: 'lose', bet: hand.bet, back: 0 }];
       return { back: 0, msg: 'Dealer has blackjack. You lose.' };
     }
 
-    function finishHand(round) {
+    // Dealer plays out only when some hand is still live. Then every hand is settled.
+    function settleRound(round) {
       round.phase = 'done';
-      while (score(round.dealer).total < 17) round.dealer.push(round.shoe.pop());
-      const outcome = compare(round.player, round.dealer);
-      const ps = score(round.player).total;
+      if (round.hands.some((h) => score(h.cards).total <= 21)) {
+        while (score(round.dealer).total < 17) round.dealer.push(round.shoe.pop());
+      }
       const ds = score(round.dealer).total;
-      const back = payout(round.bet, outcome);
-      const text = outcome === 'win'
-        ? (ds > 21 ? `Dealer busts with ${ds}. You win.` : `You win with ${ps} to ${ds}.`)
-        : outcome === 'lose'
-          ? (ps > 21 ? `Bust at ${ps}. You lose.` : `Dealer wins with ${ds} to ${ps}.`)
-          : `Push at ${ps}.`;
-      return { back, msg: text };
+      round.results = round.hands.map((h) => {
+        const outcome = compare(h.cards, round.dealer);
+        return { outcome, bet: h.bet, back: payout(h.bet, outcome), total: score(h.cards).total, dealer: ds };
+      });
+      const back = round.results.reduce((a, r) => a + r.back, 0);
+      const msg = round.results.length === 1
+        ? handText(round.results[0], round.hands[0])
+        : round.results.map((r, i) => `Hand ${i + 1}: ${handText(r)}`).join(' ');
+      return { back, msg };
+    }
+
+    function handText(r) {
+      const ds = r.dealer;
+      if (r.outcome === 'win') return ds > 21 ? `Dealer busts with ${ds}. You win.` : `You win with ${r.total} to ${ds}.`;
+      if (r.outcome === 'blackjack') return 'Blackjack! You win 3 to 2.';
+      if (r.outcome === 'lose') return r.total > 21 ? `Bust at ${r.total}. You lose.` : `Dealer wins with ${ds} to ${r.total}.`;
+      return `Push at ${r.total}.`;
     }
 
     // ---------- Browser layer ----------
@@ -171,6 +210,8 @@
     let lastBet = window.CardsLast.get('blackjack', 0);
 
     function save() { window.CardsBank.set(bankNow); }
+    function money(n) { return '$' + n.toLocaleString('en-US'); }
+    function signed(n) { return (n >= 0 ? '+' : '-') + money(Math.abs(n)); }
 
     function cardEl(c, faceDown) {
       const el = document.createElement('div');
@@ -192,11 +233,64 @@
       return (s.total > 21 ? 'Bust ' : '') + s.total + (s.soft && s.total <= 21 ? ' (soft)' : '');
     }
 
+    function activeHand() { return round && round.phase === 'player' ? round.hands[round.active] : null; }
+
+    function renderPlayer() {
+      const box = $('#player');
+      box.innerHTML = '';
+      if (!round) return;
+      const multi = round.hands.length > 1;
+      round.hands.forEach((h, i) => {
+        const block = document.createElement('div');
+        block.className = 'hand-block' + (i === round.active && round.phase === 'player' && multi ? ' active' : '');
+        const row = document.createElement('div');
+        row.className = 'hand-row';
+        renderHand(row, h.cards, false);
+        const label = document.createElement('div');
+        label.className = 'label';
+        const name = multi ? `Hand ${i + 1}` : 'You';
+        label.textContent = `${name} · ${totalText(h.cards)} · ${money(h.bet)}${h.doubled ? ' (doubled)' : ''}`;
+        block.appendChild(row);
+        block.appendChild(label);
+        box.appendChild(block);
+      });
+    }
+
+    function renderResult() {
+      const box = $('#result');
+      if (!round || round.phase !== 'done' || !round.results.length) { box.hidden = true; box.textContent = ''; return; }
+      const wagered = round.results.reduce((a, r) => a + r.bet, 0);
+      const back = round.results.reduce((a, r) => a + r.back, 0);
+      const net = back - wagered;
+      const word = net > 0 ? 'You won' : net < 0 ? 'You lost' : 'Push';
+      const lines = round.results.map((r, i) => {
+        const tag = round.results.length > 1 ? `Hand ${i + 1}: ` : '';
+        const res = r.outcome === 'lose' ? 'lost' : r.outcome === 'push' ? 'pushed' : 'won';
+        return `${tag}${res}, bet ${money(r.bet)}, back ${money(r.back)}`;
+      });
+      box.innerHTML = '';
+      const head = document.createElement('div');
+      head.className = 'result-head';
+      head.textContent = `${word} ${net !== 0 ? money(Math.abs(net)) : ''}`.trim();
+      box.appendChild(head);
+      lines.forEach((t) => {
+        const d = document.createElement('div');
+        d.textContent = t;
+        box.appendChild(d);
+      });
+      const total = document.createElement('div');
+      total.className = 'result-total';
+      total.textContent = `Total back ${money(back)} on ${money(wagered)} wagered (${signed(net)}).`;
+      box.appendChild(total);
+      box.hidden = false;
+    }
+
     function render() {
       $('#bank').textContent = bankNow.toLocaleString('en-US');
       const inBet = !round || round.phase === 'bet' || round.phase === 'done';
       const playing = round && round.phase === 'player';
       const hideHole = round && round.phase === 'player';
+      const hand = activeHand();
 
       const dealerCards = round ? round.dealer : [];
       renderHand($('#dealer'), dealerCards, hideHole);
@@ -205,11 +299,10 @@
         : hideHole
           ? `Dealer · ${score([dealerCards[0]]).total}+`
           : `Dealer · ${totalText(dealerCards)}`;
-      renderHand($('#player'), round ? round.player : []);
-      const pc = round ? round.player : [];
-      $('#player-label').textContent = pc.length ? `You · ${totalText(pc)}` : 'You';
+      renderPlayer();
+      renderResult();
 
-      const bet = inBet ? pendingBet : round.bet;
+      const bet = inBet ? pendingBet : (round.hands[0] ? round.hands[0].bet : 0);
       $('#bet').textContent = '$' + bet;
 
       $('#bet-actions').hidden = !inBet;
@@ -218,7 +311,10 @@
       $('#add-bet').disabled = !inBet || bankNow < selectedChip;
       $('#clear').disabled = !inBet || pendingBet === 0;
       $('#rebet').disabled = !inBet || lastBet === 0;
-      $('#double').disabled = !playing || round.player.length !== 2 || bankNow < round.bet;
+      $('#hit').disabled = !hand;
+      $('#stand').disabled = !hand;
+      $('#double').disabled = !hand || hand.cards.length !== 2 || bankNow < hand.bet;
+      $('#split').disabled = !hand || !isPair(hand.cards) || round.hands.length >= MAX_HANDS || bankNow < hand.bet;
       document.querySelectorAll('.chip').forEach((c) => { c.disabled = !inBet; });
 
       if (bankNow === 0 && inBet && pendingBet === 0) {
@@ -259,11 +355,11 @@
       }
       if (shoe.length < DECKS * 52 * 0.25) shoe = makeShoe(DECKS);
       round = newRound(shoe);
-      round.bet = pendingBet;
+      round.hands.push(makeHand([], pendingBet));
       lastBet = pendingBet;
       window.CardsLast.set('blackjack', lastBet);
       pendingBet = 0;
-      round.player.push(shoe.pop(), shoe.pop());
+      round.hands[0].cards.push(shoe.pop(), shoe.pop());
       round.dealer.push(shoe.pop(), shoe.pop());
 
       const nat = resolveNaturals(round);
@@ -273,44 +369,71 @@
         say(nat.msg);
       } else {
         round.phase = 'player';
-        say('Hit, stand or double down.');
+        say('Hit, stand, double down or split.');
       }
       render();
     }
 
-    function hit() {
-      round.player.push(shoe.pop());
-      if (score(round.player).total > 21) {
-        round.phase = 'done';
-        say(`Bust at ${score(round.player).total}. You lose.`);
-      } else if (score(round.player).total === 21) {
-        stand();
+    // Moves to the next live hand, or settles the round when none is left.
+    function advance() {
+      const next = round.hands.findIndex((h, i) => i > round.active && !h.done);
+      const live = next >= 0 ? next : round.hands.findIndex((h) => !h.done);
+      if (live >= 0) {
+        round.active = live;
+        say(`Hand ${live + 1}: hit, stand, double down or split.`);
+        render();
         return;
       }
-      render();
-    }
-
-    function stand() {
-      const res = finishHand(round);
+      const res = settleRound(round);
       bankNow += res.back;
       save();
       say(res.msg);
       render();
     }
 
+    // Ends a hand when it busts or reaches 21.
+    function checkDone(h) {
+      if (score(h.cards).total >= 21) h.done = true;
+    }
+
+    function hit() {
+      const h = activeHand();
+      h.cards.push(shoe.pop());
+      if (score(h.cards).total > 21) h.done = true;
+      else checkDone(h);
+      if (h.done) advance(); else render();
+    }
+
+    function stand() {
+      activeHand().done = true;
+      advance();
+    }
+
     function doubleDown() {
-      bankNow -= round.bet;
-      round.bet *= 2;
-      round.doubled = true;
+      const h = activeHand();
+      bankNow -= h.bet;
+      h.bet *= 2;
+      h.doubled = true;
       save();
-      round.player.push(shoe.pop());
-      if (score(round.player).total > 21) {
-        round.phase = 'done';
-        say(`Doubled and bust at ${score(round.player).total}. You lose $${round.bet}.`);
-        render();
-        return;
-      }
-      stand();
+      h.cards.push(shoe.pop());
+      h.done = true;
+      advance();
+    }
+
+    function split() {
+      const h = activeHand();
+      const aces = h.cards[0].r === 1;
+      bankNow -= h.bet;
+      save();
+      const second = makeHand([h.cards.pop()], h.bet);
+      h.split = second.split = true;
+      h.cards.push(shoe.pop());
+      second.cards.push(shoe.pop());
+      round.hands.splice(round.active + 1, 0, second);
+      // Split aces take one card each and stop.
+      if (aces) { h.done = true; second.done = true; }
+      else { checkDone(h); checkDone(second); }
+      advance();
     }
 
     document.querySelectorAll('.chip').forEach((c) => {
@@ -338,6 +461,7 @@
     $('#hit').addEventListener('click', hit);
     $('#stand').addEventListener('click', stand);
     $('#double').addEventListener('click', doubleDown);
+    $('#split').addEventListener('click', split);
 
     render();
   </script>
