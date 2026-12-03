@@ -642,3 +642,8 @@ body.fit header.topbar .bankroll { flex: 0 0 auto; }
 .betsheet .seg.lv button b { font-size: 1.05rem; }
 .betsheet .seg.lv button small { font-size: .55rem; opacity: .8; }
 .betsheet .acts button#bs-max { flex: 2; }
+
+/* Session result shown in the game header. Green when up, red when down. */
+.session-net { font-variant-numeric: tabular-nums; }
+.session-net.up { color: #7ee2a8; }
+.session-net.down { color: #ff8a8a; }

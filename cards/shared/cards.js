@@ -28,6 +28,37 @@
   }
   function writeCents(c) {
     try { localStorage.setItem(CENTS_KEY, String(Math.max(0, Math.floor(c)))); } catch (e) { /* storage blocked */ }
+    renderSession();
+  }
+
+  // Session result: credits now minus credits at the start of this browser session.
+  // Moves to and from savings and virtual reloads shift the starting point, so they do not count as wins or losses.
+  var SESSION_KEY = 'cards-session-start-cents';
+  function sessionStart() {
+    try {
+      var raw = sessionStorage.getItem(SESSION_KEY);
+      if (raw !== null) {
+        var v = Number(raw);
+        if (Number.isInteger(v)) return v;
+      }
+      var now = readCents();
+      sessionStorage.setItem(SESSION_KEY, String(now));
+      return now;
+    } catch (e) { return readCents(); }
+  }
+  function shiftSessionStart(deltaCents) {
+    try { sessionStorage.setItem(SESSION_KEY, String(sessionStart() + deltaCents)); } catch (e) { /* storage blocked */ }
+  }
+  function sessionNet() { return readCents() - sessionStart(); }
+  function money(c) { return (c < 0 ? '-$' : '$') + (Math.abs(c) / 100).toFixed(2); }
+  function renderSession() {
+    var net = sessionNet();
+    var text = (net > 0 ? 'Session +' : net < 0 ? 'Session ' : 'Session ') + money(net);
+    var els = document.querySelectorAll('[data-session-net]');
+    for (var i = 0; i < els.length; i++) {
+      els[i].textContent = text;
+      els[i].className = 'session-net ' + (net > 0 ? 'up' : net < 0 ? 'down' : '');
+    }
   }
 
   var Bank = {
@@ -56,6 +87,7 @@
       var amt = Math.min(Math.floor(amount), this.get());
       if (!(amt > 0)) return 0;
       this.set(this.get() - amt);
+      shiftSessionStart(-amt * 100);
       this.setSavings(this.savings() + amt);
       return amt;
     },
@@ -65,6 +97,7 @@
       if (!(amt > 0)) return 0;
       this.setSavings(this.savings() - amt);
       this.set(this.get() + amt);
+      shiftSessionStart(amt * 100);
       return amt;
     },
     // Virtual reload: when credits are empty, add the starting amount again.
@@ -74,6 +107,7 @@
       var fromSavings = this.withdraw(START_CHIPS);
       if (fromSavings > 0) return fromSavings;
       this.set(START_CHIPS);
+      shiftSessionStart(START_CHIPS * 100);
       return START_CHIPS;
     }
   };
@@ -92,7 +126,21 @@
     }
   };
 
-  var VERSION = 'v30';
+  document.addEventListener('DOMContentLoaded', function () {
+    var bars = document.querySelectorAll('.bankroll');
+    for (var i = 0; i < bars.length; i++) {
+      if (bars[i].getAttribute('aria-hidden') === 'true') continue; // scoreboard-only pages have no credits
+      if (bars[i].querySelector('[data-session-net]')) continue;
+      var span = document.createElement('span');
+      span.setAttribute('data-session-net', '');
+      span.className = 'session-net';
+      bars[i].appendChild(document.createTextNode(' · '));
+      bars[i].appendChild(span);
+    }
+    renderSession();
+  });
+
+  var VERSION = 'v31';
   window.CARDS_VERSION = VERSION;
   document.addEventListener('DOMContentLoaded', function () {
     var tag = document.createElement('div');
