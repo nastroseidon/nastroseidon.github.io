@@ -1,2 +1,2 @@
 # nastroseidon.github.io
-Games, apps, and experiments by Nick Smith.
+Web applications, software tools, and development experiments by Nick Smith.
