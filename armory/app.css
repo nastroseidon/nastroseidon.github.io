@@ -385,6 +385,16 @@ input.invalid,.affixedit input.invalid{border-color:var(--red);box-shadow:0 0 0 
 .tdecide{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid #644b44;border-radius:4px;overflow:hidden}
 .tdecide button{background:transparent;border:0;border-right:1px solid #644b44;color:var(--muted);padding:8px 4px;font-weight:600}.tdecide button:last-child{border-right:0}
 .tdecide button.on.td-keep{background:#3d5a3f;color:#fff}.tdecide button.on.td-salvage{background:#5a2b28;color:#fff}.tdecide button.on.td-skip{background:#3a3030;color:#fff}
+.tsummary.two{grid-template-columns:repeat(2,1fr)}
+/* Why keep: standout stats as chips (main stat for a played class and Greater Affixes highlighted) */
+.tstats{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 2px}
+.tstat{font-size:.74rem;line-height:1.3;padding:2px 7px;border-radius:10px;background:#ffffff0f;border:1px solid #ffffff24;color:var(--text)}
+.tstatlabel{flex-basis:100%;font-size:.66rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#cfe6ff}
+.tstat.main{border-color:#8fa8ff99;background:#4a5bd033;color:#dbe7ff}.tstat.ga{border-color:#e0b04a99;background:#e0b04a26;color:#ffe2a6}
+.tier-any .treasons,.tier-build .treasons{color:var(--text)}
+.matchnote{color:#bcd2ff;margin:6px 0 0}
+.filebtn.disabled{opacity:.45;pointer-events:none}
+.mergebox{border-color:#6f7dff66}
 .rowtier{display:block;width:fit-content;font-size:.68rem;font-weight:600;padding:0 6px;border-radius:3px;margin-top:3px}
 .row.rowtier-any{box-shadow:inset 3px 0 0 #7f9cff}.row.rowtier-build{box-shadow:inset 3px 0 0 #e08a2e}.row.rowtier-salvage{opacity:.8}
 @media(max-width:650px){

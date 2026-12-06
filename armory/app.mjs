@@ -12,7 +12,7 @@ import {changeAlerts,dataFreshness,noteStatus,changeKey} from './src/change-aler
 import {farmingGuide} from './src/farming.mjs';
 import {stashScan,bestUses} from './src/stash-scan.mjs';
 import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDecision,retryRead,RECOVERY_KEY} from './src/storage-guard.mjs';
-import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT} from './src/stash-triage.mjs';
+import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
 import {findUpgradeMatches,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
 import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
 import {compareVersions,updateInfo} from './src/updates.mjs';
@@ -525,7 +525,7 @@ function renderInventory(){
   const unassigned=state.items.filter(i=>i.location==='stash'&&!stashKey(i));
   const uses=bestUses({items:state.items,characters:people,resolveBuild:c=>build(c)});
   const options=[...pools].sort(([a],[b])=>a.localeCompare(b)).map(([k,r])=>'<option value="'+esc(k)+'" '+(k===key?'selected':'')+'>'+esc(poolLabel(r))+'</option>').join('');
-  return '<div class="page"><div class="heading"><div><div class="eyebrow">SHARED STORAGE</div><h1>'+esc(poolLabel(scope))+' Stash</h1><p class="lead">Characters share storage by Seasonal or Eternal status. Seasonal storage is kept separate for each season.</p></div><div class="headbtns">'+button('Bulk scan','bulk-scan','','secondary')+button('Scan or Add Item','scan-item','','primary')+'</div></div><div class="headingcontrols"><label class="field"><span class="fieldlabel">Shared stash</span><select id="stashPool">'+options+'</select></label></div><div class="uselabel">Character:</div><div class="personlist">'+(alpha(people).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div>No saved characters in this stash</div>')+'</div><p class="muted">'+items.length+' stored items. All classes can share this stash; equipping still checks class restrictions.</p>'+(unassigned.length?'<div class="notice">'+unassigned.length+' stored items have unassigned character type or season. Set these fields in their item records before they can enter a shared stash.</div>':'')+'<div class="toolbar">'+button('Season Rollover & Withdrawals','open-seasons','','secondary')+(items.length&&!stashSelect?button('Select items to remove','stash-select','','quiet'):'')+'</div>'+capacityHtml(items)+stashScanSummary(uses,items)+(stashSelect?selectBarHtml(shown):'')+'<div class="list'+(stashSelect?' selecting':'')+'">'+(shown.length?[...alpha(shown).filter(i=>uses.get(i.id)?.upgrade),...alpha(shown).filter(i=>!uses.get(i.id)?.upgrade)].map(i=>stashRowHtml(i,uses)).join(''):'<div class="empty">'+(items.length?'No items recorded in this tab.':'No items in this stash. Scan an item and choose Store to add it here, or use Bulk scan for several at once.')+'</div>')+'</div>'+(unassigned.length?'<section class="sectionbox"><h2>Unassigned storage</h2>'+alpha(unassigned).map(i=>'<div class="row"><strong>'+esc(i.name)+'</strong><div class="rowactions">'+button('Inspect / Assign','item-detail',i.id,'quiet')+button('Remove','remove-item',i.id,'quiet removebtn')+'</div></div>').join('')+'</section>':'')+removedHtml()+'</div>';
+  return '<div class="page"><div class="heading"><div><div class="eyebrow">SHARED STORAGE</div><h1>'+esc(poolLabel(scope))+' Stash</h1><p class="lead">Characters share storage by Seasonal or Eternal status. Seasonal storage is kept separate for each season.</p></div><div class="headbtns">'+button('Bulk scan','bulk-scan','','secondary')+button('Scan or Add Item','scan-item','','primary')+'</div></div><div class="headingcontrols"><label class="field"><span class="fieldlabel">Shared stash</span><select id="stashPool">'+options+'</select></label></div><div class="uselabel">Character:</div><div class="personlist">'+(alpha(people).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div>No saved characters in this stash</div>')+'</div><p class="muted">'+items.length+' stored items. All classes can share this stash; equipping still checks class restrictions.</p>'+(unassigned.length?'<div class="notice">'+unassigned.length+' stored items have unassigned character type or season. Set these fields in their item records before they can enter a shared stash.</div>':'')+'<div class="toolbar">'+button('Season Rollover & Withdrawals','open-seasons','','secondary')+button('Season-end merge review','merge-review',scope.realm==='seasonal'?scope.season:'','secondary')+(items.length&&!stashSelect?button('Select items to remove','stash-select','','quiet'):'')+'</div>'+capacityHtml(items)+stashScanSummary(uses,items)+(stashSelect?selectBarHtml(shown):'')+'<div class="list'+(stashSelect?' selecting':'')+'">'+(shown.length?[...alpha(shown).filter(i=>uses.get(i.id)?.upgrade),...alpha(shown).filter(i=>!uses.get(i.id)?.upgrade)].map(i=>stashRowHtml(i,uses)).join(''):'<div class="empty">'+(items.length?'No items recorded in this tab.':'No items in this stash. Scan an item and choose Store to add it here, or use Bulk scan for several at once.')+'</div>')+'</div>'+(unassigned.length?'<section class="sectionbox"><h2>Unassigned storage</h2>'+alpha(unassigned).map(i=>'<div class="row"><strong>'+esc(i.name)+'</strong><div class="rowactions">'+button('Inspect / Assign','item-detail',i.id,'quiet')+button('Remove','remove-item',i.id,'quiet removebtn')+'</div></div>').join('')+'</section>':'')+removedHtml()+'</div>';
 }
 const setupLabels={gear:'Equipment & Talisman',skills:'Skills',paragon:'Paragon',mercenaries:'Mercenaries',warplans:'War Plans',primeEvilPowers:'Prime Evil Powers'};
 let progressionBuildId=null,progressionVariantId=null;
@@ -678,7 +678,7 @@ function renderSeasons(){
     const starts=new Date(entry.nextSeasonStartsAt),due=Date.now()>=starts.getTime();
     return '<div class="notice"><strong>Season '+esc(entry.nextSeason)+' starts '+esc(starts.toLocaleString('en-US',{timeZone:'America/Indiana/Indianapolis',dateStyle:'long',timeStyle:'short'}))+' Eastern</strong><p>'+ (due?'Scheduled start has passed. Confirm the rollover in game, then update your tracker.':'Upcoming season reminder. The calendar will not move characters or items.')+'</p><a target="_blank" rel="noopener" href="'+esc(entry.sourceUrl)+'">Blizzard announcement</a> · Checked '+esc(entry.verifiedAt)+'</div>';
   }).join('');
-  return '<div class="page"><div class="eyebrow">MANUAL SEASON CONTROL</div><h1>Season Rollover</h1><p class="lead">The game moves Seasonal characters to Eternal. Use the switch below after confirming this in game. The tracker does not connect to your game account.</p>'+calendar+'<section class="sectionbox"><h2>Move a season to Eternal</h2><p>Characters and their equipped gear move together. Stored items enter withdrawal-only storage for individual review and manual transfer. Saved builds keep their original source season and patch.</p>'+seasons.map(season=>{const chars=state.characters.filter(c=>c.realm==='seasonal'&&String(c.season)===season),items=sharedStashItems(state.items,{realm:'seasonal',season});return '<div class="row"><div><strong>Season '+esc(season)+'</strong><div class="personlist">'+(alpha(chars).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div class="muted">No Seasonal characters</div>')+'</div><small>'+items.length+' stored items</small></div>'+button('Review Rollover','rollover-season',season,'secondary')+'</div>'}).join('')+'</section><section class="sectionbox"><h2>Withdrawal-only storage</h2><p>Confirm each item is permitted and move it in game before recording a transfer to Eternal shared storage. Season-only and blocked items cannot transfer. Unknown items wait for review.</p><p class="muted">Blizzard’s published rollover guidance gives the following season to collect withdrawals. Confirm the current in-game deadline. This tracker never deletes records when a deadline passes.</p><a target="_blank" rel="noopener" href="https://news.blizzard.com/en-us/article/24009152/bite-down-on-darkness-in-season-of-blood">Blizzard rollover guidance (historical policy)</a><div class="list">'+(alpha(pending).map(i=>'<div class="row"><div><strong>'+esc(i.name)+'</strong><small>From Season '+esc(i.originSeason||'?')+' · '+esc(i.transferEligibility||'unknown')+'</small></div>'+button('Review / Transfer','review-withdrawal',i.id,'secondary')+'</div>').join('')||'<div class="empty">No items awaiting withdrawal.</div>')+'</div></section></div>';
+  return '<div class="page"><div class="eyebrow">MANUAL SEASON CONTROL</div><h1>Season Rollover</h1><p class="lead">The game moves Seasonal characters to Eternal. Use the switch below after confirming this in game. The tracker does not connect to your game account.</p>'+calendar+'<section class="sectionbox mergebox"><h2>Season-end merge review</h2><p>When the season’s stash has to fit into Eternal, photograph its items '+BATCH_SIZE+' at a time. Each item is rated for every saved character and build, plus stats any class wants (main stat, crit chance, crit damage…), so you can see what to keep and what to salvage.</p><div class="toolbar">'+button('Start merge review','merge-review',seasons[0]||'','primary')+'</div></section>'+'<section class="sectionbox"><h2>Move a season to Eternal</h2><p>Characters and their equipped gear move together. Stored items enter withdrawal-only storage for individual review and manual transfer. Saved builds keep their original source season and patch.</p>'+seasons.map(season=>{const chars=state.characters.filter(c=>c.realm==='seasonal'&&String(c.season)===season),items=sharedStashItems(state.items,{realm:'seasonal',season});return '<div class="row"><div><strong>Season '+esc(season)+'</strong><div class="personlist">'+(alpha(chars).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div class="muted">No Seasonal characters</div>')+'</div><small>'+items.length+' stored items</small></div><div class="rowactions">'+button('Merge review','merge-review',season,'secondary')+button('Review Rollover','rollover-season',season,'secondary')+'</div></div>'}).join('')+'</section><section class="sectionbox"><h2>Withdrawal-only storage</h2><p>Confirm each item is permitted and move it in game before recording a transfer to Eternal shared storage. Season-only and blocked items cannot transfer. Unknown items wait for review.</p><p class="muted">Blizzard’s published rollover guidance gives the following season to collect withdrawals. Confirm the current in-game deadline. This tracker never deletes records when a deadline passes.</p><a target="_blank" rel="noopener" href="https://news.blizzard.com/en-us/article/24009152/bite-down-on-darkness-in-season-of-blood">Blizzard rollover guidance (historical policy)</a><div class="list">'+(alpha(pending).map(i=>'<div class="row"><div><strong>'+esc(i.name)+'</strong><small>From Season '+esc(i.originSeason||'?')+' · '+esc(i.transferEligibility||'unknown')+'</small></div>'+button('Review / Transfer','review-withdrawal',i.id,'secondary')+'</div>').join('')||'<div class="empty">No items awaiting withdrawal.</div>')+'</div></section></div>';
 }
 function rolloverDialog(season){
   const chars=state.characters.filter(c=>c.realm==='seasonal'&&String(c.season)===String(season));
@@ -873,7 +873,7 @@ function returnToScanOrigin(fallback){
 const openStashAction={label:'Open stash',run:async()=>{view='inventory';render();scrollTo(0,0)}};
 function scanDialog(updateId=null){
   rememberScanOrigin();scan={};rescanId=updateId&&state.items.some(i=>i.id===updateId)?updateId:null;
-  scanStep(1,'Scan Item','<p>Upload a screenshot or photo of the item tooltip. Only the item’s own text is read, top to bottom. Flavour text, requirements and game buttons such as Equip, Compare and Mark as Junk are ignored.</p><label class="dropzone"><input id="scanFile" type="file" accept="image/*" multiple><strong>'+(ON_WEB?'Take a photo or choose screenshots':'Choose item images')+'</strong><small>'+(ON_WEB?'Several at once is fine: each is reviewed in turn · read on this device':'PNG, JPEG, HEIC or WebP · several at once is fine · processed on this computer')+'</small></label><div id="scanStatus" role="status"></div>'+(rescanId?'':'<section class="sectionbox bulkbox"><h3>Several items?</h3><p class="muted">Bulk scan keeps the camera open so you can photograph 10 or more items in a row, then shows which are worth keeping for this build or another, and which to salvage.</p><button type="button" class="secondary" id="scanBulk">Bulk scan</button></section>')+claudeBoxHtml()+(ON_SERVER?'<section class="sectionbox phonebox"><h3>Send from your phone</h3><div id="phonePanel"></div></section>':'')+'<section class="sectionbox manualbox"><h3>No photo?</h3><p class="muted">Type the item’s name, pick it from the list, and fill in the numbers. Fixed affixes fill in automatically and only affixes the item can roll are offered.</p><button type="button" class="secondary" id="scanManual">Enter item manually</button></section><details id="scanPaste" class="sectionbox"><summary>Paste the tooltip text instead</summary><textarea id="scanText" rows="8" placeholder="Paste the item tooltip, top to bottom"></textarea><div class="toolbar"><button class="secondary" id="scanTextBtn" type="button">Review pasted text</button></div></details>');
+  scanStep(1,'Scan Item','<p>Upload a screenshot or photo of the item tooltip. Only the item’s own text is read, top to bottom. Flavour text, requirements and game buttons such as Equip, Compare and Mark as Junk are ignored.</p><label class="dropzone"><input id="scanFile" type="file" accept="image/*" multiple><strong>'+(ON_WEB?'Take a photo or choose screenshots':'Choose item images')+'</strong><small>'+(ON_WEB?'Several at once is fine: each is reviewed in turn · read on this device':'PNG, JPEG, HEIC or WebP · several at once is fine · processed on this computer')+'</small></label><div id="scanStatus" role="status"></div>'+(rescanId?'':'<section class="sectionbox bulkbox"><h3>Several items?</h3><p class="muted">Bulk scan keeps the camera open so you can photograph up to '+BATCH_SIZE+' items in a row, then shows which are worth keeping for this build or another, and which to salvage.</p><button type="button" class="secondary" id="scanBulk">Bulk scan</button></section>')+claudeBoxHtml()+(ON_SERVER?'<section class="sectionbox phonebox"><h3>Send from your phone</h3><div id="phonePanel"></div></section>':'')+'<section class="sectionbox manualbox"><h3>No photo?</h3><p class="muted">Type the item’s name, pick it from the list, and fill in the numbers. Fixed affixes fill in automatically and only affixes the item can roll are offered.</p><button type="button" class="secondary" id="scanManual">Enter item manually</button></section><details id="scanPaste" class="sectionbox"><summary>Paste the tooltip text instead</summary><textarea id="scanText" rows="8" placeholder="Paste the item tooltip, top to bottom"></textarea><div class="toolbar"><button class="secondary" id="scanTextBtn" type="button">Review pasted text</button></div></details>');
   $('scanFile').onchange=()=>{const files=[...$('scanFile').files];if(files.length)scanFromFile(files[0],null,{queue:files.slice(1),total:files.length,index:1})};
   if(ON_SERVER)phonePanel(false);
   wireClaudeBox();
@@ -1282,26 +1282,39 @@ function scanGrade(){
 // ----- Bulk scan: capture many items (live camera, repeated photos or a multi-select), read them one after
 // another in the background, confirm each against its photo, then rate the lot with src/stash-triage.mjs:
 // keep for any build (mythic frame), keep for this build (legendary frame), or salvage (muted).
-let bulk=null;   // {entries:[{id,file,thumb,status,scan,decision}], tab, scope, reading, origin}
+let bulk=null;   // {entries:[{id,file,thumb,status,scan,decision}], tab, scope, reading, merge}
+// Season-end merge review (bulk.merge): batches of up to BATCH_SIZE photos rated for every saved character and
+// build (no "this build"), kept items go to the Eternal stash, and a running total carries across batches.
+//   merge: {season, batch, totals:{kept, salvaged, skipped}}
 let bulkCam=null;   // live camera stream while the camera panel is open
 const BULK_STEP={capture:1,check:2,results:3};
 function bulkStep(step,title,html){
-  openModal(title,'BULK SCAN · STEP '+step+' OF 3',html);
+  openModal(title,'BULK SCAN'+(bulk?.merge?' · SEASON-END MERGE · BATCH '+bulk.merge.batch:'')+' · STEP '+step+' OF 3',html);
   const m=$('modal');m.classList.add('wide');m.scrollTop=0;
 }
 function bulkDialog(){
   rememberScanOrigin();
-  if(!bulk||bulk.saved)bulk={entries:[],tab:null,reading:false,saved:false};
+  if(!bulk||bulk.saved)bulk={entries:[],tab:null,reading:false,saved:false,merge:null};
   if(bulk.entries.some(e=>e.status!=='queued'))return bulkCheck();
   bulkCapture();
 }
+/** Start (or resume) a season-end merge review. season: the Seasonal stash being merged into Eternal. */
+function mergeDialog(season=null){
+  rememberScanOrigin();
+  if(bulk?.merge&&!bulk.saved){if(season)bulk.merge.season=season;if(bulk.entries.some(e=>e.status!=='queued'))return bulkCheck();return bulkCapture()}
+  bulk={entries:[],tab:null,reading:false,saved:false,merge:{season:season||null,batch:1,totals:{kept:0,salvaged:0,skipped:0}}};
+  bulkCapture();
+}
+const MERGE_SCOPE={realm:'eternal',season:null};
 async function bulkThumb(file){
   try{const bmp=await createImageBitmap(file),scale=Math.min(1,240/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return c.toDataURL('image/jpeg',0.7)}
   catch{return null}
 }
 async function bulkAddFiles(files){
-  for(const file of files){
-    if(!/^image\//.test(file.type||'image/'))continue;
+  const images=[...files].filter(f=>/^image\//.test(f.type||'image/'));
+  const room=Math.max(0,BATCH_SIZE-bulk.entries.length),left=images.length-room;
+  if(left>0)toast('A batch holds '+BATCH_SIZE+' photos: '+left+' left out. Read this batch, then scan the next one.');
+  for(const file of images.slice(0,room)){
     bulk.entries.push({id:crypto.randomUUID(),file,thumb:await bulkThumb(file),status:'queued',scan:null,decision:null});
   }
   bulkQueueRefresh();
@@ -1314,27 +1327,32 @@ function bulkQueueHtml(){
 function bulkQueueRefresh(){
   if($('bulkQueue'))$('bulkQueue').innerHTML=bulkQueueHtml();
   const n=bulk.entries.length;
-  if($('bulkCount'))$('bulkCount').textContent=n?n+' photo'+(n===1?'':'s')+' ready':'';
+  const full=n>=BATCH_SIZE;
+  if($('bulkCount'))$('bulkCount').textContent=n?n+' of '+BATCH_SIZE+' photos'+(full?' · batch full':''):'Up to '+BATCH_SIZE+' photos per batch';
+  for(const el of ['bulkShot','bulkFiles','camShoot','bulkCam'])if($(el)){$(el).disabled=full;$(el).closest('label')?.classList.toggle('disabled',full)}
   if($('bulkRead')){$('bulkRead').disabled=!n;$('bulkRead').textContent=n?'Read '+n+' item'+(n===1?'':'s'):'Read items'}
-  if($('camCount'))$('camCount').textContent=String(n);
+  if($('camCount'))$('camCount').textContent=n+'/'+BATCH_SIZE;
   document.querySelectorAll('[data-bulk-drop]').forEach(b=>b.onclick=()=>{bulk.entries=bulk.entries.filter(e=>e.id!==b.dataset.bulkDrop);bulkQueueRefresh()});
 }
 function bulkCapture(){
-  const scope=view==='inventory'?selectedStash():char()||selectedStash(),cap=stashCapacity(sharedStashItems(state.items,scope));
+  const merge=bulk.merge;
+  const scope=merge?MERGE_SCOPE:view==='inventory'?selectedStash():char()||selectedStash(),cap=stashCapacity(sharedStashItems(state.items,scope));
   const liveCam=ON_WEB||ON_SERVER?Boolean(navigator.mediaDevices?.getUserMedia):false;
-  bulkStep(BULK_STEP.capture,'Bulk Scan','<p>Photograph a batch of items, 10 or more at a time, then check each one and see which are worth keeping for this build, for another build or class, or are safe to salvage.</p><div id="camPanel"></div>'
+  const intro=merge?'<p>Photograph up to '+BATCH_SIZE+' items'+(merge.season?' from the Season '+esc(merge.season)+' stash':'')+', check each one, and see what to keep in Eternal and what to salvage. Every item is rated for <strong>every saved character and build</strong>, plus stats any class wants: main stat, crit chance, crit damage and other widely used affixes.</p>'+(merge.batch>1?'<p class="small muted">So far: kept '+merge.totals.kept+', salvaged '+merge.totals.salvaged+'.</p>':'')
+    :'<p>Photograph a batch of up to '+BATCH_SIZE+' items, then check each one and see which are worth keeping for this build, for another build or class, or are safe to salvage.</p>';
+  bulkStep(BULK_STEP.capture,merge?'Season-end merge':'Bulk Scan',intro+'<div id="camPanel"></div>'
     +'<div class="bulkcapture">'+(liveCam?'<button type="button" class="primary" id="bulkCam">Open camera · tap once per item</button>':'')
     +'<label class="secondary filebtn"><input id="bulkShot" type="file" accept="image/*" capture="environment">Take a photo</label>'
     +'<label class="secondary filebtn"><input id="bulkFiles" type="file" accept="image/*" multiple>Choose photos or screenshots</label></div>'
     +'<div class="bulkhead"><strong id="bulkCount"></strong></div><div id="bulkQueue"></div>'
-    +'<label class="field bulktab"><span class="fieldlabel">Which stash tab are these items in?</span><select id="bulkTab"><option value="">Not sure / new items</option>'+cap.tabs.map(t=>'<option value="'+t.tab+'"'+(Number(bulk.tab)===t.tab?' selected':'')+'>Tab '+t.tab+' · '+t.count+' of '+TAB_SIZE+' recorded</option>').join('')+'</select><small class="muted">Kept items are recorded in this tab. '+esc(capacityLine(cap))+'</small></label>'
+    +'<label class="field bulktab"><span class="fieldlabel">'+(merge?'Which Eternal stash tab will kept items go in?':'Which stash tab are these items in?')+'</span><select id="bulkTab"><option value="">'+(merge?'First tab with room':'Not sure / new items')+'</option>'+cap.tabs.map(t=>'<option value="'+t.tab+'"'+(Number(bulk.tab)===t.tab?' selected':'')+'>Tab '+t.tab+' · '+t.count+' of '+TAB_SIZE+' recorded</option>').join('')+'</select><small class="muted">Kept items are recorded in this tab. '+esc(capacityLine(cap))+'</small></label>'
     +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkCancel">Cancel</button><button type="button" class="primary" id="bulkRead" disabled>Read items</button></div>');
   bulkQueueRefresh();
   $('bulkShot').onchange=async()=>{const f=[...$('bulkShot').files];$('bulkShot').value='';await bulkAddFiles(f);if(f.length)toast('Photo '+bulk.entries.length+' added. Take another, or tap Read.')};
   $('bulkFiles').onchange=async()=>{const f=[...$('bulkFiles').files];$('bulkFiles').value='';await bulkAddFiles(f)};
   $('bulkTab').onchange=()=>{bulk.tab=$('bulkTab').value?Number($('bulkTab').value):null};
   if($('bulkCam'))$('bulkCam').onclick=openBulkCamera;
-  $('bulkCancel').onclick=()=>{stopBulkCamera();bulk=null;closeModal()};
+  $('bulkCancel').onclick=()=>{stopBulkCamera();if(merge&&merge.batch>1)return mergeFinish();bulk=null;closeModal()};
   $('bulkRead').onclick=()=>{stopBulkCamera();bulk.scope=scope;bulkReadAll();bulkCheck()};
 }
 // Live camera: the stream stays open, each tap on the shutter grabs a full-resolution frame
@@ -1349,6 +1367,7 @@ async function openBulkCamera(){
   $('camDone').onclick=()=>{stopBulkCamera();panel.innerHTML='';if($('bulkCam'))$('bulkCam').hidden=false;document.querySelector('.bulkcapture')?.classList.remove('camopen')};
   $('camShoot').onclick=async()=>{
     if(!v.videoWidth)return;
+    if(bulk.entries.length>=BATCH_SIZE){toast('This batch is full ('+BATCH_SIZE+' photos). Tap Done, then Read.');return}
     const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
     const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92));if(!blob)return;
     const flash=$('camFlash');flash.classList.add('on');setTimeout(()=>flash.classList.remove('on'),160);
@@ -1399,6 +1418,7 @@ function bulkCheck(){
   bulkStep(BULK_STEP.check,'Check each item','<p>Check each item against its photo and fix anything misread, as with a single scan. Results use only confirmed items.</p><div class="bulkprogress" id="bulkProgress"></div><div class="bulklist" id="bulkList"></div>'
     +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkMore">Add more photos</button><button type="button" class="secondary" id="bulkNext">Check next</button><button type="button" class="primary" id="bulkResults"'+(done?'':' disabled')+'>See results</button></div>');
   $('bulkMore').onclick=()=>bulkCapture();
+  if(bulk.entries.length>=BATCH_SIZE)$('bulkMore').hidden=true;
   $('bulkNext').onclick=()=>{const e=nextToCheck();if(e)bulkVerify(e.id);else toast(bulk.reading?'The next item is still being read.':'Every item is confirmed.')};
   $('bulkResults').onclick=()=>bulkResults();
   bulkCheckRefresh();
@@ -1427,32 +1447,46 @@ function bulkConfirmed(){
   if(next){toast((e.scan.item.name||'Item')+' confirmed.');bulkVerify(next.id)}else bulkCheck();
 }
 function bulkPosition(){const i=bulk?.entries.findIndex(x=>x.id===scan?.bulkId);return i>=0?' · ITEM '+(i+1)+' OF '+bulk.entries.length:''}
+// What the merged stash will hold: Eternal, plus the season's stash and its withdrawal-only items
+function mergeStashItems(merge){
+  const s=merge?.season;
+  return [...sharedStashItems(state.items,MERGE_SCOPE),...(s?sharedStashItems(state.items,{realm:'seasonal',season:s}):[]),...state.items.filter(i=>i.location==='withdrawal'&&(!s||String(i.originSeason)===String(s)))];
+}
 function bulkTriage(){
-  const c=char(),scope=bulk.scope||selectedStash();
+  const merge=bulk.merge,c=merge?null:char(),scope=bulk.scope||selectedStash();
   const confirmed=bulk.entries.filter(e=>e.status==='confirmed');
   const items=confirmed.map(e=>({...structuredClone(e.scan.item),id:'bulk:'+e.id,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null}));
-  const ctx={codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c?.id),craftingRules:state.craftingRules||[]};
-  const rated=triageItems({items,character:c,builds:state.builds,characters:state.characters,stashItems:sharedStashItems(state.items,scope),allItems:state.items,ctx});
+  const ctx={codex:merge?(state.codex||[]):(state.codex||[]).filter(a=>!a.characterId||a.characterId===c?.id),craftingRules:state.craftingRules||[]};
+  const builds=state.builds.filter(b=>!b.archived),characters=state.characters.filter(x=>!x.archived);
+  const rated=triageItems({items,character:c,builds,characters,stashItems:merge?mergeStashItems(merge):sharedStashItems(state.items,scope),allItems:state.items,ctx});
+  // Merge: a scan of an item already recorded in the season's stash (or withdrawal storage) moves or
+  // salvages that record instead of adding a second one
+  const seasonPool=merge?mergeStashItems(merge).filter(x=>!(x.location==='stash'&&x.realm==='eternal')):[];
   return rated.map((r,i)=>{
     const e=confirmed[i];
-    const dup=state.items.find(x=>e.scan.hash&&x.imageHash===e.scan.hash)||findUpgradeMatches(r.item,state.items,{scope}).find(m=>m.confidence>=MATCH_STRONG)?.item||null;
+    const dup=state.items.find(x=>e.scan.hash&&x.imageHash===e.scan.hash&&!seasonPool.includes(x))||findUpgradeMatches(r.item,state.items,{scope}).find(m=>m.confidence>=MATCH_STRONG)?.item||null;
+    const existing=dup?null:seasonPool.find(x=>e.scan.hash&&x.imageHash===e.scan.hash)||seasonPool.map(x=>({x,c:upgradeConfidence(x,r.item).confidence})).filter(m=>m.c>=MATCH_STRONG).sort((a,b)=>b.c-a.c)[0]?.x||null;
     if(!e.decision)e.decision=dup?'skip':r.suggestion;
-    return {...r,entry:e,photo:bulk.entries.indexOf(e)+1,duplicate:dup};
+    return {...r,entry:e,photo:bulk.entries.indexOf(e)+1,duplicate:dup,existing};
   });
 }
 const TIER_CLASS={any:'tier-any',build:'tier-build',salvage:'tier-salvage'};
 const TIER_TAG={any:'Keep · any build',build:'Keep · this build',salvage:'Salvage'};
+const MERGE_TAG={any:'Keep',build:'Keep',salvage:'Salvage'};
 function triageCardHtml(r){
   const it=r.item,img=r.entry.scan.cropData||r.entry.thumb,d=r.entry.decision;
   const sc=(n,label)=>'<div class="tscore"><small>'+label+'</small><strong class="'+scoreBand(n)+'">'+(n??'—')+'</strong></div>';
   const line=(label,f)=>'<li><span>'+esc(label)+'</span><b>'+f.score+(f.potential>f.score?' → '+f.potential:'')+'</b>'+(f.redundant?'<em>better kept</em>':'')+'</li>';
-  const fits=(r.thisBuild?line('This build · '+(slotNames[r.thisBuild.slot]||r.thisBuild.slot),r.thisBuild):'<li><span>This build</span><b class="muted">no target for this slot</b></li>')
-    +r.others.slice(0,2).map(f=>line(f.label,f)).join('')
+  const merge=Boolean(bulk?.merge);
+  const fits=(merge?(r.others.length?'':'<li><span>Saved builds</span><b class="muted">no target this item can fill</b></li>'):r.thisBuild?line('This build · '+(slotNames[r.thisBuild.slot]||r.thisBuild.slot),r.thisBuild):'<li><span>This build</span><b class="muted">no target for this slot</b></li>')
+    +r.others.slice(0,merge?4:2).map(f=>line(f.label,f)).join('')+(r.others.length>(merge?4:2)?'<li><span class="muted">and '+(r.others.length-(merge?4:2))+' more builds</span></li>':'')
     +'<li><span>Any class · general value</span><b>'+r.general.score+(r.general.potential>r.general.score?' → '+r.general.potential:'')+'</b></li>';
-  return '<article class="tcard '+TIER_CLASS[r.tier]+'"><div class="tcardtop">'+(img?'<img src="'+esc(img)+'" alt="">':'')+'<div class="tcardname"><span class="ttag">'+esc(TIER_TAG[r.tier])+'</span><strong>'+esc(it.name)+'</strong><small>Photo '+r.photo+' · '+esc(it.rarity&&it.rarity!=='Unknown'?it.rarity+' · ':'')+esc(slotNames[it.slot]||it.slot)+'</small></div><div class="tscores">'+sc(r.current,'Now')+sc(r.potential,'Potential')+'</div></div>'
+  return '<article class="tcard '+TIER_CLASS[r.tier]+'"><div class="tcardtop">'+(img?'<img src="'+esc(img)+'" alt="">':'')+'<div class="tcardname"><span class="ttag">'+esc((bulk?.merge?MERGE_TAG:TIER_TAG)[r.tier])+'</span><strong>'+esc(it.name)+'</strong><small>Photo '+r.photo+' · '+esc(it.rarity&&it.rarity!=='Unknown'?it.rarity+' · ':'')+esc(slotNames[it.slot]||it.slot)+'</small></div><div class="tscores">'+sc(r.current,'Now')+sc(r.potential,'Potential')+'</div></div>'
     +'<p class="tbasis muted small">Scores for '+esc(r.basis)+'</p>'
     +(r.duplicate?'<p class="matchwarn">Already saved as '+esc(r.duplicate.name)+' ('+esc(itemWhere(r.duplicate))+'). Skipped so it isn’t saved twice.</p>':'')
-    +'<ul class="tfits">'+fits+'</ul>'+(r.reasons.length?'<ul class="treasons">'+r.reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')
+    +(r.existing?'<p class="matchnote small">Recorded as '+esc(r.existing.name)+' ('+esc(r.existing.location==='withdrawal'?'withdrawal storage':'Season '+(r.existing.season||r.existing.originSeason||'?')+' stash')+'). Keep moves that record to Eternal; Salvage marks it salvaged.</p>':'')
+    +(r.general.standouts?.length?'<div class="tstats" aria-label="Standout stats">'+(r.strongStats?'<span class="tstatlabel">Strong stats</span>':'')+r.general.standouts.map(st=>'<span class="tstat'+(st.greaterAffix?' ga':'')+(st.played?.length?' main':'')+'">'+esc(describeStat(st))+'</span>').join('')+'</div>':'')
+    +'<ul class="tfits">'+fits+'</ul>'+(r.reasons.filter(x=>!/^Strong stats:/.test(x)).length?'<ul class="treasons">'+r.reasons.filter(x=>!/^Strong stats:/.test(x)).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')
     +'<div class="tdecide" role="group" aria-label="Decision for '+esc(it.name)+'">'+[['keep','Keep'],['salvage','Salvage'],['skip','Skip']].map(([k,l])=>'<button type="button" class="'+(d===k?'on ':'')+'td-'+k+'" data-bulk-decide="'+esc(r.entry.id)+'|'+k+'" aria-pressed="'+(d===k)+'">'+l+'</button>').join('')+'</div></article>';
 }
 function bulkResults(){
@@ -1462,12 +1496,15 @@ function bulkResults(){
   const keep=list.filter(r=>r.entry.decision==='keep').length,salv=list.filter(r=>r.entry.decision==='salvage').length;
   const after=cap.used+keep;
   const group=(tier,title,lead)=>{const rows=list.filter(r=>r.tier===tier);return rows.length?'<section class="tgroup"><h3>'+title+' <span>'+rows.length+'</span></h3><p class="muted small">'+lead+'</p><div class="tcards">'+rows.map(triageCardHtml).join('')+'</div></section>':''};
-  bulkStep(BULK_STEP.results,'Keep or salvage','<p class="muted">'+sum.total+' items rated for <strong>'+esc(b?.name||'no build')+(b?.variantName?' · '+esc(b.variantName):'')+'</strong>, every other saved build that can use them, and any class. <strong>Now</strong> is the score as the item is; <strong>Potential</strong> is the best it can reach with crafting (enchant, imprint, tempers).</p>'
-    +'<div class="tsummary"><div class="tier-any"><b>'+sum.any+'</b><small>Keep · any build</small></div><div class="tier-build"><b>'+sum.build+'</b><small>Keep · this build</small></div><div class="tier-salvage"><b>'+sum.salvage+'</b><small>Salvage</small></div></div>'
+  const merge=bulk.merge,nb=state.builds.filter(x=>!x.archived).length,nc=state.characters.filter(x=>!x.archived).length;
+  bulkStep(BULK_STEP.results,'Keep or salvage',(merge?'<p class="muted">'+sum.total+' items rated for <strong>all '+nc+' saved characters and '+nb+' builds</strong> (every variant) and for stats any class wants. <strong>Now</strong> is the best build score as the item is; <strong>Potential</strong> is the best it can reach with crafting.</p>'
+      +'<div class="tsummary two"><div class="tier-any"><b>'+sum.keep+'</b><small>Keep</small></div><div class="tier-salvage"><b>'+sum.salvage+'</b><small>Salvage</small></div></div>'
+    :'<p class="muted">'+sum.total+' items rated for <strong>'+esc(b?.name||'no build')+(b?.variantName?' · '+esc(b.variantName):'')+'</strong>, every other saved build that can use them, and any class. <strong>Now</strong> is the score as the item is; <strong>Potential</strong> is the best it can reach with crafting (enchant, imprint, tempers).</p>'
+    +'<div class="tsummary"><div class="tier-any"><b>'+sum.any+'</b><small>Keep · any build</small></div><div class="tier-build"><b>'+sum.build+'</b><small>Keep · this build</small></div><div class="tier-salvage"><b>'+sum.salvage+'</b><small>Salvage</small></div></div>')
     +'<p class="small '+(after>=STASH_CAPACITY?'a0':after>=NEAR_FULL_AT?'a1':'muted')+'">Stash after saving: '+after+' of '+STASH_CAPACITY+(bulk.tab?' · tab '+bulk.tab+': '+(cap.tabs[bulk.tab-1].count+keep)+' of '+TAB_SIZE:'')+'.</p>'
-    +group('any','Keep for any build','Good for another saved build or class, or strong enough for anyone. Worth a spot in the shared stash.')
+    +(merge?group('any','Keep','Fits a saved build, has stats worth setting aside, or is a Mythic. Each card says why.'):group('any','Keep for any build','Good for another saved build or class, or strong enough for anyone. Worth a spot in the shared stash.'))
     +group('build','Keep for this build','Good for '+(b?.name||'this build')+' now or after crafting.')
-    +group('salvage','Salvage','Low scores for every saved build and class, or better copies are already kept.')
+    +group('salvage','Salvage','Low scores for every saved build and class, or better copies are already kept.'+(merge?' Extract any aspect a card names first.':''))
     +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkBack">Back to items</button><button type="button" class="primary" id="bulkSave">'+esc('Save · keep '+keep+' · salvage '+salv)+'</button></div>');
   document.querySelectorAll('[data-bulk-decide]').forEach(btn=>btn.onclick=()=>{
     const [id,k]=btn.dataset.bulkDecide.split('|'),e=bulk.entries.find(x=>x.id===id);if(!e)return;
@@ -1493,24 +1530,56 @@ async function bulkSave(list,scope){
   if(stash.length+keepers.length>STASH_CAPACITY&&!confirm('Keeping '+keepers.length+' items puts the stash over '+STASH_CAPACITY+'. Save anyway?'))return;
   const at=new Date().toISOString(),c=char();
   let tabItems=[...stash],firstTab=null;
+  const moveExisting=(r,fields)=>{
+    const rec=state.items.find(x=>x.id===r.existing.id);if(!rec)return false;
+    rec.originSeason??=rec.season||null;Object.assign(rec,fields,{triage:{tier:r.tier,current:r.current,potential:r.potential,basis:r.basis,general:r.general.score,at},updatedAt:at});
+    return rec;
+  };
   for(const r of keepers){
     // Items scanned from a tab are already in that tab in game; new items go to the first tab with room
     const e=r.entry,tab=bulk.tab||openTab(tabItems,null);firstTab??=tab;
+    const moved=r.existing&&moveExisting(r,{location:'stash',realm:'eternal',season:null,ownerCharacterId:null,stashTab:tab,transferEligibility:'permitted'});
+    if(moved){tabItems.push(moved);continue}
     const record={...structuredClone(e.scan.item),images:[e.scan.cropData,await shrinkDataURL(e.scan.imageData)].filter(Boolean),imageHash:e.scan.hash||null,rawText:e.scan.ocr?.text||e.scan.item.rawText||null,sourceStatus:'Bulk scanned and reviewed by the user',location:'stash',ownerCharacterId:null,stashTab:tab,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null,classIds:e.scan.item.classIds||[],
-      grade:{score:r.thisBuild?.score??null,potential:r.thisBuild?.potential??null,build:build(c)?.name||null,at},triage:{tier:r.tier,current:r.current,potential:r.potential,basis:r.basis,general:r.general.score,at}};
+      grade:bulk.merge?{score:r.current??null,potential:r.potential??null,build:r.basis,at}:{score:r.thisBuild?.score??null,potential:r.thisBuild?.potential??null,build:build(c)?.name||null,at},triage:{tier:r.tier,current:r.current,potential:r.potential,basis:r.basis,general:r.general.score,at}};
     state=addItem(state,record);tabItems.push(state.items.at(-1));
   }
   for(const r of salvaged){
     const e=r.entry;
+    if(r.existing&&moveExisting(r,{location:'salvaged',ownerCharacterId:null}))continue;
     // Salvaged items are a record only: no photos, so a big clean-up doesn't fill the device's storage
     const record={...structuredClone(e.scan.item),images:[],imageHash:e.scan.hash||null,sourceStatus:'Bulk scanned and reviewed by the user',location:'salvaged',ownerCharacterId:null,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null,triage:{tier:r.tier,current:r.current,potential:r.potential,basis:r.basis,general:r.general.score,at}};
     state=addItem(state,record);
   }
-  state.history.push({id:crypto.randomUUID(),at,type:'bulk_scan',characterId:c?.id||null,note:'Bulk scan: '+keepers.length+' kept'+(firstTab?' (tab '+firstTab+')':'')+', '+salvaged.length+' marked salvaged, '+(list.length-keepers.length-salvaged.length)+' skipped'});
+  const merge=bulk.merge,skipped=list.length-keepers.length-salvaged.length;
+  state.history.push({id:crypto.randomUUID(),at,type:'bulk_scan',characterId:merge?null:c?.id||null,note:(merge?'Season-end merge'+(merge.season?' (Season '+merge.season+')':'')+', batch '+merge.batch+': ':'Bulk scan: ')+keepers.length+' kept'+(firstTab?' (tab '+firstTab+')':'')+', '+salvaged.length+' marked salvaged, '+skipped+' skipped'});
   await save();
+  if(merge){
+    merge.totals.kept+=keepers.length;merge.totals.salvaged+=salvaged.length;merge.totals.skipped+=skipped;
+    bulk={entries:[],tab:bulk.tab,reading:false,saved:false,merge:{...merge,batch:merge.batch+1}};
+    return mergeBatchDone(keepers.length,salvaged.length,firstTab);
+  }
   bulk.saved=true;bulk=null;
   closeModal();const went=returnToScanOrigin('inventory');
   toast('Kept '+keepers.length+(firstTab?' in tab '+firstTab:'')+', marked '+salvaged.length+' salvaged.'+capacityNote(scope),went!=='inventory'&&keepers.length?openStashAction:null);
+}
+
+// After each merge batch: running totals, then the next batch or finish
+function mergeBatchDone(kept,salvaged,tab){
+  const m=bulk.merge,cap=stashCapacity(sharedStashItems(state.items,MERGE_SCOPE));
+  openModal('Batch '+(m.batch-1)+' saved','BULK SCAN · SEASON-END MERGE','<p>Kept '+kept+(tab?' (Eternal tab '+tab+')':'')+', marked '+salvaged+' salvaged.</p>'
+    +'<div class="tsummary two"><div class="tier-any"><b>'+m.totals.kept+'</b><small>Kept so far</small></div><div class="tier-salvage"><b>'+m.totals.salvaged+'</b><small>Salvaged so far</small></div></div>'
+    +'<p class="small '+(cap.level==='ok'?'muted':'a1')+'">Eternal stash: '+esc(capacityLine(cap))+'.</p>'
+    +'<p class="muted">Salvage the items marked Salvage in game, then photograph the next '+BATCH_SIZE+'.</p>'
+    +'<div class="toolbar sticky"><button type="button" class="quiet" id="mergeFinish">Finish</button><button type="button" class="primary" id="mergeNext">Scan next batch · up to '+BATCH_SIZE+'</button></div>');
+  $('modal').classList.add('wide');
+  $('mergeNext').onclick=()=>bulkCapture();
+  $('mergeFinish').onclick=mergeFinish;
+}
+function mergeFinish(){
+  const m=bulk?.merge;bulk=null;closeModal();stashPool='eternal';
+  const went=returnToScanOrigin('inventory');
+  if(m)toast('Merge review: kept '+m.totals.kept+', marked '+m.totals.salvaged+' salvaged over '+(m.batch-1)+' batch'+(m.batch===2?'':'es')+'.'+capacityNote(MERGE_SCOPE),went!=='inventory'&&m.totals.kept?openStashAction:null);
 }
 
 // ----- Maxroll extras decoded by the planner engine (src/importers/maxroll-enrich.mjs)
@@ -1673,6 +1742,7 @@ document.addEventListener('click',async event=>{
     else if(action==='open-character'){selectedId=id;stashPool=null;view='dashboard';render()}
     else if(action==='open-seasons'){view='seasons';render()}
     else if(action==='rollover-season')rolloverDialog(id);
+    else if(action==='merge-review')mergeDialog(id||null);
     else if(action==='review-withdrawal')withdrawalDialog(id);
     else if(action==='create-character'||action==='edit-character')characterForm(action==='create-character'?null:id);
     else if(action==='duplicate-character'){state=duplicateCharacter(state,id);await save();render();toast('Character duplicated with saved builds.')}

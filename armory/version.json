@@ -1,8 +1,23 @@
 {
- "version": "0.20.2",
- "date": "2026-11-29",
- "summary": "Fix: sync never pushes an emptied device over the GitHub copy without asking",
+ "version": "0.21.0",
+ "date": "2026-12-06",
+ "summary": "Season-end merge review: rate stash items 10 at a time for every character and build",
  "entries": [
+  {
+   "version": "0.21.0",
+   "date": "2026-12-06",
+   "summary": "Season-end merge review: rate stash items 10 at a time for every character and build",
+   "details": [
+    "Season-end merge review: from Season Rollover (\"Start merge review\", or Merge review on a season) or the stash page. Photograph up to 10 items at a time, check each one, and see what to keep in Eternal and what to salvage. With no \"this build\", every item is rated for every saved character and build (every variant), and kept items go to the Eternal stash. After each batch the app shows the running total (kept, salvaged) and \"Scan next batch\", until you tap Finish.",
+    "Items already recorded in the season's stash: a merge scan that matches one moves that record to Eternal (Keep) or marks it salvaged (Salvage) instead of saving a second copy.",
+    "10 photos per batch: every bulk scan now takes at most 10 photos. Extra photos are left out with a note, the camera shutter and photo buttons stop at 10, and the count shows \"7 of 10 photos\".",
+    "Strong stats are kept: an item with two or more well rolled, widely wanted stats (at least half their roll range, or a Greater Affix), for example high Intelligence with crit chance and crit damage, is kept for any build, unless every saved build that could wear it already has better copies kept or worn. It stays in the \"this build\" frame when this build can use it.",
+    "Every class's main stat: Strength (Barbarian, Paladin), Intelligence (Necromancer, Sorcerer), Willpower (Druid, Warlock) and Dexterity (Rogue, Spiritborn), from the game data. A main stat counts as widely wanted when one of your saved characters plays a class that uses it.",
+    "Why keep, on every card: standout stats show as chips (for example \"Intelligence 118 (top roll · main stat for Sorcerer)\"; main stats for your classes in blue, Greater Affixes in gold), reasons name the character and build an item fits, and keep reasons use full-contrast text.",
+    "Aspects: when a legendary's aspect is used by a saved build and isn't in your Codex of Power (or rolls higher than your Codex copy), the card says so and to extract it at the Occultist before salvaging.",
+    "Fix, Mac local edition: since 0.20.1 the local server didn't serve the new storage check module, so the app opened to a blank page there (the iPhone/web edition was fine). A test now checks that the server serves every module the app loads."
+   ]
+  },
   {
    "version": "0.20.2",
    "date": "2026-11-29",
@@ -81,16 +96,6 @@
     "Item data with ranges: the catalog now has every affix's roll range at the top item power (900 in the current game data, e.g. Critical Strike Chance 6.5–8.5%, Attack Speed 8–10%), unique powers with their ranges (Banished Lord's Talisman 87–100%[x]), and all 968 legendary aspects with their rank 1 value and gain per Codex rank. All of it is computed from the game data's own formulas, not typed in.",
     "Ranges on scanned items: an item at the top item power gets its missing [min–max] ranges from the game data, so roll quality is scored against real ranges. Lower item power items keep unknown ranges rather than a wrong one, and a range read from the tooltip always wins.",
     "Keeps itself current: a daily GitHub Action (.github/workflows/catalog-refresh.yml) rebuilds the catalog from the current game data. When the game data version changes it bumps the version, runs the tests and opens a draft pull request listing items removed and added, changed powers and aspects, and moved ranges. It never merges by itself. node scripts/update_catalog.mjs does the same by hand."
-   ]
-  },
-  {
-   "version": "0.16.0",
-   "date": "2026-11-28",
-   "summary": "Build fit score for each character, with move up / stay / drop back advice",
-   "details": [
-    "Build fit (0-100) on every character card and at the top of the character dashboard. It uses the same scale and colours as the item score: each equipped slot is graded against the active variant's target with the item scorer, empty slots count as 0 and charms count half (70% of the score), plus Paragon points against the points the variant spends (15%) and skill ranks when you've recorded them (15%). Parts with nothing recorded are left out rather than counted as zero. The Character Archive can sort by Build fit.",
-    "Variant check: the dashboard scores the character against every saved variant of the build (Starter, Midgame, Endgame, Push…) and says whether to move up (the next variant already scores 60 or more), stay, or drop back (the current variant scores under 40 and the previous one is at least 15 points better). It lists why, the biggest gear gaps for the next variant and the Paragon shortfall, shows each variant's score, and offers a one-tap switch when moving. On a phone the details sit behind a \"Why?\" button so the tabs stay near the top.",
-    "Paragon uses your Paragon level as the point count unless the character's setup records allocated points; the reason says so."
    ]
   }
  ]
