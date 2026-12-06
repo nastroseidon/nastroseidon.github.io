@@ -35,11 +35,24 @@ export async function retrieveMaxroll(href,{readPublic,readDefinition=readPublic
     else id=candidates[0];
   }
   const [profile,game,labels]=await Promise.all([readPublic(MAXROLL_PLANNER_API+id),readDefinition(MAXROLL_GAME_DATA),readDefinition(MAXROLL_GAME_TEXT)]);
-  const gameJson=readJson(game),labelsJson=readJson(labels);
-  const draft=normalizeMaxroll(readJson(profile),gameJson,labelsJson,{url:href,profileIndex});
-  try{enrichMaxrollDraft(draft,gameJson,labelsJson)}catch(error){draft.importWarnings=[...(draft.importWarnings||[]),'Extra decoding was skipped: '+error.message]}
+  const draft=draftFromProfile(readJson(profile),readJson(game),readJson(labels),{url:href,profileIndex});
   draft.sources=draft.sources.map((source,index)=>({...source,retrievedAt:[profile,game,labels][index]?.retrievedAt||draft.importedAt}));
   if(guide)draft.sources.push({url:href,kind:'guide-discovery',retrievedAt:guide.retrievedAt||draft.importedAt});
   if(guideNotes.length)draft.importWarnings=[...guideNotes,...(draft.importWarnings||[])];
   return {provider:'maxroll',draft,warnings:draft.importWarnings};
+}
+
+/** Planner profile (API response shape) + game definitions → review draft. */
+export function draftFromProfile(profile,gameJson,labelsJson,{url=null,profileIndex}={}){
+  const draft=normalizeMaxroll(profile,gameJson,labelsJson,{url,profileIndex});
+  try{enrichMaxrollDraft(draft,gameJson,labelsJson)}catch(error){draft.importWarnings=[...(draft.importWarnings||[]),'Extra decoding was skipped: '+error.message]}
+  return draft;
+}
+
+/** An exported planner profile (browser extension .json): only the game definitions are read. */
+export async function draftFromExportedProfile(profile,{readDefinition,url=null}){
+  const [game,labels]=await Promise.all([readDefinition(MAXROLL_GAME_DATA),readDefinition(MAXROLL_GAME_TEXT)]);
+  const draft=draftFromProfile(profile,readJson(game),readJson(labels),{url});
+  draft.sources=[{url:url||'https://maxroll.gg/d4/planner/'+profile.id,kind:'extension-export',retrievedAt:profile.date||draft.importedAt},...draft.sources.slice(1).map((source,index)=>({...source,retrievedAt:[game,labels][index]?.retrievedAt||draft.importedAt}))];
+  return draft;
 }

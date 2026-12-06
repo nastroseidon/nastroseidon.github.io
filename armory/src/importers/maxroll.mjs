@@ -39,6 +39,8 @@ export function normalizeMaxroll(response,game,text,options={}){
   const label=(section,id,fallback)=>clean(text[section]?.[id]?.name)||fallback||human(id);
   function skillEntries(treeName,data){
     const tree=game.skillTrees[treeName],nodes=new Map((tree?.nodes||[]).map(n=>[String(n.id),n]));
+    // Newer planner profiles store a step as the allocation order (a node id per point); repeats are extra ranks.
+    if(Array.isArray(data)){const ranks=new Map();for(const id of data)if(id!=null)ranks.set(String(id),(ranks.get(String(id))||0)+1);data=Object.fromEntries(ranks)}
     return Object.entries(data||{}).filter(([,rank])=>typeof rank==='number'&&rank>0).map(([nodeId,rank])=>{
       const node=nodes.get(nodeId),reward=game.skillTreeRewards?.[node?.rewardId],power=reward?.power;
       let name=power?label('skills',power):'Unresolved skill node '+nodeId;

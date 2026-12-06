@@ -191,7 +191,8 @@
   }
 
   function normaliseAlloc(a) {
-    if (Array.isArray(a)) return Object.fromEntries(a.map((id) => [id, 1]));
+    // Allocation order (one node id per point): repeated ids are extra ranks.
+    if (Array.isArray(a)) { const r = {}; for (const id of a) if (id != null) r[id] = (r[id] || 0) + 1; return r; }
     return a && typeof a === 'object' ? a : {};
   }
   D4.normaliseAlloc = normaliseAlloc;

@@ -1,8 +1,18 @@
 {
- "version": "0.21.0",
+ "version": "0.22.0",
  "date": "2026-12-06",
- "summary": "Season-end merge review: rate stash items 10 at a time for every character and build",
+ "summary": "Import a build from the browser extension's .json or .md file; fix skill ranks in newer Maxroll planners",
  "entries": [
+  {
+   "version": "0.22.0",
+   "date": "2026-12-06",
+   "summary": "Import a build from the browser extension's .json or .md file; fix skill ranks in newer Maxroll planners",
+   "details": [
+    "Browser extension files: Import Build Link has a new section, \"Load a file from the browser extension (.json or .md)\", with a file picker (on iPhone it opens the Files app) and a box to paste the file's contents. The intro mentions it, and when a Maxroll guide link can't be read the message points to it and opens it.",
+    ".json exports carry the guide's whole planner, so every variant, skill allocation and Paragon board imports without the planner link (only Maxroll's game data is read). .md exports import through the planner link inside them. Pasting an export into \"Use pasted text\" works too.",
+    "Fix, skill ranks: newer Maxroll planners list skill points in the order they're spent, one entry per point. The importer and the skill map counted each skill once (or not at all), so a 15-rank skill showed as rank 1. Ranks now add up to the points spent (89 for the Companion Druid's level 70 step)."
+   ]
+  },
   {
    "version": "0.21.0",
    "date": "2026-12-06",
@@ -84,18 +94,6 @@
    "details": [
     "Steps in order: \"Improve this item\" (and the Compare view) now numbers each step in the order to do it in game: 1 Occultist enchant (re-enchant until it rolls well before spending other materials), 2 Occultist imprint, 3 Blacksmith tempers, 4 Horadric Cube (only when you've recorded a recipe), 5 Blacksmith masterwork, 6 Jeweler sockets.",
     "Best score counts only what the steps can reach: the \"best reachable\" score assumes each highlighted step lands a top roll, and leaves out anything crafting can't give. Those are listed separately as \"Not reachable by crafting\": Greater Affixes (drops only), a second or third missing affix (one enchant per item), enchants on Mythics, and a different unique."
-   ]
-  },
-  {
-   "version": "0.17.0",
-   "date": "2026-11-28",
-   "summary": "Season check for Season 16, and item data with ranges that refreshes itself",
-   "details": [
-    "Season check (phone and desktop): the character dashboard shows what the character's season, or the next announced one, takes away. For a Season 15 seasonal character it now says Season 16 starts Dec 1 and lists every build target and equipped item that won't exist there (runewords such as Insight, Enigma and Stealth), with the reason, the uniques the game data offers for that slot and class, the other Season 16 changes that matter (Blood Wave upgrade 30%→20%, Blood Orbs, Skirmishers, Horadric items) and the sources. Eternal characters aren't flagged. Season facts live in src/season-rules.mjs.",
-    "How to get it for a runeword now says \"Not this season\" instead of pointing at rune crafting.",
-    "Item data with ranges: the catalog now has every affix's roll range at the top item power (900 in the current game data, e.g. Critical Strike Chance 6.5–8.5%, Attack Speed 8–10%), unique powers with their ranges (Banished Lord's Talisman 87–100%[x]), and all 968 legendary aspects with their rank 1 value and gain per Codex rank. All of it is computed from the game data's own formulas, not typed in.",
-    "Ranges on scanned items: an item at the top item power gets its missing [min–max] ranges from the game data, so roll quality is scored against real ranges. Lower item power items keep unknown ranges rather than a wrong one, and a range read from the tooltip always wins.",
-    "Keeps itself current: a daily GitHub Action (.github/workflows/catalog-refresh.yml) rebuilds the catalog from the current game data. When the game data version changes it bumps the version, runs the tests and opens a draft pull request listing items removed and added, changed powers and aspects, and moved ranges. It never merges by itself. node scripts/update_catalog.mjs does the same by hand."
    ]
   }
  ]

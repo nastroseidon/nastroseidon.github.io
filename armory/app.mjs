@@ -17,6 +17,7 @@ import {findUpgradeMatches,upgradeConfidence,describeItemChanges,applyItemUpgrad
 import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
 import {compareVersions,updateInfo} from './src/updates.mjs';
 import {importSavedGuide} from './src/importers/guide-pages.mjs';
+import {isExtensionExport,readExtensionExport} from './src/importers/extension-export.mjs';
 import {searchItems,matchItemName,identifyItem,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool} from './src/catalog-match.mjs';
 
 const $=id=>document.getElementById(id);
@@ -1650,7 +1651,7 @@ function importVariantPreview(variant){
 function guideDialog(existingId=null,prefill=null){
   if(!prefill)guidePrefillVariant=null;
   const existing=state.builds.find(b=>b.id===existingId);let pendingDraft=null,referenceImages=[];
-  openModal(existing?'Refresh Saved Build':'Import Build Link','GUIDE → REVIEW → REPOSITORY','<p>Paste a Maxroll guide or planner link: every variant, skill and Paragon allocation imports. For <strong>Icy Veins</strong> or <strong>Mobalytics</strong>, use a saved page (below): those sites block automatic reading.</p><form id="guideForm">'+field('Build guide or planner URL','url',existing?.sourceUrl||existing?.sources?.[0]?.url||'','url')+'<div class="toolbar"><button class="primary" id="fetchGuide" type="submit">Load Build</button></div></form><div id="guideLoading" role="status"></div><details class="sectionbox" id="savedPageBox"><summary>Icy Veins or Mobalytics: import a saved page</summary><ol class="steps"><li>On a computer, open the guide in your browser. On Icy Veins, pick the tab you want first (Starter, Endgame…).</li><li>Save it: <strong>File → Save Page As…</strong> (Windows: Ctrl+S, Mac: ⌘S), format “Web Page, Complete” or “HTML Only”.</li><li>Choose the saved <code>.html</code> file here. It is read on this device only.</li></ol><label class="field"><span class="fieldlabel">Saved guide page</span><input id="guideFile" type="file" accept=".html,.htm,text/html"></label></details><div id="guideReview"></div><details class="sectionbox"><summary>Use pasted text or a screenshot instead</summary><label class="field"><span class="fieldlabel">Guide text</span><textarea id="guideText" placeholder="Paste available guide sections"></textarea></label><label class="field"><span class="fieldlabel">Guide screenshot</span><input id="guideImage" type="file" accept="image/*"></label><div class="toolbar"><button class="secondary" id="ocrGuide" type="button">Read Screenshot</button><button class="secondary" id="reviewGuide" type="button">Review Pasted Text</button></div></details>');
+  openModal(existing?'Refresh Saved Build':'Import Build Link','GUIDE → REVIEW → REPOSITORY','<p>Paste a Maxroll guide or planner link: every variant, skill and Paragon allocation imports. For <strong>Icy Veins</strong> or <strong>Mobalytics</strong>, use a saved page (below): those sites block automatic reading. Exported the build with the browser extension? Load its <strong>.json</strong> or <strong>.md</strong> file below.</p><form id="guideForm">'+field('Build guide or planner URL','url',existing?.sourceUrl||existing?.sources?.[0]?.url||'','url')+'<div class="toolbar"><button class="primary" id="fetchGuide" type="submit">Load Build</button></div></form><div id="guideLoading" role="status"></div><details class="sectionbox" id="savedPageBox"><summary>Icy Veins or Mobalytics: import a saved page</summary><ol class="steps"><li>On a computer, open the guide in your browser. On Icy Veins, pick the tab you want first (Starter, Endgame…).</li><li>Save it: <strong>File → Save Page As…</strong> (Windows: Ctrl+S, Mac: ⌘S), format “Web Page, Complete” or “HTML Only”.</li><li>Choose the saved <code>.html</code> file here. It is read on this device only.</li></ol><label class="field"><span class="fieldlabel">Saved guide page</span><input id="guideFile" type="file" accept=".html,.htm,text/html"></label></details><details class="sectionbox" id="extFileBox"><summary>Load a file from the browser extension (.json or .md)</summary><p>Use this when a Maxroll guide has no “Open in Planner” link. The <strong>.json</strong> file imports every variant, skill and Paragon board on its own; the <strong>.md</strong> file imports through the planner link inside it.</p><label class="field"><span class="fieldlabel">Exported build file</span><input id="extFile" type="file"></label><p class="muted">On iPhone, tap <strong>Choose File</strong>, then <strong>Choose File</strong> again in the menu to pick it from the Files app. Or paste the file’s contents:</p><label class="field"><span class="fieldlabel">Exported build text</span><textarea id="extText" rows="4" placeholder="Paste the .json or .md contents"></textarea></label><div class="toolbar"><button class="secondary" id="extPaste" type="button">Import Pasted Export</button></div></details><div id="guideReview"></div><details class="sectionbox"><summary>Use pasted text or a screenshot instead</summary><label class="field"><span class="fieldlabel">Guide text</span><textarea id="guideText" placeholder="Paste available guide sections"></textarea></label><label class="field"><span class="fieldlabel">Guide screenshot</span><input id="guideImage" type="file" accept="image/*"></label><div class="toolbar"><button class="secondary" id="ocrGuide" type="button">Read Screenshot</button><button class="secondary" id="reviewGuide" type="button">Review Pasted Text</button></div></details>');
   const showReview=draft=>{
     pendingDraft=structuredClone(draft);pendingDraft.referenceImages=[...(draft.referenceImages||[]),...referenceImages];
     const variants=draft.variants||[],owner=char(),compatible=state.characters.filter(c=>!draft.classId||c.classId===draft.classId),selectedOwner=existing?.characterId||compatible.find(c=>c.id===owner?.id)?.id||compatible[0]?.id||'';
@@ -1681,7 +1682,8 @@ function guideDialog(existingId=null,prefill=null){
       const result=await importBuildLink(url,plannerUrl);
       if(result.draft){$('guideLoading').textContent='Source loaded. Review the details below.';if(result.text)$('guideText').value=result.text;result.draft.importWarnings=[...(result.draft.importWarnings||[]),...(result.warnings||[]).filter(w=>!result.draft.importWarnings?.includes(w))];showReview(result.draft)}
       else{
-        $('guideLoading').innerHTML='<div class="notice">'+esc(result.warnings?.join(' ')||'Choose a planner link.')+'</div>'+(result.plannerCandidates?.length?select('Planner linked by this guide','plannerChoice',result.plannerCandidates.map(id=>({value:'https://maxroll.gg/d4/planner/'+id,label:'Planner '+id})),null):field('Planner link from this guide','plannerChoice','','url'))+'<button class="secondary" id="loadPlannerChoice">Load Selected Planner</button>';
+        $('extFileBox').open=true;
+        $('guideLoading').innerHTML='<div class="notice">'+esc(result.warnings?.join(' ')||'Choose a planner link.')+' No planner link in the guide? Load the file the browser extension exported, under “Load a file from the browser extension”.</div>'+(result.plannerCandidates?.length?select('Planner linked by this guide','plannerChoice',result.plannerCandidates.map(id=>({value:'https://maxroll.gg/d4/planner/'+id,label:'Planner '+id})),null):field('Planner link from this guide','plannerChoice','','url'))+'<button class="secondary" id="loadPlannerChoice">Load Selected Planner</button>';
         $('loadPlannerChoice').onclick=()=>load($('guideLoading').querySelector('[name="plannerChoice"]').value.trim());
       }
     }catch(error){$('guideLoading').innerHTML='<div class="notice">Could not retrieve this build: '+esc(error.message)+'. Try the direct planner URL or the text/screenshot option below.</div>'}
@@ -1699,10 +1701,40 @@ function guideDialog(existingId=null,prefill=null){
       showReview(draft);
     }catch(error){$('guideLoading').innerHTML='<div class="notice">'+esc(error.message)+'</div>'}
   };
-  $('reviewGuide').onclick=()=>{const text=$('guideText').value;if(!text.trim()){toast('Paste or recognize guide text first.');return}const url=$('guideForm').elements.url.value.trim()||null,extracted=parseGuideText(text,url);showReview(stageGuideImport({...extracted,url,title:extracted.title}))};
+  const importExport=async(text,label)=>{
+    let info;try{info=readExtensionExport(text)}catch(error){$('guideLoading').innerHTML='<div class="notice">'+esc(error.message)+'</div>';return}
+    const urlField=$('guideForm').elements.url;if(!urlField.value.trim())urlField.value=info.guideUrl||info.plannerUrl||'';
+    const name=info.title||label||'the exported build';
+    if(info.profile&&EDITION!=='portable'){
+      $('guideLoading').textContent='Reading “'+name+'” and the game definitions…';
+      try{
+        const draft=await importExportedProfile(info.profile,info.guideUrl||info.plannerUrl);
+        draft.author??=info.author;
+        $('guideLoading').innerHTML='<div class="notice">Read the extension export “'+esc(name)+'”: '+draft.variants.length+' variant'+(draft.variants.length===1?'':'s')+'. Review the details below.</div>';
+        $('extFileBox').open=false;showReview(draft);return;
+      }catch(error){if(!info.plannerUrl){$('guideLoading').innerHTML='<div class="notice">Could not read the exported build: '+esc(error.message)+'</div>';return}}
+    }
+    if(info.plannerUrl&&EDITION!=='portable'){await load(info.plannerUrl);return}
+    if(info.text){const extracted=parseGuideText(info.text,info.guideUrl);$('guideLoading').innerHTML='<div class="notice">'+(EDITION==='portable'?'The portable edition reads the file’s text only; skills and Paragon import in the server and web editions.':'This file has no planner link, so only its text was read.')+'</div>';showReview(stageGuideImport({...extracted,url:info.guideUrl,title:info.title||extracted.title}));return}
+    $('guideLoading').innerHTML='<div class="notice">Exported .json files import in the local server and web editions. In the portable edition, use the .md file.</div>';
+  };
+  $('extFile').onchange=async()=>{const file=$('extFile').files[0];if(!file)return;if(file.size>20_000_000){$('guideLoading').innerHTML='<div class="notice">That file is too large to be an exported build.</div>';return}const text=await file.text();if(!isExtensionExport(text)){$('guideLoading').innerHTML='<div class="notice">“'+esc(file.name)+'” isn’t a build exported by the browser extension. Choose the .json or .md file it saved.</div>';return}await importExport(text,file.name.replace(/\.(json|md|txt)$/i,''))};
+  $('extPaste').onclick=()=>{const text=$('extText').value;if(!text.trim()){toast('Paste the exported .json or .md contents first.');return}if(!isExtensionExport(text)){toast('That text isn’t a build exported by the browser extension.');return}importExport(text)};
+  $('reviewGuide').onclick=()=>{const text=$('guideText').value;if(!text.trim()){toast('Paste or recognize guide text first.');return}if(isExtensionExport(text)){importExport(text);return}const url=$('guideForm').elements.url.value.trim()||null,extracted=parseGuideText(text,url);showReview(stageGuideImport({...extracted,url,title:extracted.title}))};
   $('ocrGuide').onclick=async()=>{const image=$('guideImage').files[0];if(!image){toast('Choose a screenshot first.');return}if(EDITION==='portable'){toast('Screenshot reading runs in the local server and web editions.');return}try{const result=await recognizeFile(image);result.text=result.fullText||result.text;referenceImages.push(await readAsDataURL(image));$('guideText').value+=($('guideText').value?'\n':'')+result.text;toast('Screenshot text added for review.')}catch(error){toast('Screenshot reading failed: '+error.message)}};
 }
 
+/** Extension .json exports: the local server decodes them; the web edition reads Maxroll's game data directly. */
+async function importExportedProfile(profile,url){
+  if(ON_SERVER){
+    const response=await fetch('api/import-export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({profile,url})}),result=await response.json();
+    if(!response.ok)throw new Error(result.error||'Import request failed');
+    return result.draft;
+  }
+  const {draftFromExportedProfile}=await import('./src/maxroll-retrieve.mjs');
+  const readDefinition=async u=>{const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status+' reading game data');return {text:await r.text(),contentType:r.headers.get('content-type')||'',retrievedAt:new Date().toISOString()}};
+  return draftFromExportedProfile(profile,{readDefinition,url});
+}
 /** Build links: the local server reads them; the web edition reads Maxroll's planner API directly. */
 async function importBuildLink(url,plannerUrl){
   if(ON_SERVER){
