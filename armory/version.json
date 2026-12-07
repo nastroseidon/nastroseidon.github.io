@@ -1,19 +1,15 @@
 {
- "version": "0.30.0",
+ "version": "0.29.2",
  "date": "2026-12-07",
- "summary": "Claude API credit tracker in the sidebar: what reading photos has cost and an estimate of what's left",
+ "summary": "Green Horadric Talisman set lines read as aspect lines; grey means the item is equipped",
  "entries": [
   {
-   "version": "0.30.0",
+   "version": "0.29.2",
    "date": "2026-12-07",
-   "summary": "Claude API credit tracker in the sidebar: what reading photos has cost and an estimate of what's left",
+   "summary": "Green Horadric Talisman set lines read as aspect lines; grey means the item is equipped",
    "details": [
-    "Used and left, in the sidebar: a Claude API credit box at the bottom of the main sidebar shows the credit left (estimate), a bar of how much of it is used, what has been spent and roughly how many scans are left at the recent average cost per scan. It turns yellow under $1 (or under 50 scans) and red at $0. Tap it for the details.",
-    "Why an estimate: Anthropic doesn't tell an API key how much prepaid credit the account has left (only the Console's Billing page shows it, and the Admin API's usage and cost reports need a separate admin key and give spending, not the balance). So the app counts for itself: every answer Claude bills (item photos, character screens, the key test, and answers that are then rejected) reports its tokens, which are priced at Anthropic's published rates for the model (Haiku 5.5: $0.10 in / $0.50 out per million tokens, cache writes $0.125, cache reads $0.01, higher rates past 100K tokens; Sonnet 5.5: $2 / $10). Requests that fail with an error aren't billed and aren't counted.",
-    "Your balance: enter the balance the Console shows (Set balance) and any credit you add later (Add top-up); left = that balance + top-ups - what the app has spent since. Re-enter the Console balance now and then, since use of the same account outside this app (the eval script, other tools) isn't seen. Balance entries can be removed if one was mistyped.",
-    "Details dialog: left, used since the balance, per-scan average and scans left, last 30 days and today, all-time total and calls, and a breakdown by model.",
-    "Synced and backed up: the records are part of the armory (apiUsage, apiFunding), so they are saved with it, go into backups and sync to the GitHub data repository record by record: reads on the iPhone and the Mac add up. Saving after a read is batched (2.5 s) so a bulk scan doesn't rewrite the armory after every photo; nothing is recorded while the saved armory can't be opened.",
-    "New module src/api-usage.mjs (prices, cost, summary); tests in tests/api-usage.test.mjs. The local server passes the usage of a rejected answer back to the app too."
+    "Green lines: a Horadric item's Talisman set line starts in green lettering while the item isn't equipped yet. Green was missed in 0.29.1: green text is now an aspect cue like gold, purple and cream, so a green line is never read as an affix, even without a star bullet.",
+    "Grey means equipped: 0.29.1 said a grey Talisman set line meant \"inactive until the 5-piece set is complete\". That was wrong: grey means the item is already equipped. The \"inactive\" mark is gone; the line is shown as \"Talisman set aspect\" whatever its colour, and Claude reading is told the same."
    ]
   },
   {
