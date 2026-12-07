@@ -4,19 +4,19 @@
 @media(max-width:1450px){.four{grid-template-columns:1fr 1fr}}@media(max-width:950px){.app{grid-template-columns:1fr}.rail{position:fixed;z-index:10;width:235px;transform:translateX(-100%);transition:transform .2s}.rail.open{transform:translateX(0)}.mobilemenu{display:inline-block;background:transparent;border:0;color:var(--text);font-size:1.25rem}.topbar{padding:0 16px}.page{padding:22px 16px 60px}}@media(max-width:650px){.four,.modalgrid{grid-template-columns:1fr}.gridcards{grid-template-columns:1fr}.topactions .localbadge{display:none}.topactions button{font-size:.72rem;padding:7px}.heading{display:block}.headingcontrols{margin-top:13px}.page h1{font-size:1.95rem}.character{min-height:270px}.row{align-items:start;flex-direction:column}}
 .character.class-necromancer{background-image:linear-gradient(90deg,#1c1117e8 0%,#1c1117bc 43%,#1c111744 100%),url('assets/necromancer-portrait.png');background-size:cover;background-position:center 30%}
 .character.class-necromancer:after{display:none}
-.character.class-druid{background-image:linear-gradient(90deg,#1c1117f0 0%,#1c1117c4 40%,#1c111722 100%),url('assets/class-druid.svg');background-size:cover;background-position:center}
+.character.class-druid{background-image:linear-gradient(90deg,#1c1117e8 0%,#1c1117bc 43%,#1c111744 100%),url('assets/druid-portrait.jpg'),url('assets/class-druid.svg');background-size:cover;background-position:center,center 22%,center}
 .character.class-druid:after{display:none}
-.character.class-barbarian{background-image:linear-gradient(90deg,#1c1117f0 0%,#1c1117c4 40%,#1c111722 100%),url('assets/class-barbarian.svg');background-size:cover;background-position:center}
+.character.class-barbarian{background-image:linear-gradient(90deg,#1c1117e8 0%,#1c1117bc 43%,#1c111744 100%),url('assets/barbarian-portrait.jpg'),url('assets/class-barbarian.svg');background-size:cover;background-position:center,center 22%,center}
 .character.class-barbarian:after{display:none}
-.character.class-rogue{background-image:linear-gradient(90deg,#1c1117f0 0%,#1c1117c4 40%,#1c111722 100%),url('assets/class-rogue.svg');background-size:cover;background-position:center}
+.character.class-rogue{background-image:linear-gradient(90deg,#1c1117e8 0%,#1c1117bc 43%,#1c111744 100%),url('assets/rogue-portrait.jpg'),url('assets/class-rogue.svg');background-size:cover;background-position:center,center 22%,center}
 .character.class-rogue:after{display:none}
-.character.class-sorcerer{background-image:linear-gradient(90deg,#1c1117f0 0%,#1c1117c4 40%,#1c111722 100%),url('assets/class-sorcerer.svg');background-size:cover;background-position:center}
+.character.class-sorcerer{background-image:linear-gradient(90deg,#1c1117e8 0%,#1c1117bc 43%,#1c111744 100%),url('assets/sorcerer-portrait.jpg'),url('assets/class-sorcerer.svg');background-size:cover;background-position:center,center 22%,center}
 .character.class-sorcerer:after{display:none}
-.character.class-spiritborn{background-image:linear-gradient(90deg,#1c1117f0 0%,#1c1117c4 40%,#1c111722 100%),url('assets/class-spiritborn.svg');background-size:cover;background-position:center}
+.character.class-spiritborn{background-image:linear-gradient(90deg,#1c1117e8 0%,#1c1117bc 43%,#1c111744 100%),url('assets/spiritborn-portrait.jpg'),url('assets/class-spiritborn.svg');background-size:cover;background-position:center,center 22%,center}
 .character.class-spiritborn:after{display:none}
-.character.class-paladin{background-image:linear-gradient(90deg,#1c1117f0 0%,#1c1117c4 40%,#1c111722 100%),url('assets/class-paladin.svg');background-size:cover;background-position:center}
+.character.class-paladin{background-image:linear-gradient(90deg,#1c1117e8 0%,#1c1117bc 43%,#1c111744 100%),url('assets/paladin-portrait.jpg'),url('assets/class-paladin.svg');background-size:cover;background-position:center,center 22%,center}
 .character.class-paladin:after{display:none}
-.character.class-warlock{background-image:linear-gradient(90deg,#1c1117f0 0%,#1c1117c4 40%,#1c111722 100%),url('assets/class-warlock.svg');background-size:cover;background-position:center}
+.character.class-warlock{background-image:linear-gradient(90deg,#1c1117e8 0%,#1c1117bc 43%,#1c111744 100%),url('assets/warlock-portrait.jpg'),url('assets/class-warlock.svg');background-size:cover;background-position:center,center 22%,center}
 .character.class-warlock:after{display:none}
 .targeteditor{border:1px solid var(--line);padding:14px;min-width:0}.targeteditor legend{color:var(--gold)}.targeteditor input{width:100%}.field input{width:100%}
 .targetsummary{border-top:1px solid var(--line);margin-top:9px;padding-top:8px;font-size:.78rem;line-height:1.65}.targetsummary>span{color:var(--gold);font-size:.68rem;text-transform:uppercase;letter-spacing:.06em}.targetsummary p{margin-top:5px}.aunknown{color:var(--muted)}
