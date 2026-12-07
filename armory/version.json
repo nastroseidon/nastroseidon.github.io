@@ -1,8 +1,21 @@
 {
- "version": "0.24.0",
+ "version": "0.25.0",
  "date": "2026-12-07",
- "summary": "Scan the in-game character sheet to update a character's stats; every class has card art (Druid avatar fix)",
+ "summary": "Scan Character (stats and equipped gear), offered when a character is created; equip scanned items instead of storing them",
  "entries": [
+  {
+   "version": "0.25.0",
+   "date": "2026-12-07",
+   "summary": "Scan Character (stats and equipped gear), offered when a character is created; equip scanned items instead of storing them",
+   "details": [
+    "Scan Character: the dashboard's Scan Stats button is now Scan Character, with two steps: 1 · Stats (a photo of the Character screen with the Materials & Stats side bar, as in 0.24.0) and 2 · Equipped gear. Each step shows when it was last done. After saving the stats you come back to the same screen to do the gear, or tap Done. Use it any time during the build.",
+    "Offered when a character is created: after Create Character the app opens the dashboard and asks \"Scan <name> now?\" with both steps and Skip for now.",
+    "Equipped gear: the Character screen shows only item icons, so the gear step takes one photo per equipped item's tooltip (up to 10 at a time; Take photo with camera opens the phone's own camera so you can zoom in on the TV). You check each item as in a bulk scan, then every item is set to Equip in its slot. Rings and charms fill an empty ring or charm slot first. An item already saved in the stash is equipped from the stash instead of being saved twice; one already worn is skipped. The empty \"No equipped gear\" panel has a Scan equipped gear button too.",
+    "Equip instead of stash, in a bulk scan: each result card has a fourth choice, Equip, beside Keep, Salvage and Skip (shown when the item suits the selected character). The card says which slot it goes in and what it replaces. Two items for one slot: the first gets it and the second is kept in the stash. The top of the results says how many will be equipped and lets you choose where taken-off items go: the stash (first tab with room, or the tab you picked) or salvage.",
+    "Single scan: when Equip replaces an item, a \"goes to\" choice under the buttons sends the replaced item to the stash (now put in a tab with room) or marks it salvaged. Previously it always went to the stash with no tab and kept its old owner.",
+    "Data: equipItem takes where the replaced item goes; the history entry records it. New pure module src/equip-plan.mjs assigns slots (tests in tests/equip-plan.test.mjs)."
+   ]
+  },
   {
    "version": "0.24.0",
    "date": "2026-12-07",
@@ -80,19 +93,6 @@
     "Check each item: every item opens in the usual check screen (photo beside the values), with Confirm going straight to the next item. A bulk scan accepts affixes for any class, since the stash is shared. Items that couldn't be read can be entered by hand. Results use only confirmed items.",
     "Keep or salvage: every item gets a Now score and a Potential score (the best it can reach with enchanting, imprinting and tempers), for this build, for each other saved build that can use it (every character, class and stage), and a general value for any class (how widely wanted its affixes are, how well they rolled, Greater Affixes, item power, rarity). Items are framed by tier: a cool, mythic-style frame for items worth keeping for another build or class (and every Mythic Unique), an orange legendary-style frame for items good for this build, and a muted frame for items to salvage. An item counts as good for a build at 60 now, or 75 after crafting when it already scores 40. Copies beyond the ones worn plus a spare (three for rings) are suggested for salvage, with how many better ones you already have.",
     "Save the decisions: each item has Keep, Salvage or Skip, set to the suggestion (an item that's already saved is skipped). Save records kept items in the chosen tab with their rating, which the stash list then shows, and records salvaged ones without photos so a big clean-up doesn't fill the phone's storage. The results show what the stash count will be afterwards."
-   ]
-  },
-  {
-   "version": "0.19.0",
-   "date": "2026-11-29",
-   "summary": "Remove items from the stash, and re-scan an upgraded item to update it",
-   "details": [
-    "Remove items (phone and desktop): every item on the Shared Stash page has a Remove button, and so does the item view (an equipped item comes off its character). \"Select items to remove\" turns the stash list into checkboxes with a bar that stays at the top: Select all, Remove, Done. Nothing asks \"are you sure\"; instead the message after removing has Undo, which puts everything back exactly as it was, photos and equipped slots included.",
-    "Recently removed: the last 40 removed items stay at the bottom of the stash page. Restore puts an item back in the stash, or on the character that wore it if that slot is still empty. Photos aren't kept in this list, so restoring from it brings back the item without its photo. \"Clear this list\" forgets them for good.",
-    "Re-scan an upgraded item: when you scan an item that's already saved, the scan result says \"You already have this item\" and lists what changed, named after the craft that does it: Occultist enchant (one affix swapped) and imprint (new aspect, and the new name it gives a legendary), Blacksmith tempers and masterwork (affix values going up), Jeweler sockets and gems. Update this item (the default) changes the saved item in place: it stays in the same stash spot or on the same character and slot, and the stash scan ▲ marks, Needs, Farm, Compare and build fit all use the new version straight away. Keep as a new item is still there for a real second copy.",
-    "How a match is decided: same slot (ring 1 and ring 2 count as one), the same unique name for uniques and mythics, at most one base affix different (an item can only be enchanted once), no affix value lower than before (upgrades only raise them), the same item power and Greater Affixes. 70% or more is \"You already have this item\"; 50–69% shows \"Is this an item you already have?\" with up to three candidates. Salvaged, ignored and season-withdrawal items are never matched.",
-    "Re-scan after upgrading: the item view has a button that scans straight into an update of that item, or lets you edit its saved values instead (handy for a single temper or a masterwork rank). It warns when the new scan doesn't look like that item.",
-    "Upgrade history: each update keeps the version before it (the last 5, photos not kept) under Upgrade history in the item view, with what changed and when, and Undo the last update. The history page logs updates, removals and restores."
    ]
   }
  ]

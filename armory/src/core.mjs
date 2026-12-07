@@ -63,7 +63,9 @@ export function addItem(state,fields){
   if(!fields?.slot)throw new Error('Item slot required');
   const next=copy(state);next.items.push({id:id(),name:fields.name||'Unidentified item',slot:fields.slot,ownerCharacterId:null,location:'stash',affixes:[],images:[],history:[],...fields});return next;
 }
-export function equipItem(state,characterId,itemId,slot) {
+/** Equip a saved item. options.previous: where the item it replaces goes, 'stash' (default, into
+ * options.stashTab when given) or 'salvaged'. */
+export function equipItem(state,characterId,itemId,slot,options={}) {
   const next=copy(state),c=next.characters.find(x=>x.id===characterId),item=next.items.find(x=>x.id===itemId);
   if(!c||!item)throw new Error('Character or item not found');
   if(!compatibleCharacters(item,[c]).length)throw new Error('Item not compatible with character');
@@ -73,9 +75,12 @@ export function equipItem(state,characterId,itemId,slot) {
       if(oldId===itemId){delete other.equipment[oldSlot];other.statsSnapshot='Stale after equipment transfer'}
     }
   }
-  if(previousItemId){const prev=next.items.find(x=>x.id===previousItemId);if(prev)prev.location='stash'}
+  if(previousItemId&&previousItemId!==itemId){const prev=next.items.find(x=>x.id===previousItemId);if(prev){
+    prev.location=options.previous==='salvaged'?'salvaged':'stash';prev.ownerCharacterId=null;prev.updatedAt=now();
+    if(prev.location==='stash'&&options.stashTab)prev.stashTab=Number(options.stashTab);
+  }}
   c.equipment[slot]=itemId;c.updatedAt=now();c.statsSnapshot='Stale after equipment change';item.location='equipped';item.ownerCharacterId=characterId;
-  next.history.push({id:id(),at:now(),type:'item_equipped',characterId,itemId,slot,previousItemId});
+  next.history.push({id:id(),at:now(),type:'item_equipped',characterId,itemId,slot,previousItemId,previousTo:previousItemId&&previousItemId!==itemId?(options.previous==='salvaged'?'salvaged':'stash'):null});
   return next;
 }
 export function switchBuild(state,characterId,buildId){
