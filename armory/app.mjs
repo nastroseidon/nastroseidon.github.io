@@ -395,8 +395,8 @@ function closeModal(){$('modal').close()}
 function render(){document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===view));$('crumb').textContent=({home:'CHARACTER ARCHIVE',dashboard:'CHARACTER DASHBOARD',inventory:'SHARED INVENTORY',builds:'BUILD LIBRARY',history:'CHANGE HISTORY',seasons:'SEASON ROLLOVER',progression:'BUILD PROGRESSION'})[view];$('main').innerHTML=({home:renderHome,dashboard:renderDashboard,inventory:renderInventory,builds:renderBuilds,history:renderHistory,seasons:renderSeasons,progression:renderProgression})[view]()}
 function charCard(c){
   const b=build(c),q=priorityQueue(b,c.equipment,state.items),high=q.find(x=>x.status!=='ready');
-  const pct=completion(c),glyph=glyphs[c.classId]||'✦',{fit,advice}=charFit(c);
-  return '<article class="character class-'+esc(c.classId)+'" data-glyph="'+esc(glyph)+'"><div class="characterbody"><span class="class">'+esc(c.classId)+' · '+esc(poolLabel(c))+'</span><h2>'+esc(c.name)+'</h2><div class="charstats"><span>Level '+fmt(c.level)+'</span><span>Paragon '+fmt(c.paragon)+'</span><span>Current build: '+esc(b?.name||'None')+'</span></div>'+(fit?.score!=null?'<div class="charfit">'+fitBadge(fit,'build fit · '+(fit.variant?.name||'current build'))+(advice?'<span class="pill verdict v-'+advice.verdict+'" title="'+esc(advice.reasons.join(' '))+'">'+esc(advice.headline)+'</span>':'')+'</div>':'')+'<div class="progress"><span style="width:'+pct+'%"></span></div><small>'+pct+'% target slots ready · Next: '+esc(high?.name||'Choose a build')+'</small><div class="cardfoot"><small>Updated '+esc(String(c.updatedAt||'').slice(0,10))+'</small>'+button('Open','open-character',c.id,'primary')+'</div><div class="toolbar" style="margin-top:10px">'+button('Edit','edit-character',c.id,'quiet')+button('Duplicate','duplicate-character',c.id,'quiet')+button(c.archived?'Restore':'Archive','archive-character',c.id,'quiet')+button('Delete','delete-character',c.id,'danger')+'</div></div></article>';
+  const cls=String(c.classId||'').toLowerCase(),pct=completion(c),glyph=glyphs[cls]||'✦',{fit,advice}=charFit(c);
+  return '<article class="character class-'+esc(cls)+'" data-glyph="'+esc(glyph)+'"><div class="characterbody"><span class="class">'+esc(c.classId)+' · '+esc(poolLabel(c))+'</span><h2>'+esc(c.name)+'</h2><div class="charstats"><span>Level '+fmt(c.level)+'</span><span>Paragon '+fmt(c.paragon)+'</span><span>Current build: '+esc(b?.name||'None')+'</span></div>'+(fit?.score!=null?'<div class="charfit">'+fitBadge(fit,'build fit · '+(fit.variant?.name||'current build'))+(advice?'<span class="pill verdict v-'+advice.verdict+'" title="'+esc(advice.reasons.join(' '))+'">'+esc(advice.headline)+'</span>':'')+'</div>':'')+'<div class="progress"><span style="width:'+pct+'%"></span></div><small>'+pct+'% target slots ready · Next: '+esc(high?.name||'Choose a build')+'</small><div class="cardfoot"><small>Updated '+esc(String(c.updatedAt||'').slice(0,10))+'</small>'+button('Open','open-character',c.id,'primary')+'</div><div class="toolbar" style="margin-top:10px">'+button('Edit','edit-character',c.id,'quiet')+button('Duplicate','duplicate-character',c.id,'quiet')+button(c.archived?'Restore':'Archive','archive-character',c.id,'quiet')+button('Delete','delete-character',c.id,'danger')+'</div></div></article>';
 }
 function renderHome(){
   let chars=state.characters.filter(c=>showArchived||!c.archived).filter(c=>homeFilter==='all'||c.classId===homeFilter).filter(c=>c.name.toLowerCase().includes(homeSearch.toLowerCase()));
@@ -451,7 +451,7 @@ function renderDashboard(){
   const talisman=slots.filter(x=>x==='seal'||x.startsWith('charm'));
   const statRow=([key,label])=>'<div class="statrow"><span>'+esc(label)+'</span><span>'+esc(fmt(c.stats?.[key]??c[key]))+'</span></div>';
   const statList=statEntries(c,b),captured=statList.filter(([key])=>(c.stats?.[key]??c[key])!=null),uncaptured=statList.filter(([key])=>(c.stats?.[key]??c[key])==null);
-  const stats='<div class="statgrid">'+captured.map(statRow).join('')+'</div>'+(uncaptured.length?'<details class="uncaptured"><summary>'+uncaptured.length+' more not recorded yet</summary>'+uncaptured.map(statRow).join('')+'</details>':'');
+  const stats='<div class="statgrid">'+captured.map(statRow).join('')+'</div>'+(c.sheetStats?.stats?.length?'<details class="uncaptured sheetextra"><summary>'+c.sheetStats.stats.length+' more from the character sheet</summary><div class="statgrid">'+c.sheetStats.stats.map(o=>'<div class="statrow"><span>'+esc(o.label)+'</span><span>'+esc(o.value)+'</span></div>').join('')+'</div></details>':'')+(uncaptured.length?'<details class="uncaptured"><summary>'+uncaptured.length+' more not recorded yet</summary>'+uncaptured.map(statRow).join('')+'</details>':'');
   const kindOf=x=>!x.slot?'goal':x.item?'upgrade':'missing';
   const counts={all:q.length,missing:0,upgrade:0,goal:0};for(const x of q)counts[kindOf(x)]++;
   if(needFilter!=='all'&&!counts[needFilter])needFilter='all';
@@ -462,7 +462,7 @@ function renderDashboard(){
   const queueBody=q.length?needGroups.map(([label,test])=>{const list=indexedNeeds.filter(({x})=>test(x));if(!list.length)return '';const kinds=[...new Set(list.map(({x})=>kindOf(x)))];return '<section class="needgroup '+kinds.map(k=>'has-'+k).join(' ')+'"><h3 class="listgroup">'+esc(label)+' <span>'+list.length+'</span></h3>'+list.map(({x,i})=>needHtml(x,i)).join('')+'</section>'}).join(''):'';
   const notice='<div class="notice dashnotice">'+(c.buildReviewRequired?'Season rollover recorded: review seasonal powers, skills and saved build requirements for Eternal. ':'')+'Build targets and farming routes follow this saved profile. Check its source status and game version before investing materials.</div>';
   const tabs=dashTabsHtml([['needs','Needs',q.length],['farm','Farm',null],['gear','Gear',gear.length],['talisman','Talisman',talisman.length],['stats','Stats',null],['build','Build',null]]);
-  return '<div class="page dash dash-filter-'+needFilter+'"><div class="eyebrow">'+esc(c.classId)+' · '+esc(poolLabel(c))+' · '+esc(b?.stage||'No stage')+'</div><div class="heading"><div><h1>'+esc(c.name)+'</h1><p class="lead">Current build: <strong>'+esc(b?.name||'None')+'</strong> · Shared stash: '+esc(poolLabel(c))+'</p><p class="lead">Level '+fmt(c.level)+' · Paragon '+fmt(c.paragon)+' · '+esc(c.patch||'Patch unverified')+' · '+completion(c)+'% target slots ready</p></div><div class="headingcontrols">'+button('Edit Stats','edit-stats',c.id,'quiet')+button('Switch Build','switch-build',c.id,'secondary')+button('Share','share-character',c.id,'quiet')+button('Scan New Drop','scan-item',c.id,'primary')+'</div></div>'+changesStrip(c)+seasonPanel(c)+fitPanel(c)+notice+tabs+'<div class="four">'+panel('Missing & Upgrades','Highest impact first',stashUpgradesHtml(c,b)+(q.length?needFiltersHtml(counts):'')+(queueBody||'<div class="empty">'+(Object.keys(b?.slots||{}).length?'No open targets.':'Equipment targets have not been imported for this variant.')+'</div>'),'needs')+panel('Character Stats','Snapshot and progression',stats+'<p class="muted" style="font-size:.73rem">Stats snapshot: '+esc(c.statsSnapshot||'not recorded')+'</p>','stats')+panel('Equipped Gear','Equipment and jewelry in priority order',gear.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'gear')).join('')||'<div class="empty">No equipped gear.</div>','gear')+panel('Talisman','Seal and Charms in priority order',talisman.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'talisman')).join('')||'<div class="empty">No Talisman recorded.</div>','talisman')+'</div><section class="dashtab dashfarm sectionbox'+(dashTab==='farm'?' on':'')+'" data-tab="farm"><div class="eyebrow">FARMING GUIDE</div><h2>Where to find what you need</h2>'+farmHtml(c,b)+'</section><div class="dashtab dashbuild'+(dashTab==='build'?' on':'')+'" data-tab="build">'+notice.replace('notice dashnotice','notice buildnotice')+'<section class="sectionbox"><h2>Build source & state</h2><p>'+esc(b?.sourceStatus||'No build source recorded')+'</p><div class="toolbar">'+button('Edit Build Targets','edit-build',b?.id||'','secondary')+button('Refresh Build','refresh-build',b?.id||'','quiet')+'</div></section>'+progressionSummary(c)+dashboardExtras(c,b)+'</div></div>';
+  return '<div class="page dash dash-filter-'+needFilter+'"><div class="eyebrow">'+esc(c.classId)+' · '+esc(poolLabel(c))+' · '+esc(b?.stage||'No stage')+'</div><div class="heading"><div><h1>'+esc(c.name)+'</h1><p class="lead">Current build: <strong>'+esc(b?.name||'None')+'</strong> · Shared stash: '+esc(poolLabel(c))+'</p><p class="lead">Level '+fmt(c.level)+' · Paragon '+fmt(c.paragon)+' · '+esc(c.patch||'Patch unverified')+' · '+completion(c)+'% target slots ready</p></div><div class="headingcontrols">'+button('Scan Stats','scan-stats',c.id,'quiet')+button('Edit Stats','edit-stats',c.id,'quiet')+button('Switch Build','switch-build',c.id,'secondary')+button('Share','share-character',c.id,'quiet')+button('Scan New Drop','scan-item',c.id,'primary')+'</div></div>'+changesStrip(c)+seasonPanel(c)+fitPanel(c)+notice+tabs+'<div class="four">'+panel('Missing & Upgrades','Highest impact first',stashUpgradesHtml(c,b)+(q.length?needFiltersHtml(counts):'')+(queueBody||'<div class="empty">'+(Object.keys(b?.slots||{}).length?'No open targets.':'Equipment targets have not been imported for this variant.')+'</div>'),'needs')+panel('Character Stats','Snapshot and progression',stats+'<p class="muted" style="font-size:.73rem">Stats snapshot: '+esc(c.statsSnapshot||'not recorded')+'</p>','stats')+panel('Equipped Gear','Equipment and jewelry in priority order',gear.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'gear')).join('')||'<div class="empty">No equipped gear.</div>','gear')+panel('Talisman','Seal and Charms in priority order',talisman.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'talisman')).join('')||'<div class="empty">No Talisman recorded.</div>','talisman')+'</div><section class="dashtab dashfarm sectionbox'+(dashTab==='farm'?' on':'')+'" data-tab="farm"><div class="eyebrow">FARMING GUIDE</div><h2>Where to find what you need</h2>'+farmHtml(c,b)+'</section><div class="dashtab dashbuild'+(dashTab==='build'?' on':'')+'" data-tab="build">'+notice.replace('notice dashnotice','notice buildnotice')+'<section class="sectionbox"><h2>Build source & state</h2><p>'+esc(b?.sourceStatus||'No build source recorded')+'</p><div class="toolbar">'+button('Edit Build Targets','edit-build',b?.id||'','secondary')+button('Refresh Build','refresh-build',b?.id||'','quiet')+'</div></section>'+progressionSummary(c)+dashboardExtras(c,b)+'</div></div>';
 }
 // ----- Removing items: one at a time (Remove on each row and in the item view), or several with Select.
 // Nothing is lost by accident: Undo on the toast puts them back exactly (photos too), and the last
@@ -745,8 +745,66 @@ function characterForm(id=null){
 function statsForm(){
   const c=char();if(!c)return;
   const body='<form id="statsForm" class="modalgrid">'+statEntries(c,build(c)).map(([key,label])=>field(label,key,c.stats?.[key]??c[key]??'')).join('')+'<div class="toolbar" style="grid-column:1/-1"><button class="primary" type="submit">Save Stats</button></div></form>';
-  openModal('Character Statistics',c.name+' · EDIT',body);
+  openModal('Character Statistics',c.name+' · EDIT','<div class="toolbar sheetscanbar"><button type="button" class="secondary" data-action="scan-stats" data-id="'+esc(c.id)+'">Scan character sheet</button><small class="muted">Fill these from a photo of the in-game Character screen</small></div>'+body);
   $('statsForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);c.stats||={};for(const [k,v] of f)c.stats[k]=v===''?null:Number.isFinite(Number(v))?Number(v):v;c.level=c.stats.level;c.paragon=c.stats.paragon;c.statsSnapshot=new Date().toISOString();c.updatedAt=c.statsSnapshot;await save();closeModal();render()};
+}
+// ----- Scan the character sheet (src/character-sheet.mjs): a photo of the Character screen and its stats side
+// bar updates the saved stats after a review. Claude reads it when set up, else on-device text recognition.
+let sheetScan=null;
+function sheetScanDialog(){
+  const c=char();if(!c)return;sheetScan={characterId:c.id};
+  if(EDITION==='portable'){toast('Scanning the character sheet runs in the local server and web editions. Use Edit Stats here.');return}
+  openModal('Scan Character Sheet',c.name+' · STATS','<p>Open the <strong>Character</strong> screen in game with the stats side bar showing (Materials &amp; Stats), then take a photo of the TV or choose a screenshot. You can zoom in with your phone’s camera. Nothing is saved until you review it.</p>'
+    +'<div class="toolbar sheetpick"><label class="primary filebtn"><input id="sheetShot" type="file" accept="image/*" capture="environment">Take photo with camera</label><label class="secondary filebtn"><input id="sheetFile" type="file" accept="image/*">Choose a screenshot</label></div>'
+    +'<p class="muted small" id="sheetStatus"></p><div id="sheetReview"></div>');
+  claudeReady().then(on=>{if($('sheetStatus')&&!$('sheetStatus').textContent)$('sheetStatus').textContent=on?'Claude reads the photo (set up under Scan Item).':'Read on this device. Turn on “Read items with Claude” under Scan Item for much better results on TV photos.'});
+  for(const id of ['sheetShot','sheetFile'])$(id).onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(file)readSheetPhoto(file)};
+}
+async function readSheet(file){
+  const mod=await import('./src/character-sheet.mjs');
+  if(await claudeReady()){
+    try{
+      const reader=await import('./src/claude-reader.mjs'),image=await reader.prepareImage(file),c=claudeConfig(),model=c.model||reader.DEFAULT_MODEL;
+      let reading;
+      if(ON_SERVER){const response=await fetch('api/claude/sheet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...image,model})}),result=await response.json();if(!response.ok)throw new Error(result.error);reading=result.reading}
+      else reading=(await reader.callClaude(mod.buildSheetRequest({...image,model}),{apiKey:c.apiKey,browser:true})).reading;
+      return {...mod.readingToSheet(reading),engine:'Claude ('+model+')'};
+    }catch(error){toast(error.message+'. Using on-device text recognition instead.')}
+  }
+  const r=await recognizeOnDevice(file,p=>{if($('sheetStatus')&&p?.status)$('sheetStatus').textContent='Reading on this device: '+p.status+(p.progress!=null?' '+Math.round(p.progress*100)+'%':'')});
+  return {...mod.readingToSheet(mod.parseSheetText(mod.linesToRows(r.lines)||r.fullText||r.text)),engine:r.engine||'on-device text recognition'};
+}
+async function readSheetPhoto(file){
+  const c=state.characters.find(x=>x.id===sheetScan?.characterId);if(!c)return;
+  $('sheetStatus').textContent='Reading the character sheet…';$('sheetReview').innerHTML='';
+  let sheet;
+  try{sheet=await readSheet(file)}catch(error){$('sheetStatus').textContent='Could not read the photo: '+error.message;return}
+  if(!$('sheetReview'))return;
+  const {sheetChanges}=await import('./src/character-sheet.mjs');
+  sheetScan.sheet=sheet;
+  if(!sheet.isSheet||!Object.keys(sheet.values).length){$('sheetStatus').textContent='No character stats found in this photo. Open the Character screen with the stats side bar, fill the frame with it, and try again.';return}
+  const labels=Object.fromEntries(statEntries(c,build(c)));
+  const rows=sheetChanges(c,sheet,labels),changed=rows.filter(r=>r.changed).length;
+  const warn=[];
+  if(sheet.name&&c.name&&sheet.name.toLowerCase().replace(/[^a-z0-9]/g,'')!==c.name.toLowerCase().replace(/[^a-z0-9]/g,''))warn.push('The sheet shows <strong>'+esc(sheet.name)+'</strong>, not '+esc(c.name)+'. Check it is the right character.');
+  const classDiffers=sheet.classId&&sheet.classId!==String(c.classId||'').toLowerCase();
+  $('sheetStatus').textContent='Read with '+sheet.engine+'. '+(changed?changed+' value'+(changed===1?'':'s')+' changed. Untick anything that was misread.':'Everything matches what is saved.');
+  $('sheetReview').innerHTML=(warn.length?'<div class="notice">'+warn.join('<br>')+'</div>':'')
+    +'<form id="sheetForm"><div class="tablewrap"><table class="sheettable"><thead><tr><th></th><th>Stat</th><th>Saved</th><th>On the sheet</th></tr></thead><tbody>'
+    +rows.map(r=>'<tr class="'+(r.changed?'changed':'same')+'"><td><input type="checkbox" name="keep" value="'+esc(r.key)+'"'+(r.changed?' checked':' disabled')+' aria-label="Update '+esc(r.label)+'"></td><td>'+esc(r.label)+'</td><td>'+esc(r.current==null?'—':fmt(r.current))+'</td><td><input class="sheetvalue" name="v_'+esc(r.key)+'" value="'+esc(r.value)+'" aria-label="'+esc(r.label)+' on the sheet"></td></tr>').join('')
+    +'</tbody></table></div>'
+    +(sheet.other.length?'<details class="sheetother"><summary>'+sheet.other.length+' more stats on the sheet</summary><div class="statgrid">'+sheet.other.map(o=>'<div class="statrow"><span>'+esc(o.label)+'</span><span>'+esc(o.value)+'</span></div>').join('')+'</div><label class="field inline"><input type="checkbox" name="keepOther" checked> Save these to the character too</label></details>':'')
+    +(classDiffers?'<label class="field inline"><input type="checkbox" name="setClass"> Change class from '+esc(c.classId||'unknown')+' to '+esc(sheet.classId)+'</label>':'')
+    +(sheet.unclear?.length?'<p class="muted small">Hard to read: '+esc(sheet.unclear.join('; '))+'</p>':'')
+    +'<div class="toolbar"><button class="primary" type="submit">Save stats</button><button type="button" class="quiet" data-action="scan-stats" data-id="'+esc(c.id)+'">Scan again</button></div></form>';
+  $('sheetStatus').scrollIntoView({block:'start',behavior:'smooth'});
+  $('sheetForm').onsubmit=async e=>{
+    e.preventDefault();const f=new FormData(e.target),{applySheet,sheetNumber}=await import('./src/character-sheet.mjs');
+    const keys=f.getAll('keep');if(!keys.length&&!f.has('setClass')&&!f.has('keepOther')){toast('Nothing ticked to save');return}
+    for(const k of keys){const raw=String(f.get('v_'+k)??'').trim();sheet.values[k]=k==='resistances'?raw:(sheetNumber(raw)??sheet.values[k])}
+    const next=applySheet(c,sheet,keys,{keepOther:f.has('keepOther'),setClass:f.has('setClass')});
+    Object.assign(c,next);await save();closeModal();render();toast('Stats updated from the character sheet');
+  };
 }
 function switchBuildForm(){
   const c=char();if(!c)return;
@@ -1803,6 +1861,7 @@ document.addEventListener('click',async event=>{
     else if(action==='archive-character'){const c=state.characters.find(x=>x.id===id);state=archiveCharacter(state,id,!c.archived);await save();render()}
     else if(action==='delete-character'){const c=state.characters.find(x=>x.id===id);if(confirm('Delete '+c.name+'? A backup is recommended first.')){state=deleteCharacter(state,id);if(selectedId===id)selectedId=state.characters[0]?.id||null;await save();render()}}
     else if(action==='edit-stats')statsForm();
+    else if(action==='scan-stats')sheetScanDialog();
     else if(action==='switch-build')switchBuildForm();
     else if(action==='scan-item')scanDialog();
     else if(action==='bulk-scan')bulkDialog();

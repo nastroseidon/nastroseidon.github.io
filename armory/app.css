@@ -4,6 +4,20 @@
 @media(max-width:1450px){.four{grid-template-columns:1fr 1fr}}@media(max-width:950px){.app{grid-template-columns:1fr}.rail{position:fixed;z-index:10;width:235px;transform:translateX(-100%);transition:transform .2s}.rail.open{transform:translateX(0)}.mobilemenu{display:inline-block;background:transparent;border:0;color:var(--text);font-size:1.25rem}.topbar{padding:0 16px}.page{padding:22px 16px 60px}}@media(max-width:650px){.four,.modalgrid{grid-template-columns:1fr}.gridcards{grid-template-columns:1fr}.topactions .localbadge{display:none}.topactions button{font-size:.72rem;padding:7px}.heading{display:block}.headingcontrols{margin-top:13px}.page h1{font-size:1.95rem}.character{min-height:270px}.row{align-items:start;flex-direction:column}}
 .character.class-necromancer{background-image:linear-gradient(90deg,#1c1117e8 0%,#1c1117bc 43%,#1c111744 100%),url('assets/necromancer-portrait.png');background-size:cover;background-position:center 30%}
 .character.class-necromancer:after{display:none}
+.character.class-druid{background-image:linear-gradient(90deg,#1c1117f0 0%,#1c1117c4 40%,#1c111722 100%),url('assets/class-druid.svg');background-size:cover;background-position:center}
+.character.class-druid:after{display:none}
+.character.class-barbarian{background-image:linear-gradient(90deg,#1c1117f0 0%,#1c1117c4 40%,#1c111722 100%),url('assets/class-barbarian.svg');background-size:cover;background-position:center}
+.character.class-barbarian:after{display:none}
+.character.class-rogue{background-image:linear-gradient(90deg,#1c1117f0 0%,#1c1117c4 40%,#1c111722 100%),url('assets/class-rogue.svg');background-size:cover;background-position:center}
+.character.class-rogue:after{display:none}
+.character.class-sorcerer{background-image:linear-gradient(90deg,#1c1117f0 0%,#1c1117c4 40%,#1c111722 100%),url('assets/class-sorcerer.svg');background-size:cover;background-position:center}
+.character.class-sorcerer:after{display:none}
+.character.class-spiritborn{background-image:linear-gradient(90deg,#1c1117f0 0%,#1c1117c4 40%,#1c111722 100%),url('assets/class-spiritborn.svg');background-size:cover;background-position:center}
+.character.class-spiritborn:after{display:none}
+.character.class-paladin{background-image:linear-gradient(90deg,#1c1117f0 0%,#1c1117c4 40%,#1c111722 100%),url('assets/class-paladin.svg');background-size:cover;background-position:center}
+.character.class-paladin:after{display:none}
+.character.class-warlock{background-image:linear-gradient(90deg,#1c1117f0 0%,#1c1117c4 40%,#1c111722 100%),url('assets/class-warlock.svg');background-size:cover;background-position:center}
+.character.class-warlock:after{display:none}
 .targeteditor{border:1px solid var(--line);padding:14px;min-width:0}.targeteditor legend{color:var(--gold)}.targeteditor input{width:100%}.field input{width:100%}
 .targetsummary{border-top:1px solid var(--line);margin-top:9px;padding-top:8px;font-size:.78rem;line-height:1.65}.targetsummary>span{color:var(--gold);font-size:.68rem;text-transform:uppercase;letter-spacing:.06em}.targetsummary p{margin-top:5px}.aunknown{color:var(--muted)}
 .codexgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:10px;font-size:.85rem}.needgroup>.listgroup{margin-top:4px}.needgroup+.needgroup{margin-top:14px}.listgroup{margin:16px 0 8px;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}.listgroup span{margin-left:6px;padding:1px 7px;border-radius:9px;background:rgba(255,255,255,.08);font-size:.72rem}.listgroup+.codexgrid{margin-bottom:4px}
@@ -410,3 +424,7 @@ input.invalid,.affixedit input.invalid{border-color:var(--red);box-shadow:0 0 0 
   .captab{min-width:0;flex:1 1 22%}
   .headbtns{width:100%}.headbtns button{flex:1}
 }
+.sheetscanbar{align-items:center;gap:10px;margin-bottom:12px}.sheetscanbar small{font-size:.78rem}
+.sheetpick{gap:10px;margin:12px 0}.sheetpick .filebtn{flex:1 1 200px;justify-content:center;text-align:center}
+.sheettable{width:100%;border-collapse:collapse;font-size:.86rem}.sheettable th{text-align:left;color:var(--muted);font-weight:500;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;padding:4px 6px}.sheettable td{padding:5px 6px;border-top:1px solid #ffffff12;vertical-align:middle}.sheettable tr.same{opacity:.55}.sheettable tr.changed td:nth-child(4) input{border-color:var(--gold)}.sheettable .sheetvalue{width:100%;min-width:90px;background:#0000004d;border:1px solid var(--line);color:var(--text);padding:5px 7px}.sheettable td:first-child{width:28px}
+.sheetother{margin:12px 0}.sheetother summary{cursor:pointer;color:var(--gold)}
