@@ -1,6 +1,8 @@
 // Item catalog lookups for scanning and manual entry: find a game item by (possibly misread) name,
 // fill in what the game fixes for that item, and list the affixes an item type can roll for a class.
 
+import {readValue,textSimilarity} from './item-ocr.mjs';
+
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[’`]/g,"'").replace(/[^a-z0-9' ]+/g,' ').replace(/\s+/g,' ').trim();
 
 /** Similarity 0..1 from edit distance (tolerates OCR slips such as rn/m, l/I, missing apostrophes). */
@@ -86,10 +88,54 @@ export function joinHoradricLines(affixes,catalog){
   for(let i=0;i<(affixes||[]).length;i++){
     const a=affixes[i],next=affixes[i+1];
     const lone=a&&a.kind!=='temper'&&a.value==null&&setOf(a.name);
-    if(lone&&next&&next.kind!=='temper'&&next.name&&!setOf(next.name.split(':')[0])){out.push({...next,name:lone+': '+next.name,horadric:lone});i++;continue}
+    if(lone&&next&&next.kind!=='temper'&&next.name&&!setOf(next.name.split(':')[0])){out.push({...next,name:lone+': '+next.name,horadric:lone,kind:'horadric'});i++;continue}
     const head=a?.name?.includes(':')?setOf(a.name.split(':')[0]):null;
-    out.push(head?{...a,name:head+': '+a.name.split(':').slice(1).join(':').trim(),horadric:head}:a);
+    out.push(head?{...a,name:head+': '+a.name.split(':').slice(1).join(':').trim(),horadric:head,kind:'horadric'}:a);
   }
+  return out;
+}
+
+/** The Codex aspect whose text reads most like this sentence, with its similarity (numbers ignored). */
+export function closestAspect(catalog,text){
+  let best=null;
+  for(const a of catalog?.aspects||[]){if(!a.text)continue;const s=textSimilarity(text,a.text);if(!best||s>best.similarity)best={aspect:a,similarity:s}}
+  return best;
+}
+const ASPECT_TEXT_MATCH=0.75;
+/**
+ * Aspect lines are never affixes. A reader can still put one in the affix list (a star bullet or the gold
+ * colour not seen, or an older reading): a row that reads like a Codex aspect becomes the item's aspect
+ * ("You deal 102%[x] [80 - 110]% increased Non-Physical damage ..." is Neurotoxic Aspect). A Horadric item's
+ * Talisman set line read as an aspect ("Sescheron's Fury: +7% Maximum Life") goes back to its own row.
+ */
+export function separateAspects(item,catalog){
+  const out=structuredClone(item||{});
+  const asPower=text=>{const v=readValue(text);return {name:null,description:String(text).replace(/\s+/g,' ').trim(),value:v.value,unit:v.unit,min:v.min,max:v.max}};
+  const keep=[],moved=[];
+  for(const a of out.affixes||[]){
+    const text=a.sourceText||a.name||'';
+    const words=text.split(/\s+/).filter(Boolean).length;
+    if(!a.fixed&&a.kind!=='temper'&&a.kind!=='horadric'&&words>=8&&(closestAspect(catalog,text)?.similarity||0)>=ASPECT_TEXT_MATCH)moved.push(asPower(text));
+    else keep.push(a);
+  }
+  out.affixes=keep;
+  if(moved.length){
+    if(!out.power?.description)out.power={...(out.power||{}),...moved.shift(),name:out.power?.name||null};
+    if(moved.length)out.extraPowers=[...(out.extraPowers||[]),...moved];
+  }
+  // Talisman set lines that came out as aspects
+  const sets=horadricSetNames(catalog);
+  const setLine=p=>{const m=String(p?.description||'').match(/^([^:\d]{3,40}):\s*(.+)$/);if(!m)return null;const set=sets.find(s=>similarity(m[1],s)>=0.82);return set?{set,stat:m[2]}:null};
+  const extra=[];
+  for(const p of [out.power,...(out.extraPowers||[])]){
+    const hit=p&&setLine(p);
+    if(!hit){if(p&&p!==out.power)extra.push(p);continue}
+    const v=readValue(hit.stat);
+    out.affixes.push({name:hit.set+': '+v.name,value:v.value,unit:v.unit,min:v.min,max:v.max,kind:'horadric',horadric:hit.set,greaterAffix:false,...(p.inactive?{inactive:true}:{}),sourceText:p.description});
+    if(p===out.power)out.power=null;
+  }
+  if(!out.power&&extra.length)out.power={name:null,...extra.shift()};
+  if(extra.length)out.extraPowers=extra;else delete out.extraPowers;
   return out;
 }
 
@@ -179,7 +225,7 @@ export function applyCatalogItem(item,entry,catalog,{classIndex=null}={}){
     return snapped&&snapped!==a.name?{...a,name:snapped,snappedFrom:a.snappedFrom||a.name}:a;
   });
   out.affixes=[...implicits,...fixed,...rest];
-  const free=Math.max(0,entry.affixCount-fixed.length),rolled=rest.filter(a=>a.kind!=='temper'&&a.kind!=='implicit').length;
+  const free=Math.max(0,entry.affixCount-fixed.length),rolled=rest.filter(a=>a.kind!=='temper'&&a.kind!=='implicit'&&a.kind!=='horadric').length;
   for(let i=rolled;i<free;i++)out.affixes.push({name:'',value:null,unit:'flat',kind:'base'});
   if(entry.power){
     out.power={...(out.power||{}),name:entry.rarity==='Unique'||entry.rarity==='Mythic'?entry.name:out.power?.name||null};
@@ -243,7 +289,7 @@ export function canonicalChoice(value,choices,threshold=0.8){
  * flag values outside their own [min - max] range, so the verify form can point at rows to check.
  */
 export function snapToTypePool(item,catalog,{classIndex=null}={}){
-  const out=structuredClone(item||{});
+  const out=separateAspects(item,catalog);
   const typeName=resolveTypeName(catalog,out.itemType);
   if(typeName)out.itemType=typeName;
   const type=typeName?typeByName(catalog,typeName,out.slot):null;
@@ -253,7 +299,7 @@ export function snapToTypePool(item,catalog,{classIndex=null}={}){
     a=cleanRangeTail(a);
     const snapped=pool.length?snapAffixName(a.name,pool):null;
     if(snapped&&snapped!==a.name)a={...a,name:snapped,snappedFrom:a.snappedFrom||a.name};
-    if(!a.horadric&&a.name?.includes(': ')){const set=a.name.split(': ')[0];if(horadricSetNames(catalog).includes(set))a={...a,horadric:set}}
+    if(!a.horadric&&a.name?.includes(': ')){const set=a.name.split(': ')[0];if(horadricSetNames(catalog).includes(set))a={...a,horadric:set,kind:'horadric'}}
     // Quality upgrades push a value a little past its max (+31 Essence Regeneration +[30]), so only a big overshoot is suspicious
     const outOfRange=a.value!=null&&a.min!=null&&a.max!=null&&(a.value<a.min||a.value>a.max*1.25);
     const unknown=pool.length&&a.name&&!pool.includes(a.name);

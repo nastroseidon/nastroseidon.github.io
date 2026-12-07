@@ -19,7 +19,7 @@ import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLi
 import {compareVersions,updateInfo} from './src/updates.mjs';
 import {importSavedGuide} from './src/importers/guide-pages.mjs';
 import {isExtensionExport,readExtensionExport} from './src/importers/extension-export.mjs';
-import {searchItems,matchItemName,identifyItem,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool} from './src/catalog-match.mjs';
+import {searchItems,matchItemName,identifyItem,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,horadricSetNames} from './src/catalog-match.mjs';
 
 const $=id=>document.getElementById(id);
 // Editions: 'server' (local Node server on the Mac), 'portable' (single file, no server), 'web' (GitHub Pages / home screen app)
@@ -922,7 +922,9 @@ function compareSavedItem(id,ringSlot){
 }
 // ----- Scan Item: 1 upload → 2 verify (item image left, editable fields right) → 3 grade against the build
 let scan=null;
-const scanKinds=[{value:'base',label:'Affix'},{value:'temper',label:'Tempered'},{value:'implicit',label:'Implicit'}];
+const scanKinds=[{value:'base',label:'Affix'},{value:'temper',label:'Tempered'},{value:'implicit',label:'Implicit'},{value:'horadric',label:'Talisman set aspect'}];
+// Lines that aren't one of the item's rolled affixes (the affix count leaves them out)
+const notRolled=a=>a.kind==='temper'||a.kind==='implicit'||a.kind==='horadric';
 const scanUnits=[{value:'flat',label:'—'},{value:'%',label:'%'},{value:'%[x]',label:'%[x]'}];
 function scanStep(step,title,html){
   openModal(title,(scan?.bulkId?'BULK SCAN · CHECK'+bulkPosition():'SCAN ITEM · STEP '+step+' OF 3'+(scan?.batch?.total>1?' · PHOTO '+scan.batch.index+' OF '+scan.batch.total:'')),html);
@@ -1061,7 +1063,7 @@ async function recognizeOnDevice(file,onProgress){
   const {recognizeImage}=await import('./src/browser-ocr.mjs');
   const r=await recognizeImage(file,{onProgress,extractTooltip});
   const tooltip=extractTooltip(r.lines);
-  return {...r,fullText:r.text,text:tooltip.text,tooltip,item:parseTooltip(tooltip.text)};
+  return {...r,fullText:r.text,text:tooltip.text,tooltip,item:parseTooltip(tooltip.text,{lines:tooltip.lines})};
 }
 function nextInBatch(){
   const b=scan?.batch;if(!b?.queue?.length)return false;
@@ -1129,10 +1131,10 @@ function catalogBadge(it){
 }
 function scanTarget(slot){const c=char(),b=build(c);return {c,b,target:b?.slots?.[targetSlot(b,slot)]||null}}
 function affixRowHtml(a,i){
-  return '<tr data-affix-row="'+i+'"'+(a.fixed?' data-fixed="1" class="fixedaffix"':'')+'><td><input data-f="name" value="'+esc(a.name||'')+'" aria-label="Affix name"'+(a.fixed?' readonly title="Fixed affix of this item"':'')+'>'+(a.fixed?'<small class="fixedtag">fixed</small>':a.snappedFrom?'<small class="muted">read as “'+esc(a.snappedFrom)+'”</small>':'')+(a.check?'<small class="checkflag">⚠ check: '+esc(a.check)+'</small>':'')+'</td><td><input data-f="value" inputmode="decimal" value="'+esc(a.value??'')+'" aria-label="Value" placeholder="value"></td><td><select data-f="unit" aria-label="Unit">'+scanUnits.map(u=>'<option value="'+u.value+'"'+(u.value===(a.unit||'flat')?' selected':'')+'>'+u.label+'</option>').join('')+'</select></td><td class="range"><input data-f="min" inputmode="decimal" value="'+esc(a.min??'')+'" aria-label="Range minimum" placeholder="min"><span>–</span><input data-f="max" inputmode="decimal" value="'+esc(a.max??'')+'" aria-label="Range maximum" placeholder="max"></td><td><select data-f="kind" aria-label="Affix type">'+scanKinds.map(k=>'<option value="'+k.value+'"'+(k.value===(a.kind||'base')?' selected':'')+'>'+k.label+'</option>').join('')+'</select>'+(a.kindGuess?'<small class="muted">guess</small>':'')+'</td><td class="center"><input type="checkbox" data-f="ga"'+(a.greaterAffix?' checked':'')+' aria-label="Greater Affix"></td><td>'+(a.fixed?'':'<button type="button" class="quiet small" data-remove-affix="'+i+'" aria-label="Remove affix">✕</button>')+'</td></tr>';
+  return '<tr data-affix-row="'+i+'"'+(a.fixed?' data-fixed="1" class="fixedaffix"':'')+(a.inactive?' data-inactive="1"':'')+'><td><input data-f="name" value="'+esc(a.name||'')+'" aria-label="Affix name"'+(a.fixed?' readonly title="Fixed affix of this item"':'')+'>'+(a.fixed?'<small class="fixedtag">fixed</small>':a.snappedFrom?'<small class="muted">read as “'+esc(a.snappedFrom)+'”</small>':'')+(a.check?'<small class="checkflag">⚠ check: '+esc(a.check)+'</small>':'')+(a.kind==='horadric'?'<small class="muted">'+(a.inactive?'Grey: inactive until the full 5-piece set is worn':'Talisman set aspect')+'</small>':'')+'</td><td><input data-f="value" inputmode="decimal" value="'+esc(a.value??'')+'" aria-label="Value" placeholder="value"></td><td><select data-f="unit" aria-label="Unit">'+scanUnits.map(u=>'<option value="'+u.value+'"'+(u.value===(a.unit||'flat')?' selected':'')+'>'+u.label+'</option>').join('')+'</select></td><td class="range"><input data-f="min" inputmode="decimal" value="'+esc(a.min??'')+'" aria-label="Range minimum" placeholder="min"><span>–</span><input data-f="max" inputmode="decimal" value="'+esc(a.max??'')+'" aria-label="Range maximum" placeholder="max"></td><td><select data-f="kind" aria-label="Affix type">'+scanKinds.map(k=>'<option value="'+k.value+'"'+(k.value===(a.kind||'base')?' selected':'')+'>'+k.label+'</option>').join('')+'</select>'+(a.kindGuess?'<small class="muted">guess</small>':'')+'</td><td class="center"><input type="checkbox" data-f="ga"'+(a.greaterAffix?' checked':'')+' aria-label="Greater Affix"></td><td>'+(a.fixed?'':'<button type="button" class="quiet small" data-remove-affix="'+i+'" aria-label="Remove affix">✕</button>')+'</td></tr>';
 }
 function affixCountHtml(it){
-  const rolled=(it.affixes||[]).filter(a=>a.kind!=='temper'&&a.kind!=='implicit').length,fixed=(it.affixes||[]).filter(a=>a.fixed&&a.kind!=='implicit').length;
+  const rolled=(it.affixes||[]).filter(a=>!notRolled(a)).length,fixed=(it.affixes||[]).filter(a=>a.fixed&&a.kind!=='implicit').length;
   const m=it.catalogMatch,max=Math.max(6,rolled);
   if(m&&/unique|mythic|set/i.test(it.rarity||''))return '<p class="muted small">'+esc(it.name)+' has '+m.affixCount+' affixes'+(fixed?' ('+fixed+' fixed)':'')+'. Tempers go in extra rows marked Tempered.</p>';
   return '<label class="field inline"><span class="fieldlabel">Number of affixes</span><select id="affixCount">'+Array.from({length:max-Math.max(fixed,0)+1},(_,i)=>i+fixed).map(n=>'<option'+(n===rolled?' selected':'')+'>'+n+'</option>').join('')+'</select></label>';
@@ -1148,6 +1150,7 @@ function rowChoices(row){
   const kind=row?.querySelector('[data-f="kind"]')?.value||'base',ci=scanClassIndex();
   if(kind==='temper'||kind==='implicit')return {choices:allAffixChoices(itemCatalog,ci),strict:false};
   const pool=scanAffixPool(scan.item);
+  if(kind==='horadric'){const sets=horadricSetNames(itemCatalog),lines=pool.filter(n=>sets.some(s=>n.startsWith(s+': ')));return {choices:lines,strict:lines.length>0}}
   // Uniques, mythics and runeword items carry their own lines (Insight's Essence Regeneration) that are in
   // neither the type's random pool nor the catalog's fixed list, so any known affix is accepted on them.
   if(/unique|mythic/i.test(scan.item.rarity||'')||scan.item.catalogKey&&/runeword/i.test(scan.item.catalogKey))
@@ -1206,7 +1209,7 @@ function readVerifyForm(){
   const val=n=>f.elements[n]?.value?.trim()??'',numOrNull=v=>{const n=Number(String(v).replace(/,/g,''));return v===''||!Number.isFinite(n)?null:n};
   const it=scan.item;
   it.name=val('name');it.slot=val('slot');it.rarity=val('rarity');it.itemType=val('itemType')||null;it.itemPower=numOrNull(val('itemPower'));
-  it.affixes=[...f.querySelectorAll('[data-affix-row]')].map(row=>{const g=k=>row.querySelector('[data-f="'+k+'"]');return {name:g('name').value.trim(),value:numOrNull(g('value').value.trim()),unit:g('unit').value,min:numOrNull(g('min').value.trim()),max:numOrNull(g('max').value.trim()),kind:g('kind').value,greaterAffix:g('ga').checked,...(row.dataset.fixed?{fixed:true}:{})}}).filter(a=>a.name||a.fixed);
+  it.affixes=[...f.querySelectorAll('[data-affix-row]')].map(row=>{const g=k=>row.querySelector('[data-f="'+k+'"]');return {name:g('name').value.trim(),value:numOrNull(g('value').value.trim()),unit:g('unit').value,min:numOrNull(g('min').value.trim()),max:numOrNull(g('max').value.trim()),kind:g('kind').value,greaterAffix:g('ga').checked,...(row.dataset.fixed?{fixed:true}:{}),...(row.dataset.inactive&&g('kind').value==='horadric'?{inactive:true}:{})}}).filter(a=>a.name||a.fixed);
   if(it.catalogMatch&&it.name!==it.catalogMatch.name){delete it.catalogMatch;delete it.catalogKey;it.affixes=it.affixes.filter(a=>!a.fixed||a.value!=null);for(const a of it.affixes)delete a.fixed}
   const description=val('powerDescription'),choice=val('powerChoice');
   it.power=description||choice?{name:choice==='other'||!choice?(/unique|mythic/i.test(it.rarity)?it.name:null):choice,description,value:numOrNull(val('powerValue')),min:numOrNull(val('powerMin')),max:numOrNull(val('powerMax')),unit:it.power?.unit||null}:null;
@@ -1224,6 +1227,8 @@ function scanVerify(){
     +'<form id="verifyForm" class="scanfields" autocomplete="off"><p class="muted">'+(scan.manual?'Pick the item from the list, then enter the numbers from the game.':'Check each value against the image. Mark tempered and Greater Affixes; the tooltip text alone can’t show them.')+'</p>'+engineNote()+catalogBadge(it)+'<div class="fieldrow">'+field('Item name','name',it.name)+select('Slot','slot',Object.keys(slotNames).map(s=>({value:s,label:slotNames[s]})),it.slot)+'</div><div class="fieldrow">'+select('Rarity','rarity',['Unknown','Legendary','Unique','Mythic','Set','Rare','Magic'],it.rarity||'Unknown')+(itemCatalog&&typesForSlot(itemCatalog,it.slot).length?select('Item type','itemType',[{value:'',label:'Choose…'},...[...new Set([...typesForSlot(itemCatalog,it.slot).map(t=>t.typeName),...(it.itemType?[it.itemType]:[])])].map(t=>({value:t,label:t}))],it.itemType||''):field('Item type','itemType',it.itemType||''))+field('Item power','itemPower',it.itemPower??'','number')+'</div>'
     +'<h3>Affixes</h3>'+affixCountHtml(it)+affixPoolNote(it)+'<div class="tablewrap"><table class="affixedit"><thead><tr><th>Affix</th><th>Value</th><th>Unit</th><th>Range</th><th>Type</th><th title="Greater Affix">GA</th><th></th></tr></thead><tbody>'+(it.affixes||[]).map(affixRowHtml).join('')+'</tbody></table></div><button type="button" class="secondary small" id="addAffix">+ Add affix</button>'
     +'<h3>Aspect / unique power</h3>'+select('This power is','powerChoice',powerOptions,powerChoice)+'<label class="field"><span class="fieldlabel">Power text</span><textarea name="powerDescription" rows="3">'+esc(it.power?.description||'')+'</textarea></label><div class="fieldrow">'+field('Value','powerValue',it.power?.value??'')+field('Range min','powerMin',it.power?.min??'')+field('Range max','powerMax',it.power?.max??'')+'</div>'
+    +((it.extraPowers||[]).length?'<div class="sectionbox small"><strong>Second aspect read</strong>'+it.extraPowers.map(p=>'<p>'+esc(p.description)+(p.inactive?' <small class="muted">(grey: inactive)</small>':'')+'</p>').join('')+'</div>':'')
+    +((it.affixes||[]).some(a=>a.kind==='horadric')?'<p class="muted small">This Horadric item’s Talisman set aspect is in the list above, marked “Talisman set aspect”.</p>':'')
     +field('Sockets (comma separated)','sockets',(it.sockets||[]).map(s=>s.name).join(', '))
     +'<div class="toolbar sticky"><button type="button" class="quiet" id="scanBack">Back</button><button type="submit" class="primary">'+(scan.bulkId?'Confirm':'Confirm &amp; grade')+'</button></div></form></div>');
   const f=$('verifyForm');
@@ -1249,7 +1254,7 @@ function scanVerify(){
   });
   if($('affixCount'))$('affixCount').onchange=()=>{
     readVerifyForm();
-    const want=Number($('affixCount').value),rows=scan.item.affixes,isRolled=a=>a.kind!=='temper'&&a.kind!=='implicit';
+    const want=Number($('affixCount').value),rows=scan.item.affixes,isRolled=a=>!notRolled(a);
     let have=rows.filter(isRolled).length;
     while(have<want){const at=rows.reduce((last,a,i)=>isRolled(a)?i:last,-1)+1;rows.splice(at,0,{name:'',value:null,unit:'flat',kind:'base'});have++}
     for(let i=rows.length-1;i>=0&&have>want;i--)if(isRolled(rows[i])&&!rows[i].fixed&&!rows[i].name){rows.splice(i,1);have--}

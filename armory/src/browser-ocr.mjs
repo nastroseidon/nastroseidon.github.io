@@ -40,6 +40,33 @@ export function enhancePixels(px){
   return px;
 }
 
+/**
+ * Text colour of one line from its RGBA pixels: the brighter pixels are the letters. The very brightest are
+ * left out because a photo of a TV blows them out to white; the next band keeps the hue (gold, purple, grey).
+ * Returns {h (0-360), s (0-1), v (0-1)} or null.
+ */
+export function measureColor(px){
+  const n=Math.floor((px?.length||0)/4);if(n<4)return null;
+  const idx=Array.from({length:n},(_,i)=>i),lum=i=>0.299*px[i*4]+0.587*px[i*4+1]+0.114*px[i*4+2];
+  const L=new Float32Array(n);for(let i=0;i<n;i++)L[i]=lum(i);
+  idx.sort((a,b)=>L[b]-L[a]);
+  const band=idx.slice(Math.floor(n*0.05),Math.max(Math.floor(n*0.05)+1,Math.floor(n*0.3)));
+  let r=0,g=0,b=0;for(const i of band){r+=px[i*4];g+=px[i*4+1];b+=px[i*4+2]}
+  r/=band.length*255;g/=band.length*255;b/=band.length*255;
+  const max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min;
+  let h=0;if(d>0)h=max===r?60*(((g-b)/d)%6):max===g?60*((b-r)/d+2):60*((r-g)/d+4);if(h<0)h+=360;
+  return {h:Math.round(h),s:max?Math.round(d/max*100)/100:0,v:Math.round(max*100)/100};
+}
+/** Add each line's text colour (line.color) from a canvas holding the whole photo. */
+export function addLineColors(lines,ctx,width,height){
+  for(const l of lines){
+    const x=Math.max(0,Math.floor(l.x*width)),w=Math.min(width-x,Math.ceil(l.w*width)),y=Math.max(0,Math.floor((1-l.y-l.h)*height)),h=Math.min(height-y,Math.ceil(l.h*height));
+    if(w<2||h<2)continue;
+    try{const c=measureColor(ctx.getImageData(x,y,w,h).data);if(c)l.color=c}catch{}
+  }
+  return lines;
+}
+
 let workerPromise=null;
 function loadScript(src){
   return new Promise((resolve,reject)=>{if(globalThis.Tesseract)return resolve();const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=()=>reject(new Error('Could not load the text recognizer'));document.head.appendChild(s)});
@@ -88,5 +115,7 @@ export async function recognizeImage(file,{base='vendor/tesseract/',maxSide=2000
     const tip2=extractTooltip(mapped);
     if(score(tip2)>=score(tip)){lines=mapped;text=second.data.text;passes=2}
   }
+  // Text colour tells aspects (gold, purple, cream) from white affixes; a contrast-stretched image has none
+  if(!enhance)addLineColors(lines,ctx,width,height);
   return {engine:'Tesseract.js (on this device)',width,height,lines,text,passes};
 }

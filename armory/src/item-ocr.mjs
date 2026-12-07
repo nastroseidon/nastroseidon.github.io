@@ -33,7 +33,7 @@ function rect(l){
 // "| © +90 Intelligence", "oe x23% Critical", "Wy BLOOD MOON", "+ Your Summons" (✦), trailing "|".
 const JUNK_TOKEN=/^[^\p{L}\p{N}+\-x×\[\]%]+$/u;
 // OCR slips in the words that identify the item ("Unioue Pants", "Legendarv"): fix words one edit away
-const VOCAB=['Unique','Legendary','Mythic','Ancestral','Sacred','Magic','Pants','Gloves','Boots','Amulet','Chest','Armor','Scythe','Sword','Staff','Dagger','Shield','Totem','Focus','Glaive','Quarterstaff','Flail','Polearm','Crossbow','Charm','Seal','Horadric','Power','Item'];
+const VOCAB=['Unique','Legendary','Mythic','Ancestral','Sacred','Magic','Pants','Gloves','Boots','Amulet','Chest','Armor','Scythe','Sword','Staff','Dagger','Shield','Totem','Focus','Glaive','Quarterstaff','Flail','Polearm','Crossbow','Charm','Seal','Horadric','Power','Item','Polearm','Helm','Ring','Wand','Bow','Mace','Axe'];
 function oneEdit(a,b){
   if(Math.abs(a.length-b.length)>1)return false;
   let i=0,j=0,edits=0;
@@ -43,7 +43,8 @@ function oneEdit(a,b){
 export function fixVocabulary(text){
   return String(text||'').replace(/[A-Za-z]{5,}/g,w=>{
     const lw=w.toLowerCase();if(VOCAB.some(v=>v.toLowerCase()===lw))return w;
-    const hit=VOCAB.find(v=>v.length>=5&&oneEdit(lw,v.toLowerCase()));
+    // The title font's M often comes out as II ("POLEARII")
+    const hit=VOCAB.find(v=>v.length>=5&&oneEdit(lw,v.toLowerCase()))||VOCAB.find(v=>v.length>=5&&/ii/.test(lw)&&lw.replace(/ii/g,'m')===v.toLowerCase());
     return hit?(w===w.toUpperCase()?hit.toUpperCase():w[0]===w[0].toUpperCase()?hit:hit.toLowerCase()):w;
   });
 }
@@ -53,7 +54,7 @@ export function cleanLine(text){
   for(let guard=0;guard<6;guard++){
     const [first,...rest]=t.split(' '),next=rest[0]||'';
     if(!rest.length)break;
-    if(JUNK_TOKEN.test(first)){if(/[✦✧★☆*]/.test(first))star=true;t=rest.join(' ');continue}
+    if(JUNK_TOKEN.test(first)||/^[\dIl]?[|¦]$/.test(first)){if(/[✦✧★☆*]/.test(first))star=true;t=rest.join(' ');continue}
     if(/^[A-Za-z]{1,2}$/.test(first)&&first.toLowerCase()!=='x'&&(/^[+x×-]?\d/.test(next)||!/[a-z]/.test(next)&&(next.match(/[A-Z]/g)||[]).length>=3||JUNK_TOKEN.test(next))){t=rest.join(' ');continue}
     if(first==='+'&&/^[+x×-]?\d/.test(next)){t=rest.join(' ');continue}   // bullet read as a lone "+" before "+90"
     break;
@@ -98,6 +99,31 @@ function paragraphs(lines){
   return out;
 }
 
+// ---------------------------------------------------------------- text colour
+// The web reader measures each line's text colour ({h: hue 0-360, s: saturation 0-1, v: brightness 0-1}).
+// In a tooltip, affixes are white; an aspect is gold (Legendary, with a gold star), purple (Mythic), cream
+// (Ancestral) or orange (Horadric); a Talisman set line is grey until its 5-piece set is complete.
+// Photos of a TV shift every colour, so tones are judged against the item's own white affix lines.
+export const ASPECT_TONES=new Set(['gold','purple','cream']);
+const median=a=>{const s=[...a].sort((x,y)=>x-y);return s.length?s[Math.floor(s.length/2)]:null};
+/** Give lines that carry a measured colour a tone: white, gold, purple, cream or grey. */
+export function classifyTones(lines){
+  const coloured=(lines||[]).filter(l=>l.color&&Number.isFinite(l.color.s));
+  if(!coloured.length)return lines;
+  const white=coloured.filter(l=>/^[+x×-]?\s*\d/.test(String(l.text).replace(BULLET,''))&&l.color.s<0.2);
+  const ref={s:median((white.length?white:coloured).map(l=>l.color.s))??0.08,v:median((white.length?white:coloured).map(l=>l.color.v))??0.9};
+  for(const l of coloured)l.tone=toneOf(l.color,ref);
+  return lines;
+}
+export function toneOf({h,s,v},ref={s:0.08,v:0.9}){
+  const warm=h>=15&&h<=65;
+  if(s>=Math.max(0.2,ref.s+0.12)&&warm)return 'gold';
+  if(s>=0.15&&h>=250&&h<=330)return 'purple';
+  if(s>=ref.s+0.07&&warm&&v>=ref.v*0.85)return 'cream';
+  if(s<ref.s+0.07&&v<ref.v*0.6)return 'grey';
+  return 'white';
+}
+
 /**
  * @param {Array<{text,x,y,w,h,confidence}>} rawLines OCR lines
  * @returns {{lines, text, bbox, columns, skipped, equippedText}}
@@ -113,6 +139,7 @@ export function extractTooltip(rawLines){
   for(const s of scored.slice(1))if(s.c!==chosen)for(const l of s.c.lines)skipped.push({text:l.text,reason:s.equipped?'equipped item (compare view)':'outside the item tooltip'});
   const equippedCol=scored.find(s=>s.equipped&&s.c!==chosen)?.c||null;
   let lines=chosen.lines.filter(l=>!EQUIPPED_HEADER.test(l.text));
+  classifyTones(lines);
   const isTypeLine=(l,i,arr)=>TYPE_LINE.test(l.text)||RARITY_START.test(l.text)&&arr[i+1]&&TYPE_LINE.test(l.text+' '+arr[i+1].text);
   const anchor=lines.find(isTypeLine);
   if(anchor){
@@ -123,8 +150,11 @@ export function extractTooltip(rawLines){
   const typeIndex=lines.findIndex(isTypeLine);
   if(typeIndex>0){
     let start=typeIndex-1;
-    const above=lines[start-1];
-    if(above&&!hasDigit(above.text)&&lines[start].r.top-above.r.bottom<lines[start].r.height*1.2&&!/[a-z]/.test(above.text)&&(above.text.match(/[A-Z]/g)||[]).length>=3)start--;   // two-line names (OCR may turn a letter into a symbol)
+    // Names wrap over up to three lines in capitals (OCR may turn a letter into a symbol)
+    for(let k=0;k<2;k++){
+      const above=lines[start-1];
+      if(above&&!hasDigit(above.text)&&lines[start].r.top-above.r.bottom<lines[start].r.height*1.2&&!/[a-z]/.test(above.text)&&(above.text.match(/[A-Z]/g)||[]).length>=3)start--;else break;
+    }
     for(const l of lines.slice(0,start))skipped.push({text:l.text,reason:'above the item'});
     lines=lines.slice(start);
   }
@@ -180,7 +210,8 @@ const FIXED_RE=/\+?\[\s*([\d,]+(?:\.\d+)?)\s*%?\s*\]\s*%?/;
  */
 export function repairBrackets(text){
   let t=String(text||'');
-  t=t.replace(/\[([^\[\]]*?\d)\s*\)/g,'[$1]');                                   // [168 - 281) -> [168 - 281]
+  t=t.replace(/\[([^\[\]]*?\d)\s*\)/g,'[$1]');
+  t=t.replace(/%\s*[\])]\s*\[([x×])\]/g,'%[$1]');                               // 102%][x] -> 102%[x]                                   // [168 - 281) -> [168 - 281]
   t=t.replace(/\[([^\[\]]*?\d+\.\d)1\s*%/g,'[$1]%');                            // [35.01% -> [35.0]%
   t=t.replace(/(^|\s)\+?([\d,]+(?:\.\d+)?\s*[-–]\s*[\d,]+(?:\.\d+)?)\s*[\])](\s*%?)/g,(m,a,r,pc)=>a+'['+r+']'+pc);  // +250 - 298) -> [250 - 298]
   return t;
@@ -203,13 +234,16 @@ export function readValue(text){
 }
 
 /** Parse a tooltip (text with optional blank lines between paragraphs) into an item record for review. */
-export function parseTooltip(text,{slot=null}={}){
+export function parseTooltip(text,{slot=null,lines=null}={}){
   const rawLines=String(text||'').split(/\r?\n/);
+  // Text colours from the web reader (extractTooltip's lines, one per non-blank text line)
+  const tones=(lines||[]).map(l=>l?.tone||null);let lineNo=0;
   // Re-join entries: a new entry starts with a bullet, a number, a known header, or after a blank line.
   const entries=[];let paragraph=0,pendingBreak=false;
   for(const raw of rawLines){
     const line=raw.trim()?cleanLine(raw):'';
     if(!line){pendingBreak=true;continue}
+    const tone=tones[lineNo++]||null;
     if(isInterfaceLine(line))continue;
     const bullet=BULLET.test(line),star=STAR_BULLET.test(line),body=repairBrackets(line.replace(BULLET,''));
     const prev=entries.at(-1);
@@ -218,9 +252,11 @@ export function parseTooltip(text,{slot=null}={}){
     // "+3,000 Maximum Life" followed by "You gain 22% ..." -> the sentence is new; "Multiplier [13 - 25]%" is a tail
     const prevSimpleStat=prev&&!unbalanced&&/^[+x×-]?\s*[\d,.]+/.test(prev.text)&&prev.text.split(/\s+/).length<=8&&!/[.!]$/.test(prev.text);
     const sentenceStart=/^[A-Z][a-z]+\s+\S+\s+\S+/.test(body)&&!RANGE_RE.test(body);
-    const startsNew=!prev||pendingBreak||bullet||TYPE_LINE.test(body)||(RARITY_START.test(body)&&!entries.some(e=>TYPE_LINE.test(e.text)||RARITY_START.test(e.text)))||ITEM_POWER.test(body)||STAT_LINE.test(body)||/^empty socket/i.test(body)||(/^[+x×]?\s*\d/.test(body)&&!unbalanced&&!/^\d[\d,.]*\s*\]/.test(body))||(prevSimpleStat&&sentenceStart);
+    // A gold / purple / cream line after white ones starts an aspect, even when the star bullet was not read
+    const toneStart=ASPECT_TONES.has(tone)&&prev&&!ASPECT_TONES.has(prev.tone)&&!unbalanced;
+    const startsNew=!prev||pendingBreak||bullet||toneStart||SET_HEADER.test(body)||SET_HEADER.test(prev.text)||TYPE_LINE.test(body)||(RARITY_START.test(body)&&!entries.some(e=>TYPE_LINE.test(e.text)||RARITY_START.test(e.text)))||ITEM_POWER.test(body)||STAT_LINE.test(body)||/^empty socket/i.test(body)||(/^[+x×]?\s*\d/.test(body)&&!unbalanced&&!/^\d[\d,.]*\s*\]/.test(body))||(prevSimpleStat&&sentenceStart);
     if(pendingBreak){paragraph++;pendingBreak=false}
-    if(startsNew)entries.push({text:body,bullet,star,paragraph});
+    if(startsNew)entries.push({text:body,bullet,star,paragraph,tone});
     else prev.text=repairBrackets((prev.text+' '+body).replace(/\s+/g,' ').replace(/\[\s+/g,'[').replace(/\s+\]/g,']'));
   }
   let typeIndex=entries.findIndex(e=>TYPE_LINE.test(e.text));
@@ -232,31 +268,68 @@ export function parseTooltip(text,{slot=null}={}){
   const rarity=RARITIES.find(r=>new RegExp('\\b'+r+'\\b','i').test(typeLine))||'Unknown';
   const itemType=typeLine.replace(new RegExp('\\b('+RARITY_WORDS+')\\b','gi'),'').replace(/\s+/g,' ').trim()||null;
   const item={name:titleCase(name),rarity,itemType,ancestral:/\bancestral\b/i.test(typeLine),slot:slot||slotFromType(itemType),itemPower:null,affixes:[],sockets:[],stats:{},power:null,rawText:String(text||'')};
-  const body=entries.slice(typeIndex>=0?typeIndex+1:1);
+  const body=joinSetLines(entries.slice(typeIndex>=0?typeIndex+1:1));
   // The affix list is the paragraph with the bullets/numbers; the power text is the next paragraph.
-  let affixParagraph=null;const powerEntries=[];
+  // Aspects (gold star, coloured text) are never affixes; a Horadric item can carry a second one.
+  let affixParagraph=null;const powers=[];
   for(const e of body){
     const ip=e.text.match(/([\d,]+)\s*(?:\+\s*([\d,]+)\s*)?item\s+power/i)||e.text.match(/item\s+power\s*:?\s*([\d,]+)/i);
     if(ip){item.itemPower=num(ip[1])+(ip[2]?num(ip[2]):0);continue}
     if(/^empty socket/i.test(e.text)){item.sockets.push({name:'Empty socket',empty:true});continue}
     if(STAT_LINE.test(e.text)){const k=e.text.match(/(armor|damage per second|attacks per second|damage per hit|block chance)/i)[1].toLowerCase();item.stats[k]=num(e.text.match(/[\d,]+(?:\.\d+)?/)?.[0]);continue}
+    if(e.setLine){
+      // Talisman set line of a Horadric item: "Sescheron's Fury: +7% Maximum Life" (grey until the set is complete)
+      const v=readValue(e.stat);
+      item.affixes.push({name:e.set+': '+v.name,value:v.value,unit:v.unit,min:v.min,max:v.max,kind:'horadric',greaterAffix:false,...(e.tone==='grey'?{inactive:true}:{}),sourceText:e.text});
+      continue;
+    }
+    if(isAspectEntry(e,rarity==='Unique'||rarity==='Mythic')){powers.push([e]);continue}
     const isAffix=(e.bullet||/^[+x×-]?\s*\d/.test(e.text))&&(affixParagraph==null||e.paragraph===affixParagraph||!/[.!]$/.test(e.text)&&e.text.split(/\s+/).length<=9);
-    if(!item.affixes.length&&!powerEntries.length&&!/\d/.test(e.text)&&e.text.split(/\s+/).length<=2&&!e.bullet){item.label??=e.text;continue}   // runeword recipe and similar labels
-    if(isAffix&&!powerEntries.length){
+    if(!item.affixes.length&&!powers.length&&!/\d/.test(e.text)&&e.text.split(/\s+/).length<=2&&!e.bullet){item.label??=e.text;continue}   // runeword recipe and similar labels
+    if(isAffix&&!powers.length){
       affixParagraph??=e.paragraph;
       const v=readValue(e.text);
       item.affixes.push({name:v.name,value:v.value,unit:v.unit,min:v.min,max:v.max,kind:'base',greaterAffix:false,starBullet:e.star||undefined,sourceText:e.text});
-    }else powerEntries.push(e);
+    }else if(powers.length)powers.at(-1).push(e);else powers.push([e]);
   }
-  if(powerEntries.length){
-    const description=powerEntries.map(e=>e.text).join(' ').replace(/\s+/g,' ').trim();
-    const v=readValue(description);
-    item.power={name:rarity==='Unique'||rarity==='Mythic'?item.name:null,description,value:v.value,unit:v.unit,min:v.min,max:v.max};
+  const asPower=group=>{
+    const description=group.map(e=>e.text).join(' ').replace(/\s+/g,' ').trim(),v=readValue(description);
+    return {description,value:v.value,unit:v.unit,min:v.min,max:v.max,...(group[0].tone==='grey'?{inactive:true}:{})};
+  };
+  if(powers.length){
+    item.power={name:rarity==='Unique'||rarity==='Mythic'?item.name:null,...asPower(powers[0])};
+    if(powers.length>1)item.extraPowers=powers.slice(1).map(asPower);
   }
   // Tempered affixes look like base affixes in the tooltip. A repeated stat name is most likely the temper.
   const seen=new Set();
   for(const a of item.affixes){const k=a.name.toLowerCase();if(seen.has(k)){a.kind='temper';a.kindGuess=true}seen.add(k)}
   return item;
+}
+// "Sescheron's Fury:" on its own row (the set name) or in front of the stat on the same row
+const SET_HEADER=/^[A-Z][A-Za-z'’ -]{2,40}:$/;
+const SET_INLINE=/^([A-Z][A-Za-z'’ -]{2,40}):\s*([+x×]?\s*[\d,.]+.*)$/;
+const statLike=t=>/^[+x×-]?\s*[\d,.]+/.test(t)&&t.split(/\s+/).length<=9&&!/[.!]$/.test(t);
+function joinSetLines(entries){
+  const out=[];
+  for(let i=0;i<entries.length;i++){
+    const e=entries[i],next=entries[i+1];
+    if(SET_HEADER.test(e.text)&&next&&statLike(next.text)){
+      out.push({...next,text:e.text+' '+next.text,setLine:true,set:e.text.replace(/:$/,'').trim(),stat:next.text,tone:e.tone||next.tone});i++;continue;
+    }
+    const m=e.text.match(SET_INLINE);
+    if(m&&statLike(m[2])&&!/^lucky hit$/i.test(m[1])){out.push({...e,setLine:true,set:m[1].trim(),stat:m[2]});continue}
+    out.push(e);
+  }
+  return out;
+}
+/**
+ * An aspect line: a gold star bullet (Legendaries), or gold / purple / cream text. Never a stat row. Uniques
+ * have white sentence affixes such as "Your Summons have a 9.7% chance ...", so wording alone can't tell.
+ */
+function isAspectEntry(e,unique){
+  if(statLike(e.text))return false;
+  // Uniques mark their special affix with a star too ("✦ Your Summons have ..."): there only the colour counts
+  return Boolean(!unique&&e.star&&/^[A-Za-z]/.test(e.text)||ASPECT_TONES.has(e.tone));
 }
 function titleCase(s){return /[a-z]/.test(s)?s:s.toLowerCase().replace(/\b([a-z])/g,c=>c.toUpperCase()).replace(/'S\b/g,"'s")}
 
