@@ -442,3 +442,16 @@ input.invalid,.affixedit input.invalid{border-color:var(--red);box-shadow:0 0 0 
 .notice.good{border-color:#5e8b68;background:#1f2d21;color:#cfe8d3}
 .empty button{margin-left:6px;margin-top:6px}
 @media(max-width:650px){.scanchoices{grid-template-columns:1fr}.scanchoice{min-height:0}}
+/* 0.28.0: upgrade over the equipped item (potential vs potential, for the active build) */
+.upgradebox{border:1px solid #6a4c43;border-left:4px solid var(--gold);background:#2a1f1b;padding:10px 13px;margin:0 0 12px}
+.upgradebox p{margin:5px 0 0;font-size:.9rem}
+.upgradehead{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.upgradehead small{color:var(--muted);font-size:.74rem}
+.upgradetag{display:inline-block;padding:2px 8px;border:1px solid currentColor;font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.upgradebox.up-upgrade{border-left-color:var(--green);background:#1f2a21}.up-upgrade .upgradetag{color:var(--green)}
+.upgradebox.up-sidegrade{border-left-color:var(--yellow)}.up-sidegrade .upgradetag{color:var(--yellow)}
+.upgradebox.up-worse{border-left-color:var(--red)}.up-worse .upgradetag{color:#eab0a7}
+.up-unknown .upgradetag,.up-unusable .upgradetag,.up-worn .upgradetag{color:#c9b9b2}
+.upgradewhy{list-style:none;margin:7px 0 0;padding:0;display:grid;gap:3px;font-size:.82rem}
+.upgradewhy li{padding-left:18px;position:relative;color:#dccabf}.upgradewhy li:before{position:absolute;left:0;font-weight:700}
+.upgradewhy li.good:before{content:"+";color:var(--green)}.upgradewhy li.bad:before{content:"−";color:#e0827a}
+.upgradebox.compact{margin:8px 0 6px;padding:8px 10px}.upgradebox.compact p{font-size:.82rem}.upgradebox.compact .upgradewhy{font-size:.76rem}

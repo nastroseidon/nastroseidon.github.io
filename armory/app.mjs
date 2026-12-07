@@ -2,7 +2,7 @@ import {applyPlannerAffixWeights,upgradeImportedTarget,commitBuildImport,effecti
 import {parseGuideText,parseItemText} from './src/extract.mjs';
 import {parseTooltip,extractTooltip} from './src/item-ocr.mjs';
 import {APP_VERSION} from './src/version.mjs';
-import {gradeItem,improvementPlan,recommendation,aspectMatch} from './src/item-grade.mjs';
+import {gradeItem,improvementPlan,recommendation,aspectMatch,upgradeVerdict,upgradeCheck,UPGRADE_LABEL} from './src/item-grade.mjs';
 import {characterScore,variantAdvice} from './src/character-score.mjs';
 import {howToGet,nextStep,nextTargetFor,equippedMatches,catalogEntry} from './src/acquisition.mjs';
 import {githubClient,runSync} from './src/sync.mjs';
@@ -1275,6 +1275,13 @@ const scoreBand=s=>s==null?'unknown':s>=80?'a3':s>=60?'a2':s>=40?'a1':'a0';
 function scoreCard(label,name,grade,potential){
   return '<div class="scorecard"><small>'+esc(label)+'</small><strong class="'+scoreBand(grade?.score)+'">'+(grade?.score??'—')+'<span>/100</span></strong><div>'+esc(name||'Nothing recorded')+'</div>'+(potential!=null&&grade?.score!=null&&potential>grade.score?'<small class="muted">best '+potential+' with crafting</small>':'')+'</div>';
 }
+// Is the scanned item an upgrade on what the selected character wears, for its active build (potential vs potential)
+function upgradeHtml(v,{compact=false,who=''}={}){
+  if(!v)return '';
+  const why=(v.reasons||[]).slice(0,compact?3:8);
+  return '<div class="upgradebox up-'+esc(v.verdict)+(compact?' compact':'')+'"><div class="upgradehead"><span class="upgradetag">'+esc(UPGRADE_LABEL[v.afterCrafting?'afterCrafting':v.verdict]||v.verdict)+'</span>'+(who?'<small>vs '+esc(who)+'’s gear</small>':'')+'</div><p>'+esc(v.headline)+'</p>'
+    +(why.length?'<ul class="upgradewhy">'+why.map(r=>'<li class="'+(r.good?'good':'bad')+'">'+esc(r.text)+'</li>').join('')+'</ul>':'')+'</div>';
+}
 // Shown at the top of the scan result when the scan looks like an item already saved
 function itemWhere(item){
   if(item.location==='equipped'){const who=state.characters.find(c=>Object.values(c.equipment||{}).includes(item.id));return 'equipped'+(who?' on '+who.name:'')}
@@ -1304,6 +1311,7 @@ function scanGrade(){
   const g=gradeItem(it,target),gc=current?gradeItem(current,target):null;
   const plan=improvementPlan(it,target,g,ctx),planCurrent=current&&gc?improvementPlan(current,target,gc,ctx):null;
   const rec=recommendation(g,gc);
+  const upg=c&&it.classIds?.length&&c.classId&&!it.classIds.includes(c.classId)?{verdict:'unusable',headline:(c.name||'This character')+'’s class can’t use this item.',reasons:[]}:c?upgradeVerdict(it,current,target,ctx,{slotLabel:slotNames[slot]||slot}):null;
   const scope=view==='inventory'?selectedStash():c;
   it.season=scope?.realm==='eternal'?null:scope?.season||null;it.realm=scope?.realm||null;it.classIds=it.classIds||[];
   // Is this an item already saved, upgraded in game? (src/item-match.mjs)
@@ -1321,11 +1329,11 @@ function scanGrade(){
   const planHtml=plan.steps.length||plan.notReachable?.length?upgradePlanHtml(plan,g?.score,{intro:false}):'';
   const equipLabel=current?'Equip (replace '+current.name+')':'Equip';
   const prevTo=current?'<label class="field inline takeoff"><span>If you equip it, '+esc(current.name)+' goes to</span><select data-scan-prevto><option value="stash"'+(scanPrevTo==='stash'?' selected':'')+'>the stash</option><option value="salvaged"'+(scanPrevTo==='salvaged'?' selected':'')+'>salvage (mark salvaged)</option></select></label>':'';
-  const decisionBar='<div class="toolbar decision">'+(strongMatch?'<span class="decisionnote">Or save it as a separate item:</span>':'')+'<button type="button" class="'+(rec.verdict==='replace'&&!strongMatch?'primary':'secondary')+'" data-scan-save="equip">'+esc(equipLabel)+'</button><button type="button" class="'+(rec.verdict==='replace'||strongMatch?'secondary':'primary')+'" data-scan-save="stash">'+(strongMatch?'Keep as a new item':'Keep in stash')+'</button><button type="button" class="quiet" data-scan-save="ignore">Ignore</button><button type="button" class="danger" data-scan-save="salvaged">Mark salvaged</button><button type="button" class="quiet" data-scan-edit>Back to edit</button></div>'+prevTo;
+  const decisionBar='<div class="toolbar decision">'+(strongMatch?'<span class="decisionnote">Or save it as a separate item:</span>':'')+'<button type="button" class="'+((upg?upg.verdict==='upgrade':rec.verdict==='replace')&&!strongMatch?'primary':'secondary')+'" data-scan-save="equip">'+esc(equipLabel)+'</button><button type="button" class="'+((upg?upg.verdict==='upgrade':rec.verdict==='replace')||strongMatch?'secondary':'primary')+'" data-scan-save="stash">'+(strongMatch?'Keep as a new item':'Keep in stash')+'</button><button type="button" class="quiet" data-scan-save="ignore">Ignore</button><button type="button" class="danger" data-scan-save="salvaged">Mark salvaged</button><button type="button" class="quiet" data-scan-edit>Back to edit</button></div>'+prevTo;
   scanStep(3,'Item grade','<div class="scanlayout"><div class="scanimage">'+((scan.cropData||scan.imageData)?'<img src="'+esc(scan.cropData||scan.imageData)+'" alt="Scanned item">':'')+'</div><div>'
     +'<p class="muted">Graded for <strong>'+esc(b?.name||'no build')+(b?.variantName?' · '+esc(b.variantName):'')+'</strong> · '+esc(slotNames[slot]||slot)+(target?' · guide item: <strong>'+esc(target.name||'any')+'</strong>'+(target.aspect?' with '+esc(target.aspect):''):'')+'</p>'
     +matchHtml+ringPicker+'<div class="scorecards">'+scoreCard('This item',it.name,g,plan.potential)+scoreCard(ringPicker?'Equipped · '+slotNames[slot]:'Equipped',current?.name,gc,planCurrent?.potential)+'</div>'
-    +'<div class="recommend '+rec.verdict+'">'+esc(rec.text)+(plan.potential!=null&&gc?.score!=null&&rec.verdict!=='replace'&&plan.potential>gc.score+2?' With crafting it could reach '+plan.potential+', above the equipped '+gc.score+'.':'')+'</div>'+decisionBar
+    +(upg?upgradeHtml(upg,{who:c?.name||''}):'<div class="recommend '+rec.verdict+'">'+esc(rec.text)+'</div>')+decisionBar
     +(target?'<details class="sectionbox" open><summary>How the score is built</summary><table class="gradetable"><thead><tr><th></th><th>This item</th><th>Equipped</th></tr></thead><tbody>'+compRows+'</tbody></table></details><details class="sectionbox" open><summary>Affixes vs the guide</summary><table class="gradetable"><thead><tr><th>Guide affix</th><th>Guide value</th><th>This item<small>'+esc(it.name||'')+'</small></th><th>Equipped<small>'+esc(current?.name||'nothing equipped')+'</small></th></tr></thead><tbody>'+affixRows+'</tbody></table>'+(extras?'<p class="muted">Not used by the guide:</p><ul class="compactlist">'+extras+'</ul>':'')+'</details>':'')
     +(planHtml?'<section class="sectionbox"><h3>Improve this item'+(plan.potential!=null&&plan.potential>(g?.score??0)?' · up to '+plan.potential+'/100':'')+'</h3><p class="muted">Do the steps in order. The best score counts only the highlighted steps, each landing a top roll. Check costs and eligibility in game.</p>'+planHtml+'</section>':'')
     +(target?'<details class="sectionbox"'+(equippedMatches(it,target)?'':' open')+'><summary>'+(equippedMatches(it,target)?'This is the guide’s item · next steps':'How to get the guide’s item')+'</summary>'+acquisitionHtml(c,b,slot,equippedMatches(it,target)?it:current)+'</details>':'')
@@ -1574,9 +1582,10 @@ function bulkTriage(){
   const items=confirmed.map(e=>({...structuredClone(e.scan.item),id:'bulk:'+e.id,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null}));
   const ctx={codex:merge?(state.codex||[]):(state.codex||[]).filter(a=>!a.characterId||a.characterId===c?.id),craftingRules:state.craftingRules||[]};
   const builds=state.builds.filter(b=>!b.archived),characters=state.characters.filter(x=>!x.archived);
-  const rated=triageItems({items,character:c,builds,characters,stashItems:merge?mergeStashItems(merge):sharedStashItems(state.items,scope),allItems:state.items,ctx});
+  const rated=triageItems({items,character:c,builds,characters,stashItems:merge?mergeStashItems(merge):sharedStashItems(state.items,scope),allItems:state.items,ctx,slotNames});
   // Merge: a scan of an item already recorded in the season's stash (or withdrawal storage) moves or
   // salvages that record instead of adding a second one
+  const uc=char(),upCtx={codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===uc?.id),craftingRules:state.craftingRules||[]};
   const seasonPool=merge?mergeStashItems(merge).filter(x=>!(x.location==='stash'&&x.realm==='eternal')):[];
   return rated.map((r,i)=>{
     const e=confirmed[i];
@@ -1586,7 +1595,9 @@ function bulkTriage(){
     const worn=Boolean(dup&&c&&isEquippedOn(c,dup.id));
     if(!e.decision)e.decision=bulk.gear&&canEquip&&!worn?'equip':dup?'skip':r.suggestion;
     if(e.decision==='equip'&&!canEquip)e.decision=dup?'skip':r.suggestion;
-    return {...r,entry:e,photo:bulk.entries.indexOf(e)+1,duplicate:dup,existing,canEquip,worn};
+    // The upgrade check is always for the selected character and its active build (never other characters)
+    const upgrade=worn?{verdict:'worn',headline:(c?.name||'This character')+' already wears this item.',reasons:[]}:merge?(uc?upgradeCheck({item:{...r.item,id:dup?.id||r.item.id},character:uc,build:build(uc),items:state.items,ctx:upCtx,slotNames}):null):r.upgrade;
+    return {...r,entry:e,photo:bulk.entries.indexOf(e)+1,duplicate:dup,existing,canEquip,worn,upgrade};
   });
 }
 const TIER_CLASS={any:'tier-any',build:'tier-build',salvage:'tier-salvage'};
@@ -1605,7 +1616,7 @@ function triageCardHtml(r){
     +(r.worn?'<p class="matchnote small">Already equipped on '+esc(char()?.name||'this character')+'. Skipped.</p>':r.duplicate?'<p class="matchwarn">Already saved as '+esc(r.duplicate.name)+' ('+esc(itemWhere(r.duplicate))+'). '+(r.canEquip?'Equip uses that saved item; nothing is saved twice.':'Skipped so it isn’t saved twice.')+'</p>':'')
     +(r.existing?'<p class="matchnote small">Recorded as '+esc(r.existing.name)+' ('+esc(r.existing.location==='withdrawal'?'withdrawal storage':'Season '+(r.existing.season||r.existing.originSeason||'?')+' stash')+'). Keep moves that record to Eternal; Salvage marks it salvaged.</p>':'')
     +(r.general.standouts?.length?'<div class="tstats" aria-label="Standout stats">'+(r.strongStats?'<span class="tstatlabel">Strong stats</span>':'')+r.general.standouts.map(st=>'<span class="tstat'+(st.greaterAffix?' ga':'')+(st.played?.length?' main':'')+'">'+esc(describeStat(st))+'</span>').join('')+'</div>':'')
-    +'<ul class="tfits">'+fits+'</ul>'+(r.reasons.filter(x=>!/^Strong stats:/.test(x)).length?'<ul class="treasons">'+r.reasons.filter(x=>!/^Strong stats:/.test(x)).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')
+    +'<ul class="tfits">'+fits+'</ul>'+(r.worn?'':upgradeHtml(r.upgrade,{compact:true,who:char()?.name||''}))+(r.reasons.filter(x=>!/^Strong stats:/.test(x)).length?'<ul class="treasons">'+r.reasons.filter(x=>!/^Strong stats:/.test(x)).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')
     +equipNoteHtml(r)
     +'<div class="tdecide'+(r.canEquip?' four':'')+'" role="group" aria-label="Decision for '+esc(it.name)+'">'+[['keep','Keep'],...(r.canEquip?[['equip','Equip']]:[]),['salvage','Salvage'],['skip','Skip']].map(([k,l])=>'<button type="button" class="'+(d===k?'on ':'')+'td-'+k+'" data-bulk-decide="'+esc(r.entry.id)+'|'+k+'" aria-pressed="'+(d===k)+'">'+l+'</button>').join('')+'</div></article>';
 }

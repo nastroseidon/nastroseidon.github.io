@@ -230,3 +230,98 @@ export function recommendation(candidate,equipped){
   if(d<=-3)return {verdict:'keep',text:'Keep the equipped item: it scores '+(-d)+' points higher.'};
   return {verdict:'similar',text:'About the same build fit ('+(d>0?'+':'')+d+'). Compare item power, defenses and crafting potential.'};
 }
+
+// ---------------------------------------------------------------- upgrade over the equipped item
+// Is a scanned item an upgrade on what the character wears, for the character's active build? Both items are
+// measured by their potential: the best score crafting can take them to for that build (improvementPlan), so
+// a well-rolled base that still needs an enchant beats a finished item with a lower ceiling.
+export const UPGRADE_MARGIN=3;   // same "about the same" band as recommendation()
+export const UPGRADE_LABEL={upgrade:'Upgrade',afterCrafting:'Upgrade after crafting',sidegrade:'Sidegrade',worse:'Not an upgrade',unknown:'Can’t compare',worn:'Equipped',unusable:'Can’t use'};
+const potentialOf=(item,target,grade,ctx)=>grade?.score==null?null:Math.max(grade.score,improvementPlan(item,target,grade,ctx).potential??grade.score);
+const presentCount=g=>(g?.affixRows||[]).filter(r=>r.status==='present').length;
+const gradeComp=(g,key)=>(g?.components||[]).find(c=>c.key===key)||null;
+const UPGRADE_CHARMS=['charm1','charm2','charm3','charm4','charm5','charm6'];
+
+/** Why one item beats or trails the other for the target: [{good, text}], biggest differences first. */
+export function upgradeReasons(item,grade,equipped,egrade,target,{potential,epotential}={}){
+  const out=[];
+  const say=(good,text)=>out.push({good,text});
+  if(grade.identity&&egrade.identity&&grade.identity.matched!==egrade.identity.matched)
+    say(grade.identity.matched,grade.identity.matched?'It is the guide’s '+target.name+'; the equipped item isn’t':'The equipped item is the guide’s '+target.name+'; this one isn’t');
+  if(grade.aspect&&egrade.aspect){
+    if(grade.aspect.matched!==egrade.aspect.matched)say(grade.aspect.matched,grade.aspect.matched?'Has the guide’s aspect ('+target.aspect+'); the equipped item doesn’t':'Missing the guide’s aspect ('+target.aspect+'), which the equipped item has');
+    else if(grade.aspect.matched){const a=gradeComp(grade,'aspect')?.points??0,b=gradeComp(egrade,'aspect')?.points??0;if(Math.abs(a-b)>=1)say(a>b,'Aspect rolls '+(a>b?'higher':'lower')+' than on the equipped item')}
+  }
+  const want=(target?.affixes||[]).filter(a=>a.primary!==false&&a.alternative!==true).length;
+  const n=presentCount(grade),m=presentCount(egrade);
+  if(want&&n!==m)say(n>m,n+' of '+want+' target affixes (equipped: '+m+')');
+  else if(want){const a=gradeComp(grade,'affixes')?.points??0,b=gradeComp(egrade,'affixes')?.points??0;if(Math.abs(a-b)>=1.5)say(a>b,(a>b?'Better':'Lower')+' rolls on the target affixes than the equipped item')}
+  const ga=c=>Number(String(c?.detail||'').match(/^(\d+)/)?.[1]||0);
+  const gaA=gradeComp(grade,'greater'),gaB=gradeComp(egrade,'greater');
+  if(gaA&&gaB&&ga(gaA)!==ga(gaB))say(ga(gaA)>ga(gaB),ga(gaA)+' wanted Greater Affix'+(ga(gaA)===1?'':'es')+' (equipped: '+ga(gaB)+')');
+  const tA=gradeComp(grade,'tempers'),tB=gradeComp(egrade,'tempers');
+  if(tA&&tB&&Math.abs(tA.points-tB.points)>=1)say(tA.points>tB.points,(tA.points>tB.points?'More':'Fewer')+' of the guide’s tempers already on it');
+  const ip=parseNumber(item?.itemPower),eip=parseNumber(equipped?.itemPower);
+  if(ip&&eip&&ip!==eip)say(ip>eip,'Item power '+ip+' vs '+eip);
+  const room=(potential??grade.score)-grade.score,eroom=(epotential??egrade.score)-egrade.score;
+  // Crafting room only matters when it flips the order: behind now but ahead after crafting, or the reverse
+  const pot=potential??grade.score,epot=epotential??egrade.score;
+  if(room>eroom+2&&grade.score<=egrade.score&&pot>epot)say(true,'More room to improve with crafting (+'+room+' vs +'+eroom+')');
+  else if(eroom>room+2&&grade.score>=egrade.score&&pot<epot)say(false,'Less room to improve with crafting (+'+room+' vs +'+eroom+')');
+  return out;
+}
+
+/**
+ * Compare a candidate with the item worn in one slot, for that slot's target in the active build.
+ * @returns {verdict:'upgrade'|'sidegrade'|'worse'|'unknown', headline, reasons:[{good,text}], delta (potential),
+ *           nowDelta, candidate:{score,potential}, equipped:{name,score,potential}|null, empty}
+ */
+export function upgradeVerdict(item,equipped,target,ctx={},{slotLabel='this slot'}={}){
+  const g=target?gradeItem(item,target):null;
+  if(!target||g?.score==null)return {verdict:'unknown',headline:'Can’t tell if it’s an upgrade: the active build has no target for '+slotLabel+'.',reasons:[],delta:null,nowDelta:null,candidate:null,equipped:null};
+  const potential=potentialOf(item,target,g,ctx),candidate={score:g.score,potential};
+  if(!equipped)return {verdict:'upgrade',empty:true,headline:'Upgrade: nothing is equipped in '+slotLabel+'.',reasons:[{good:true,text:'Fills an empty slot (potential '+potential+' for this build)'}],delta:potential,nowDelta:g.score,candidate,equipped:null};
+  const ge=gradeItem(equipped,target);
+  if(ge?.score==null)return {verdict:'unknown',headline:'The equipped '+(equipped.name||'item')+' has no recorded details to grade. Compare the two in game.',reasons:[],delta:null,nowDelta:null,candidate,equipped:{name:equipped.name||null,score:null,potential:null}};
+  const epotential=potentialOf(equipped,target,ge,ctx);
+  const delta=potential-epotential,nowDelta=g.score-ge.score,name=equipped.name||'item';
+  const verdict=delta>=UPGRADE_MARGIN?'upgrade':delta<=-UPGRADE_MARGIN?'worse':'sidegrade';
+  const nums=' (potential '+potential+' vs '+epotential+')';
+  let headline=verdict==='upgrade'?'Upgrade over your equipped '+name+nums+'.'
+    :verdict==='worse'?'Not an upgrade: your equipped '+name+' has the higher potential'+nums+'.'
+    :'Sidegrade: about the same potential as your equipped '+name+nums+'.';
+  if(verdict==='upgrade'&&nowDelta<=-UPGRADE_MARGIN)headline+=' It needs crafting first: right now it scores '+g.score+' vs '+ge.score+'.';
+  else if(verdict==='upgrade'&&nowDelta>=UPGRADE_MARGIN)headline+=' Better right away too ('+g.score+' vs '+ge.score+' now).';
+  else if(verdict==='sidegrade'&&Math.abs(nowDelta)>=UPGRADE_MARGIN)headline+=' Right now it scores '+(nowDelta>0?'higher':'lower')+' ('+g.score+' vs '+ge.score+').';
+  else if(verdict==='worse'&&nowDelta>=UPGRADE_MARGIN)headline+=' It scores higher right now ('+g.score+' vs '+ge.score+'), but crafting takes the equipped item further.';
+  const reasons=upgradeReasons(item,g,equipped,ge,target,{potential,epotential}).sort((a,b)=>verdict==='worse'?a.good-b.good:b.good-a.good);
+  return {verdict,headline,reasons,delta,nowDelta,afterCrafting:verdict==='upgrade'&&nowDelta<=-UPGRADE_MARGIN,candidate,equipped:{name:equipped.name||null,score:ge.score,potential:epotential}};
+}
+
+/**
+ * Upgrade check for a scanned item against the selected character's equipped gear and active build.
+ * Rings compare with the weaker ring, charms with the weakest charm (or an open charm slot).
+ * build: the effective build (with .slots). items: every saved item (to look up what is worn).
+ * @returns upgradeVerdict(...) plus {slot}, or {verdict:'worn'|'unusable'|'unknown', headline, reasons:[]}
+ */
+export function upgradeCheck({item,character,build,items=[],ctx={},slotNames={}}={}){
+  if(!item||!character)return null;
+  const who=character.name||'This character';
+  if(item.id&&Object.values(character.equipment||{}).includes(item.id))return {verdict:'worn',headline:who+' already wears this item.',reasons:[]};
+  if(item.classIds?.length&&character.classId&&!item.classIds.includes(character.classId))return {verdict:'unusable',headline:who+'’s class can’t use this item.',reasons:[]};
+  if(!build?.slots)return {verdict:'unknown',headline:'Pick an active build for '+who+' to see if this is an upgrade.',reasons:[]};
+  const s=String(item.slot||'');
+  const eq=character.equipment||{},worn=slot=>items.find(i=>i.id===eq[slot])||null;
+  let slots=/^ring\d?$/.test(s)?['ring1','ring2']:/^charms?\d*$/.test(s)?UPGRADE_CHARMS:s?[s]:[];
+  if(slots===UPGRADE_CHARMS){const open=slots.filter(x=>!worn(x));slots=slots.filter(x=>!open.includes(x)||x===open[0])}
+  let best=null;
+  for(const slot of slots){
+    const target=build.slots[slot]||(/^charm\d$/.test(slot)?build.slots.charms:null)||null;
+    const cur=worn(slot),v={...upgradeVerdict(item,cur,target,ctx,{slotLabel:slotNames[slot]||slot}),slot};
+    // Rings and charms: say which one it is compared with
+    if(slots.length>1&&cur?.name&&v.equipped)v.headline=v.headline.replace(cur.name,cur.name+' ('+(slotNames[slot]||slot)+')');
+    const rank=x=>x.verdict==='unknown'?-Infinity:x.delta;
+    if(!best||rank(v)>rank(best))best=v;
+  }
+  return best||{verdict:'unknown',headline:'Can’t tell which slot this item goes in.',reasons:[]};
+}
