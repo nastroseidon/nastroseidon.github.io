@@ -1,8 +1,20 @@
 {
- "version": "0.27.0",
+ "version": "0.28.0",
  "date": "2026-12-07",
- "summary": "Bulk scans and the season-end merge review rate items as gear in general, never against other characters' builds",
+ "summary": "Scanned items say whether they are an upgrade over what the selected character has equipped, by potential for the active build",
  "entries": [
+  {
+   "version": "0.28.0",
+   "date": "2026-12-07",
+   "summary": "Scanned items say whether they are an upgrade over what the selected character has equipped, by potential for the active build",
+   "details": [
+    "Upgrade, Sidegrade or Not an upgrade: every scanned item is compared with what the selected character has equipped in that slot, for the character's active build. Both items are measured by their potential, the best score crafting can take them to (enchant, imprint, tempers at top rolls), so a well-rolled item that still needs an enchant can beat a finished item with a lower ceiling. 3 points or more better is an Upgrade, 3 or more worse is Not an upgrade, in between is a Sidegrade. The verdict also says when an upgrade needs crafting first, or when it is better right away.",
+    "Why: under the verdict, the differences that matter: the guide's unique or aspect, how many target affixes each has, roll quality, wanted Greater Affixes, tempers, item power and room left to craft.",
+    "Empty slot: any item the build can use is an Upgrade. Rings compare with the weaker of your two rings, charms with the weakest charm or an open charm slot. An item the character's class can't use says so; one it already wears says Equipped.",
+    "Where: the single scan result (replacing the old \"Replace / Keep the equipped item\" line, which used today's score only; Equip is the highlighted button when it is an Upgrade), and each bulk scan and season-end merge review card. Only the selected character and its active build are compared; other characters are still never compared (0.27.0).",
+    "Bulk triage: \"Keep · this build\" for beating the equipped item now uses the same potential-based Upgrade verdict. New functions upgradeVerdict / upgradeCheck in src/item-grade.mjs (tests in tests/upgrade-check.test.mjs)."
+   ]
+  },
   {
    "version": "0.27.0",
    "date": "2026-12-07",
@@ -81,15 +93,6 @@
     "Why keep, on every card: standout stats show as chips (for example \"Intelligence 118 (top roll · main stat for Sorcerer)\"; main stats for your classes in blue, Greater Affixes in gold), reasons name the character and build an item fits, and keep reasons use full-contrast text.",
     "Aspects: when a legendary's aspect is used by a saved build and isn't in your Codex of Power (or rolls higher than your Codex copy), the card says so and to extract it at the Occultist before salvaging.",
     "Fix, Mac local edition: since 0.20.1 the local server didn't serve the new storage check module, so the app opened to a blank page there (the iPhone/web edition was fine). A test now checks that the server serves every module the app loads."
-   ]
-  },
-  {
-   "version": "0.20.2",
-   "date": "2026-11-29",
-   "summary": "Fix: sync never pushes an emptied device over the GitHub copy without asking",
-   "details": [
-    "What went wrong: after the 0.20.0 wipe, the phone's next sync treated the empty armory as the user deleting everything and saved that to the sync repository too. The GitHub history kept every earlier version.",
-    "Sync now stops first: when a sync would remove more than half of the characters, builds and items on GitHub (from at least 5), it asks. The recommended answer brings everything back to this device from GitHub; the other one deletes them from GitHub too."
    ]
   }
  ]

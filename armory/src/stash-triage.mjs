@@ -7,7 +7,7 @@
 //   'build'   · legendary-style frame: not special on its own, but good for this character's build
 //   'salvage' · muted: neither
 // Scores use the same 0-100 build-fit grade as the rest of the app (src/item-grade.mjs).
-import {gradeItem,improvementPlan,affixQuality,affixKey,aspectMatch} from './item-grade.mjs';
+import {gradeItem,improvementPlan,affixQuality,affixKey,aspectMatch,upgradeCheck} from './item-grade.mjs';
 import {effectiveBuild} from './core.mjs';
 
 // ---------------------------------------------------------------- stash capacity
@@ -239,9 +239,9 @@ const goodFit=f=>!f.redundant&&fitsWell(f);
  * @param codex       Codex of Power entries ({name, unlocked, actualRoll}) for the aspect advice
  * @returns [{item, tier, suggestion:'keep'|'salvage', current, potential, basis, thisBuild, general,
  *            strongStats, aspect:{name,codex:'missing'|'better'|'have',roll}|null,
- *            equipped:{slot,name,score,delta}|null, reasons[]}] in the input order
+ *            equipped:{slot,name,score,delta}|null, upgrade (item-grade upgradeCheck)|null, reasons[]}] in the input order
  */
-export function triageItems({items=[],character=null,builds=[],stashItems=[],allItems=[],ctx={},codex=null}={}){
+export function triageItems({items=[],character=null,builds=[],stashItems=[],allItems=[],ctx={},codex=null,slotNames={}}={}){
   const thisBuildId=character?.activeBuildId||null;
   const active=thisBuildId?builds.find(b=>b.id===thisBuildId)||null:null;
   const mine=active?[active]:[];
@@ -269,19 +269,11 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
   }
   const activeEff=active?effectiveBuild(active):null;
   return rated.map(({item,fit:thisBuild,general})=>{
-    // Against what the character wears right now (active stage only)
-    let equipped=null;
-    if(activeEff&&character){
-      for(const slot of slotsFor(item.slot).flatMap(s=>s==='charm1'?CHARMS:[s])){
-        const t=triTarget(activeEff,slot);if(!t)continue;
-        const cur=allItems.find(i=>i.id===character.equipment?.[slot])||null;
-        const score=gradeItem(item,t)?.score;if(score==null)continue;
-        const theirs=cur?gradeItem(cur,t)?.score??0:0,delta=score-theirs;
-        if(!equipped||delta>equipped.delta)equipped={slot,name:cur?.name||null,score:cur?theirs:null,delta};
-      }
-    }
+    // Upgrade over what the character wears right now, on potential for the active build
+    const upgrade=activeEff&&character?upgradeCheck({item,character,build:activeEff,items:allItems,ctx,slotNames}):null;
+    const equipped=upgrade?.slot&&upgrade.verdict!=='unknown'?{slot:upgrade.slot,name:upgrade.equipped?.name||null,score:upgrade.equipped?.score??null,delta:upgrade.delta}:null;
     const reasons=[];
-    const beats=Boolean(equipped&&equipped.delta>=3&&!thisBuild?.redundant&&(thisBuild?.score??0)>=WORTH_SWAP_AT);
+    const beats=Boolean(upgrade?.verdict==='upgrade'&&!thisBuild?.redundant&&(thisBuild?.score??0)>=WORTH_SWAP_AT);
     const thisGood=Boolean(thisBuild&&goodFit(thisBuild))||beats;
     const mythic=/mythic/i.test(item.rarity||'');
     // Good gear on its own: a Mythic, a high general value, or two or more strong stats (e.g. a high main stat
@@ -293,8 +285,7 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
     if(mythic)reasons.push('Mythic Unique: worth keeping');
     else if(strongStats)reasons.push('Strong stats: '+standouts.map(describeStat).join(', '));
     else if(scoreHigh)reasons.push('Good gear: general value '+general.score+(general.potential>general.score?' → '+general.potential:''));
-    if(beats)reasons.push('Beats the equipped '+(equipped.name||'(empty slot)')+' by '+equipped.delta+' for this build');
-    else if(thisBuild&&goodFit(thisBuild))reasons.push('Good for this build ('+thisBuild.score+(thisBuild.potential>thisBuild.score?' → '+thisBuild.potential+' with crafting':'')+')');
+    if(thisBuild&&goodFit(thisBuild))reasons.push('Good for this build ('+thisBuild.score+(thisBuild.potential>thisBuild.score?' → '+thisBuild.potential+' with crafting':'')+')');
     if(!generalHigh&&thisBuild?.redundant&&fitsWell(thisBuild))reasons.push(thisBuild.better+' better '+familyLabel(thisBuild.family)+' already kept or worn for this build');
     const tier=generalHigh?'any':thisGood?'build':'salvage';
     // The legendary aspect: worth extracting when the Codex doesn't have it, or has a lower roll
@@ -312,7 +303,7 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
     if(tier==='salvage'&&!(thisBuild?.redundant&&fitsWell(thisBuild)))reasons.push('Not strong enough to keep: general value '+general.score+(general.potential>general.score?' → '+general.potential+' after crafting':'')+(standouts.length?', one strong stat':', no strong stats'));
     // The headline scores: this build when it is kept for this build, else the general value
     const head=!generalHigh&&thisGood?thisBuild:null;
-    return {item,tier,suggestion:tier==='salvage'?'salvage':'keep',current:head?head.score:general.score,potential:head?head.potential:general.potential,basis:head?'this build':'general value',thisBuild,general,strongStats,aspect,equipped,reasons};
+    return {item,tier,suggestion:tier==='salvage'?'salvage':'keep',current:head?head.score:general.score,potential:head?head.potential:general.potential,basis:head?'this build':'general value',thisBuild,general,strongStats,aspect,equipped,upgrade,reasons};
   });
 }
 const familyLabel=f=>f==='ring'?'rings':f==='charm'?'charms':({helm:'helms',chest:'chest armors',gloves:'gloves',pants:'pants',boots:'boots',amulet:'amulets',weapon:'weapons',offhand:'off-hands'}[f]||f+' items');
