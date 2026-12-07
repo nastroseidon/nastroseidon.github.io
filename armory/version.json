@@ -1,8 +1,18 @@
 {
- "version": "0.22.0",
- "date": "2026-12-06",
- "summary": "Import a build from the browser extension's .json or .md file; fix skill ranks in newer Maxroll planners",
+ "version": "0.23.0",
+ "date": "2026-12-07",
+ "summary": "Bulk scan uses the phone's own camera (with zoom) first; in-app camera gets zoom",
  "entries": [
+  {
+   "version": "0.23.0",
+   "date": "2026-12-07",
+   "summary": "Bulk scan uses the phone's own camera (with zoom) first; in-app camera gets zoom",
+   "details": [
+    "Phone camera first: the bulk scan capture step now leads with a large Take photo with camera button. It opens the phone's own camera app (on iPhone, the system camera), so you can pinch or tap the 2× / 3× lens to zoom in on a TV across the room. After Use Photo you come back to the batch and the button reads Take next photo (2 of 10), so you tap it once per item. The same applies to the season-end merge review.",
+    "Choose photos is second, with a tip: take all the shots in the Camera app first, then pick them in one go.",
+    "In-app camera is now a backup (\"Use in-app camera instead\") and has 1× / 2× / 3× / 4× zoom buttons. Where the browser exposes the camera's own zoom it uses that; otherwise it crops the centre of the full-resolution frame, so the saved photo is the zoomed view."
+   ]
+  },
   {
    "version": "0.22.0",
    "date": "2026-12-06",
@@ -85,15 +95,6 @@
     "Backup and sharing: \"Backup & Share\" in the sidebar saves the whole armory to a file (on iPhone through the share sheet, so it can go to Files or iCloud Drive) and shows when you last backed up. \"Import File\" takes a full backup, a character file or a shared build file and asks before replacing anything. The new Share button on the character dashboard makes a link for the build (a Maxroll build becomes a short link that re-imports it from Maxroll; other builds travel compressed inside the link) and saves the character with its builds and items to a file. A character file can replace the saved character or be added as a copy. Opening a build link in the armory offers to add it to a character.",
     "Farming guide: a new Farm tab on the character dashboard. \"Where to farm first\" groups the pieces you still need by where they drop, the place that covers the most pieces first (a boss's loot table, Set Charms, Mythics, Legendary bases…). Then each piece in priority order: the best way to get it, where it drops, which Torment tier drops it more often (from the game data's tier notes: Set Charms from Torment III, Unique Charms from Torment VIII, Temper Manuals from Torment II), and what makes the guide's version better (Greater Affixes on Ancestral items, tempers, masterwork). Pieces you already have the right item for say to improve it instead, and runewords say they aren't in this season.",
     "Stash scan: the Needs tab lists \"Upgrades you already own\": items in the shared stash, your inventory or on another character in the same stash that score at least 3 points higher than what is equipped, biggest gain first, each with Compare. The Shared Stash page scores every stored item against every character in that stash and marks the upgrades ▲ with who it's for, which slot and the gain."
-   ]
-  },
-  {
-   "version": "0.17.1",
-   "date": "2026-11-28",
-   "summary": "Upgrade plans list steps in order and score only what crafting can reach",
-   "details": [
-    "Steps in order: \"Improve this item\" (and the Compare view) now numbers each step in the order to do it in game: 1 Occultist enchant (re-enchant until it rolls well before spending other materials), 2 Occultist imprint, 3 Blacksmith tempers, 4 Horadric Cube (only when you've recorded a recipe), 5 Blacksmith masterwork, 6 Jeweler sockets.",
-    "Best score counts only what the steps can reach: the \"best reachable\" score assumes each highlighted step lands a top roll, and leaves out anything crafting can't give. Those are listed separately as \"Not reachable by crafting\": Greater Affixes (drops only), a second or third missing affix (one enchant per item), enchants on Mythics, and a different unique."
    ]
   }
  ]

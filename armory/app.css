@@ -332,7 +332,11 @@ input.invalid,.affixedit input.invalid{border-color:var(--red);box-shadow:0 0 0 
 .selectbar select{background:#231a1a;color:var(--text);border:1px solid #644b44;border-radius:3px;padding:7px 6px}
 /* ----- Bulk scan */
 .bulkbox{margin-top:12px}
-.bulkcapture{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.bulkcapture{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin:12px 0}
+.bulkcapture .filebtn{justify-content:center;text-align:center}
+.bulkcapture .bigshot{min-height:56px;font-size:1.05rem;font-weight:700}
+.bulkcapture .camhint{margin:0 2px 8px}
+.bulkcapture #bulkCam{align-self:center}
 .filebtn{position:relative;display:inline-flex;align-items:center;cursor:pointer}.filebtn input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
 .bulkhead{margin:10px 0 6px}
 .bulkthumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:8px}
@@ -343,7 +347,8 @@ input.invalid,.affixedit input.invalid{border-color:var(--red);box-shadow:0 0 0 
 .bulktab{margin-top:14px}
 .campanel{position:relative;margin:8px 0 12px}
 .campanel video{width:100%;max-height:62vh;object-fit:contain;background:#000;border:1px solid var(--line);border-radius:6px;display:block}
-.camview{position:relative}
+.camview{position:relative;overflow:hidden;border-radius:6px}.camview video{transition:transform .15s;transform-origin:center}
+.camzoom{display:flex;justify-content:center;gap:6px;margin:8px 0 0}.camzoom button{min-width:48px}.camzoom button.on{border-color:var(--gold);color:var(--gold2);background:#3a2a22}
 .camflash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;border-radius:6px;transition:opacity .15s}.camflash.on{opacity:.7;transition:none}
 .bulkcapture.camopen{display:none}
 .cambar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin:10px 0 4px}

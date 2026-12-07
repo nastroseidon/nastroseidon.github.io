@@ -874,7 +874,7 @@ function returnToScanOrigin(fallback){
 const openStashAction={label:'Open stash',run:async()=>{view='inventory';render();scrollTo(0,0)}};
 function scanDialog(updateId=null){
   rememberScanOrigin();scan={};rescanId=updateId&&state.items.some(i=>i.id===updateId)?updateId:null;
-  scanStep(1,'Scan Item','<p>Upload a screenshot or photo of the item tooltip. Only the item’s own text is read, top to bottom. Flavour text, requirements and game buttons such as Equip, Compare and Mark as Junk are ignored.</p><label class="dropzone"><input id="scanFile" type="file" accept="image/*" multiple><strong>'+(ON_WEB?'Take a photo or choose screenshots':'Choose item images')+'</strong><small>'+(ON_WEB?'Several at once is fine: each is reviewed in turn · read on this device':'PNG, JPEG, HEIC or WebP · several at once is fine · processed on this computer')+'</small></label><div id="scanStatus" role="status"></div>'+(rescanId?'':'<section class="sectionbox bulkbox"><h3>Several items?</h3><p class="muted">Bulk scan keeps the camera open so you can photograph up to '+BATCH_SIZE+' items in a row, then shows which are worth keeping for this build or another, and which to salvage.</p><button type="button" class="secondary" id="scanBulk">Bulk scan</button></section>')+claudeBoxHtml()+(ON_SERVER?'<section class="sectionbox phonebox"><h3>Send from your phone</h3><div id="phonePanel"></div></section>':'')+'<section class="sectionbox manualbox"><h3>No photo?</h3><p class="muted">Type the item’s name, pick it from the list, and fill in the numbers. Fixed affixes fill in automatically and only affixes the item can roll are offered.</p><button type="button" class="secondary" id="scanManual">Enter item manually</button></section><details id="scanPaste" class="sectionbox"><summary>Paste the tooltip text instead</summary><textarea id="scanText" rows="8" placeholder="Paste the item tooltip, top to bottom"></textarea><div class="toolbar"><button class="secondary" id="scanTextBtn" type="button">Review pasted text</button></div></details>');
+  scanStep(1,'Scan Item','<p>Upload a screenshot or photo of the item tooltip. Only the item’s own text is read, top to bottom. Flavour text, requirements and game buttons such as Equip, Compare and Mark as Junk are ignored.</p><label class="dropzone"><input id="scanFile" type="file" accept="image/*" multiple><strong>'+(ON_WEB?'Take a photo or choose screenshots':'Choose item images')+'</strong><small>'+(ON_WEB?'Several at once is fine: each is reviewed in turn · read on this device':'PNG, JPEG, HEIC or WebP · several at once is fine · processed on this computer')+'</small></label><div id="scanStatus" role="status"></div>'+(rescanId?'':'<section class="sectionbox bulkbox"><h3>Several items?</h3><p class="muted">Bulk scan lets you photograph up to '+BATCH_SIZE+' items in a row with your phone’s camera (zoom works), then shows which are worth keeping for this build or another, and which to salvage.</p><button type="button" class="secondary" id="scanBulk">Bulk scan</button></section>')+claudeBoxHtml()+(ON_SERVER?'<section class="sectionbox phonebox"><h3>Send from your phone</h3><div id="phonePanel"></div></section>':'')+'<section class="sectionbox manualbox"><h3>No photo?</h3><p class="muted">Type the item’s name, pick it from the list, and fill in the numbers. Fixed affixes fill in automatically and only affixes the item can roll are offered.</p><button type="button" class="secondary" id="scanManual">Enter item manually</button></section><details id="scanPaste" class="sectionbox"><summary>Paste the tooltip text instead</summary><textarea id="scanText" rows="8" placeholder="Paste the item tooltip, top to bottom"></textarea><div class="toolbar"><button class="secondary" id="scanTextBtn" type="button">Review pasted text</button></div></details>');
   $('scanFile').onchange=()=>{const files=[...$('scanFile').files];if(files.length)scanFromFile(files[0],null,{queue:files.slice(1),total:files.length,index:1})};
   if(ON_SERVER)phonePanel(false);
   wireClaudeBox();
@@ -1333,6 +1333,7 @@ function bulkQueueRefresh(){
   for(const el of ['bulkShot','bulkFiles','camShoot','bulkCam'])if($(el)){$(el).disabled=full;$(el).closest('label')?.classList.toggle('disabled',full)}
   if($('bulkRead')){$('bulkRead').disabled=!n;$('bulkRead').textContent=n?'Read '+n+' item'+(n===1?'':'s'):'Read items'}
   if($('camCount'))$('camCount').textContent=n+'/'+BATCH_SIZE;
+  if($('bulkShotLabel'))$('bulkShotLabel').textContent=full?'Batch full: tap Read':n?'Take next photo ('+(n+1)+' of '+BATCH_SIZE+')':'Take photo with camera';
   document.querySelectorAll('[data-bulk-drop]').forEach(b=>b.onclick=()=>{bulk.entries=bulk.entries.filter(e=>e.id!==b.dataset.bulkDrop);bulkQueueRefresh()});
 }
 function bulkCapture(){
@@ -1342,14 +1343,17 @@ function bulkCapture(){
   const intro=merge?'<p>Photograph up to '+BATCH_SIZE+' items'+(merge.season?' from the Season '+esc(merge.season)+' stash':'')+', check each one, and see what to keep in Eternal and what to salvage. Every item is rated for <strong>every saved character and build</strong>, plus stats any class wants: main stat, crit chance, crit damage and other widely used affixes.</p>'+(merge.batch>1?'<p class="small muted">So far: kept '+merge.totals.kept+', salvaged '+merge.totals.salvaged+'.</p>':'')
     :'<p>Photograph a batch of up to '+BATCH_SIZE+' items, then check each one and see which are worth keeping for this build, for another build or class, or are safe to salvage.</p>';
   bulkStep(BULK_STEP.capture,merge?'Season-end merge':'Bulk Scan',intro+'<div id="camPanel"></div>'
-    +'<div class="bulkcapture">'+(liveCam?'<button type="button" class="primary" id="bulkCam">Open camera · tap once per item</button>':'')
-    +'<label class="secondary filebtn"><input id="bulkShot" type="file" accept="image/*" capture="environment">Take a photo</label>'
-    +'<label class="secondary filebtn"><input id="bulkFiles" type="file" accept="image/*" multiple>Choose photos or screenshots</label></div>'
+    +'<div class="bulkcapture">'
+    +'<label class="primary filebtn bigshot"><input id="bulkShot" type="file" accept="image/*" capture="environment"><span id="bulkShotLabel">Take photo with camera</span></label>'
+    +'<p class="muted small camhint">Opens your phone’s own camera, so you can zoom in on a TV across the room: pinch, or tap the 2× / 3× lens button. Tap <b>Use Photo</b>, then tap the button again for the next item.</p>'
+    +'<label class="secondary filebtn"><input id="bulkFiles" type="file" accept="image/*" multiple>Choose photos or screenshots</label>'
+    +'<p class="muted small camhint">Or take all the shots in the Camera app first, then choose them here in one go.</p>'
+    +(liveCam?'<button type="button" class="quiet small" id="bulkCam">Use in-app camera instead (digital zoom)</button>':'')+'</div>'
     +'<div class="bulkhead"><strong id="bulkCount"></strong></div><div id="bulkQueue"></div>'
     +'<label class="field bulktab"><span class="fieldlabel">'+(merge?'Which Eternal stash tab will kept items go in?':'Which stash tab are these items in?')+'</span><select id="bulkTab"><option value="">'+(merge?'First tab with room':'Not sure / new items')+'</option>'+cap.tabs.map(t=>'<option value="'+t.tab+'"'+(Number(bulk.tab)===t.tab?' selected':'')+'>Tab '+t.tab+' · '+t.count+' of '+TAB_SIZE+' recorded</option>').join('')+'</select><small class="muted">Kept items are recorded in this tab. '+esc(capacityLine(cap))+'</small></label>'
     +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkCancel">Cancel</button><button type="button" class="primary" id="bulkRead" disabled>Read items</button></div>');
   bulkQueueRefresh();
-  $('bulkShot').onchange=async()=>{const f=[...$('bulkShot').files];$('bulkShot').value='';await bulkAddFiles(f);if(f.length)toast('Photo '+bulk.entries.length+' added. Take another, or tap Read.')};
+  $('bulkShot').onchange=async()=>{const f=[...$('bulkShot').files];$('bulkShot').value='';await bulkAddFiles(f);if(f.length)toast('Photo '+bulk.entries.length+' added. Tap Take next photo, or Read.')};
   $('bulkFiles').onchange=async()=>{const f=[...$('bulkFiles').files];$('bulkFiles').value='';await bulkAddFiles(f)};
   $('bulkTab').onchange=()=>{bulk.tab=$('bulkTab').value?Number($('bulkTab').value):null};
   if($('bulkCam'))$('bulkCam').onclick=openBulkCamera;
@@ -1361,20 +1365,38 @@ async function openBulkCamera(){
   const panel=$('camPanel');if(!panel)return;
   try{
     bulkCam=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}},audio:false});
-  }catch(error){toast('The camera isn’t available ('+(error.name==='NotAllowedError'?'permission was declined':error.message)+'). Use Take a photo instead.');return}
-  panel.innerHTML='<div class="campanel"><div class="camview"><video id="camVideo" playsinline autoplay muted></video><div class="camflash" id="camFlash"></div></div><div class="cambar"><button type="button" class="quiet small" id="camDone">Done</button><button type="button" class="shutter" id="camShoot" aria-label="Capture item"></button><span class="camcount"><b id="camCount">'+bulk.entries.length+'</b> taken</span></div><p class="muted small">Fill the frame with one item’s tooltip, hold steady, tap the button. Move to the next item and repeat.</p></div>';
+  }catch(error){toast('The camera isn’t available ('+(error.name==='NotAllowedError'?'permission was declined':error.message)+'). Use Take photo with camera instead.');return}
+  bulkZoom=1;
+  const track=bulkCam.getVideoTracks()[0],caps=track?.getCapabilities?.()||{};
+  bulkHwZoom=caps.zoom&&caps.zoom.max>1?caps.zoom:null;
+  panel.innerHTML='<div class="campanel"><div class="camview"><video id="camVideo" playsinline autoplay muted></video><div class="camflash" id="camFlash"></div></div><div class="camzoom" role="group" aria-label="Zoom">'+CAM_ZOOMS.map(z=>'<button type="button" class="quiet small'+(z===1?' on':'')+'" data-cam-zoom="'+z+'">'+z+'×</button>').join('')+'</div><div class="cambar"><button type="button" class="quiet small" id="camDone">Done</button><button type="button" class="shutter" id="camShoot" aria-label="Capture item"></button><span class="camcount"><b id="camCount">'+bulk.entries.length+'</b> taken</span></div><p class="muted small">Fill the frame with one item’s tooltip, hold steady, tap the button. Move to the next item and repeat.</p></div>';
   const v=$('camVideo');v.srcObject=bulkCam;
+  document.querySelectorAll('[data-cam-zoom]').forEach(b=>b.onclick=()=>setBulkZoom(Number(b.dataset.camZoom),track,v));
   $('bulkCam').hidden=true;document.querySelector('.bulkcapture')?.classList.add('camopen');
   $('camDone').onclick=()=>{stopBulkCamera();panel.innerHTML='';if($('bulkCam'))$('bulkCam').hidden=false;document.querySelector('.bulkcapture')?.classList.remove('camopen')};
   $('camShoot').onclick=async()=>{
     if(!v.videoWidth)return;
     if(bulk.entries.length>=BATCH_SIZE){toast('This batch is full ('+BATCH_SIZE+' photos). Tap Done, then Read.');return}
-    const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
+    const c=document.createElement('canvas'),r=digitalCrop(v.videoWidth,v.videoHeight,bulkHwZoom?1:bulkZoom);
+    c.width=r.w;c.height=r.h;c.getContext('2d').drawImage(v,r.x,r.y,r.w,r.h,0,0,r.w,r.h);
     const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92));if(!blob)return;
     const flash=$('camFlash');flash.classList.add('on');setTimeout(()=>flash.classList.remove('on'),160);
     navigator.vibrate?.(30);
     await bulkAddFiles([new File([blob],'item-'+(bulk.entries.length+1)+'.jpg',{type:'image/jpeg'})]);
   };
+}
+// Zoom for the in-app camera: real camera zoom where the browser offers it, otherwise a centre crop of the full-resolution frame
+const CAM_ZOOMS=[1,2,3,4];
+let bulkZoom=1,bulkHwZoom=null;
+function digitalCrop(w,h,zoom){const z=Math.max(1,zoom||1),cw=Math.round(w/z),ch=Math.round(h/z);return {x:Math.round((w-cw)/2),y:Math.round((h-ch)/2),w:cw,h:ch}}
+async function setBulkZoom(zoom,track,video){
+  bulkZoom=zoom;
+  document.querySelectorAll('[data-cam-zoom]').forEach(b=>b.classList.toggle('on',Number(b.dataset.camZoom)===zoom));
+  if(bulkHwZoom){
+    try{await track.applyConstraints({advanced:[{zoom:Math.min(bulkHwZoom.max,Math.max(bulkHwZoom.min,zoom))}]});video.style.transform='';return}
+    catch{bulkHwZoom=null}
+  }
+  video.style.transform=zoom>1?'scale('+zoom+')':'';
 }
 function stopBulkCamera(){if(bulkCam){bulkCam.getTracks().forEach(t=>t.stop());bulkCam=null}}
 $('modal').addEventListener('close',stopBulkCamera);
