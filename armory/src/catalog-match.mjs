@@ -131,7 +131,7 @@ export function separateAspects(item,catalog){
     const hit=p&&setLine(p);
     if(!hit){if(p&&p!==out.power)extra.push(p);continue}
     const v=readValue(hit.stat);
-    out.affixes.push({name:hit.set+': '+v.name,value:v.value,unit:v.unit,min:v.min,max:v.max,kind:'horadric',horadric:hit.set,greaterAffix:false,...(p.inactive?{inactive:true}:{}),sourceText:p.description});
+    out.affixes.push({name:hit.set+': '+v.name,value:v.value,unit:v.unit,min:v.min,max:v.max,kind:'horadric',horadric:hit.set,greaterAffix:false,sourceText:p.description});
     if(p===out.power)out.power=null;
   }
   if(!out.power&&extra.length)out.power={name:null,...extra.shift()};

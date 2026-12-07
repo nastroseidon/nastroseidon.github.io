@@ -1,8 +1,17 @@
 {
- "version": "0.29.1",
+ "version": "0.29.2",
  "date": "2026-12-07",
- "summary": "Scans keep aspect lines (gold star, coloured text) out of the affixes; Horadric Talisman set aspects marked active or inactive",
+ "summary": "Green Horadric Talisman set lines read as aspect lines; grey means the item is equipped",
  "entries": [
+  {
+   "version": "0.29.2",
+   "date": "2026-12-07",
+   "summary": "Green Horadric Talisman set lines read as aspect lines; grey means the item is equipped",
+   "details": [
+    "Green lines: a Horadric item's Talisman set line starts in green lettering while the item isn't equipped yet. Green was missed in 0.29.1: green text is now an aspect cue like gold, purple and cream, so a green line is never read as an affix, even without a star bullet.",
+    "Grey means equipped: 0.29.1 said a grey Talisman set line meant \"inactive until the 5-piece set is complete\". That was wrong: grey means the item is already equipped. The \"inactive\" mark is gone; the line is shown as \"Talisman set aspect\" whatever its colour, and Claude reading is told the same."
+   ]
+  },
   {
    "version": "0.29.1",
    "date": "2026-12-07",
@@ -81,16 +90,6 @@
     "Review before saving: each value is shown beside the saved one; changed values are ticked and can be corrected or unticked, values that match are greyed out. It warns when the sheet shows a different character's name, and offers to set the class when the sheet shows a different one. Other numbers on the side bar (for example Maximum Spirit, Lucky Hit Chance, Item Power) can be saved too and show under Character Stats as \"more from the character sheet\".",
     "How it reads: with \"Read items with Claude\" set up (Scan Item), Claude reads the photo, which copes with TV photos from across the room. Otherwise the phone or Mac reads the text on the device. Not available in the portable single-file edition.",
     "Class artwork: only the Necromancer had a card portrait, so Druid characters such as NerZhul (and every other class) showed a blank card with a faint symbol. Each class now has its own artwork: Druid (antlered wolf and world tree), Barbarian, Rogue, Sorcerer, Spiritborn, Paladin and Warlock. Class names are matched without regard to capital letters."
-   ]
-  },
-  {
-   "version": "0.23.0",
-   "date": "2026-12-07",
-   "summary": "Bulk scan uses the phone's own camera (with zoom) first; in-app camera gets zoom",
-   "details": [
-    "Phone camera first: the bulk scan capture step now leads with a large Take photo with camera button. It opens the phone's own camera app (on iPhone, the system camera), so you can pinch or tap the 2× / 3× lens to zoom in on a TV across the room. After Use Photo you come back to the batch and the button reads Take next photo (2 of 10), so you tap it once per item. The same applies to the season-end merge review.",
-    "Choose photos is second, with a tip: take all the shots in the Camera app first, then pick them in one go.",
-    "In-app camera is now a backup (\"Use in-app camera instead\") and has 1× / 2× / 3× / 4× zoom buttons. Where the browser exposes the camera's own zoom it uses that; otherwise it crops the centre of the full-resolution frame, so the saved photo is the zoomed view."
    ]
   }
  ]
