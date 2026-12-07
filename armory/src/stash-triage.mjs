@@ -1,10 +1,11 @@
 // Stash triage (browser + Node, pure): how full the shared stash is, and which scanned items are worth
-// keeping. Every item gets a current score and a potential score (the best it can reach with crafting)
-// for the character's own build, for every other saved build that can use it, and a general value for
-// any class. The tier decides the frame the item is shown in:
-//   'any'     · mythic-style frame: good for another saved build or class, or a strong item for anyone
-//   'build'   · legendary-style frame: good for this character's build
-//   'salvage' · muted: nothing saved can use it well, or better copies are already kept
+// keeping. Items are judged on their own merits: a general value for any class (widely wanted stats such as
+// main stats, crit chance and crit damage, how well they rolled, Greater Affixes, item power, rarity). Other
+// characters' builds are not compared (0.27.0). The character the scan is for still gets a build score.
+// The tier decides the frame the item is shown in:
+//   'any'     · mythic-style frame: good gear worth keeping (strong stats, high general value, or a Mythic)
+//   'build'   · legendary-style frame: not special on its own, but good for this character's build
+//   'salvage' · muted: neither
 // Scores use the same 0-100 build-fit grade as the rest of the app (src/item-grade.mjs).
 import {gradeItem,improvementPlan,affixQuality,affixKey,aspectMatch} from './item-grade.mjs';
 import {effectiveBuild} from './core.mjs';
@@ -45,25 +46,22 @@ export function openTab(items=[],preferred=null){
 }
 
 // ---------------------------------------------------------------- general value (any class)
-// Affixes nearly every build wants, and ones many builds use. Main stats count as "many" unless a saved
-// character's class uses that stat as its main stat: then they count as widely wanted. Everything else
-// counts a little (it still fills a slot on some build).
+// Affixes nearly every build wants, and ones many builds use. Main stats (Strength, Intelligence, Willpower,
+// Dexterity: each is the damage stat of two classes) count as widely wanted. Everything else counts a little
+// (it still fills a slot on some build).
 const PREMIUM=[/^critical strike chance$/,/^critical strike damage/,/^attack speed$/,/^cooldown reduction$/,/^maximum life$/,/^movement speed$/,/^resource cost reduction$/,/^(\d+ )?ranks? (to|of) /,/ranks? to all/,/^all stats$/];
-const USEFUL=[/^(strength|intelligence|dexterity|willpower)$/,/^armor$/,/^all resistance$/,/^lucky hit chance$/,/^vulnerable damage/,/^overpower damage/,/^damage reduction$/,/^maximum resource$/,/^resource generation$/,/^resource regeneration$/,/^life on hit$/,/^dodge chance$/,/^barrier generation$/,/^maximum evade/,/^evade charges$/];
+const USEFUL=[/^armor$/,/^all resistance$/,/^lucky hit chance$/,/^vulnerable damage/,/^overpower damage/,/^damage reduction$/,/^maximum resource$/,/^resource generation$/,/^resource regeneration$/,/^life on hit$/,/^dodge chance$/,/^barrier generation$/,/^maximum evade/,/^evade charges$/];
 // Each class's main (damage) stat, from game data (classes[].damageAttribute in Maxroll's data.min.json)
 export const MAIN_STAT={strength:['barbarian','paladin'],intelligence:['necromancer','sorcerer'],willpower:['druid','warlock'],dexterity:['rogue','spiritborn']};
 /** The classes that use this affix as their main stat ([] when it isn't a main stat). */
 const statKey=name=>affixKey(name).replace(/^[\d.,]+\s+/,'');
 export function mainStatClasses(name){return MAIN_STAT[statKey(name)]||[]}
-/**
- * How widely wanted an affix is (0-1). opts.classes: the classes of saved characters and builds; a main
- * stat one of them uses counts as widely wanted.
- */
-export function affixWorth(name,{classes=[]}={}){
+/** How widely wanted an affix is (0-1), for any class. */
+export function affixWorth(name){
   const k=affixKey(name);
   if(!k)return 0.2;
   if(PREMIUM.some(r=>r.test(k)))return 1;
-  if(mainStatClasses(name).some(c=>classes.includes(c)))return 1;
+  if(mainStatClasses(name).length)return 1;
   if(USEFUL.some(r=>r.test(k)))return 0.6;
   return 0.25;
 }
@@ -99,7 +97,7 @@ export function standoutStats(item,{classes=[]}={}){
     const main=mainStatClasses(a.name);
     if(worth<1&&!(a.greaterAffix&&worth>=0.6))continue;
     if(q.q<STANDOUT_Q&&!a.greaterAffix)continue;
-    out.push({name:a.name,value:a.value??null,roll:rollPct(q.roll),greaterAffix:Boolean(a.greaterAffix),mainStatFor:main,played:main.filter(c=>classes.includes(c))});
+    out.push({name:a.name,value:a.value??null,roll:rollPct(q.roll),greaterAffix:Boolean(a.greaterAffix),mainStatFor:main,played:main});
   }
   return out;
 }
@@ -109,7 +107,7 @@ export function describeStat(s){
   const bits=[];
   if(s.greaterAffix)bits.push('Greater Affix');
   if(s.roll!=null)bits.push(s.roll>=90?'top roll':s.roll+'% roll');
-  if(s.mainStatFor.length)bits.push('main stat for '+(s.played.length?s.played:s.mainStatFor).map(classWord).join(', '));
+  if(s.mainStatFor.length)bits.push('main stat for '+s.mainStatFor.map(classWord).join(', '));
   return s.name+(s.value!=null&&s.value!==''?' '+s.value:'')+(bits.length?' ('+bits.join(' · ')+')':'');
 }
 
@@ -117,7 +115,6 @@ export function describeStat(s){
  * How good an item is for any class, without a build: its affixes (how widely wanted, how well rolled),
  * Greater Affixes, item power and rarity. Potential: the weakest affix enchanted into a widely wanted one
  * at a top roll (Mythic Uniques can't be enchanted, and Greater Affixes are kept).
- * opts.classes: classes of saved characters and builds (their main stats count as widely wanted).
  * @returns {score, potential, notes[], standouts[]}
  */
 export function generalValue(item,opts={}){
@@ -220,7 +217,7 @@ export const WORTH_SWAP_AT=40;   // beating the equipped item only counts from t
 export const GENERAL_KEEP_AT=70;  // general value worth keeping for some class
 export const GENERAL_POTENTIAL_AT=80;
 export const TIER_ORDER={any:0,build:1,salvage:2};
-export const TIER_LABEL={any:'Keep · good for any build',build:'Keep · good for this build',salvage:'Salvage'};
+export const TIER_LABEL={any:'Keep · good gear',build:'Keep · this build',salvage:'Salvage'};
 // Bulk scans (and the season-end merge review) take at most this many photos per batch
 export const BATCH_SIZE=10;
 
@@ -230,109 +227,92 @@ const fitsWell=f=>f.score>=GOOD_AT||f.score>=WORTH_SWAP_AT&&f.potential>=POTENTI
 const goodFit=f=>!f.redundant&&fitsWell(f);
 
 /**
- * Rate a batch of scanned items.
+ * Rate a batch of scanned items. Items are judged on their own merits (general value: widely wanted stats,
+ * roll quality, Greater Affixes, item power, rarity), not on whether some other character's build could use
+ * them. Only the character the scan is for (when there is one) gets a build score.
  * @param items       the scanned items (not saved yet, or saved: they are left out of the competition)
- * @param character   the character whose build is "this build"
- * @param builds      every saved build (all classes)
- * @param characters  every character (names for "good for X", and what they wear)
- * @param stashItems  items already kept in the same stash: better copies make an item redundant
- * @param allItems    every saved item (to find what characters wear)
+ * @param character   the character whose build is "this build" (null for the season-end merge review)
+ * @param builds      saved builds (only the character's active build is used)
+ * @param characters  saved characters (unused for rating; kept for callers)
+ * @param stashItems  items already kept in the same stash: better copies for this build make an item redundant
+ * @param allItems    every saved item (to find what the character wears)
  * @param codex       Codex of Power entries ({name, unlocked, actualRoll}) for the aspect advice
- * Without a character (season-end merge), every saved build counts equally and nothing is "this build".
- * @returns [{item, tier, suggestion:'keep'|'salvage', current, potential, thisBuild, others[], general,
- *            strongStats, aspect:{name,users[],codex:'missing'|'better'|'have'}|null,
- *            equipped:{name,score,delta}|null, reasons[]}] in the input order
+ * @returns [{item, tier, suggestion:'keep'|'salvage', current, potential, basis, thisBuild, general,
+ *            strongStats, aspect:{name,codex:'missing'|'better'|'have',roll}|null,
+ *            equipped:{slot,name,score,delta}|null, reasons[]}] in the input order
  */
-export function triageItems({items=[],character=null,builds=[],characters=[],stashItems=[],allItems=[],ctx={},codex=null}={}){
+export function triageItems({items=[],character=null,builds=[],stashItems=[],allItems=[],ctx={},codex=null}={}){
   const thisBuildId=character?.activeBuildId||null;
-  const classes=playedClasses(characters,builds);
+  const active=thisBuildId?builds.find(b=>b.id===thisBuildId)||null:null;
+  const mine=active?[active]:[];
   const codexList=codex||ctx.codex||[];
-  const nameOf=b=>{const who=characters.find(c=>c.id===b.characterId);return (who?who.name+' · ':'')+b.buildName+(b.variantName?' · '+b.variantName:'')};
   const fitCache=new Map();
-  const fitsOf=it=>{const k=it.id||it;if(!fitCache.has(k))fitCache.set(k,buildFits(it,builds,ctx));return fitCache.get(k)};
+  const fitOf=it=>{const k=it.id||it;if(!fitCache.has(k))fitCache.set(k,buildFits(it,mine,ctx)[0]||null);return fitCache.get(k)};
   const batchIds=new Set(items.map(i=>i.id).filter(Boolean));
-  // What each build's character wears, plus what is kept in the stash, compete with the batch
-  const worn=builds.flatMap(b=>{const c=characters.find(x=>x.id===b.characterId);return Object.values(c?.equipment||{}).map(id=>allItems.find(i=>i.id===id)).filter(Boolean)});
+  // What this character wears, plus what is kept in the stash, compete with the batch for this build
+  const worn=Object.values(character?.equipment||{}).map(id=>allItems.find(i=>i.id===id)).filter(Boolean);
   const competitors=[...new Map([...stashItems,...worn].filter(i=>!batchIds.has(i.id)).map(i=>[i.id,i])).values()];
-  const rated=items.map(item=>({item,fits:fitsOf(item),general:generalValue(item,{classes})}));
-  // Redundant for a build: enough better items of the same kind already kept or worn (or earlier in the batch)
+  const rated=items.map(item=>({item,fit:fitOf(item),general:generalValue(item)}));
+  // Redundant for this build: enough better items of the same kind already kept or worn (or earlier in the batch)
   for(const r of rated){
-    for(const f of r.fits){
-      const allowed=keepCount(f.family),mine=value(f);
-      let better=0;
-      for(const other of competitors){
-        if(triFamily(other.slot)!==f.family)continue;
-        const of=fitsOf(other).find(x=>x.buildId===f.buildId);
-        if(of&&value(of)>mine)better++;
-      }
-      for(const o of rated){
-        if(o===r)continue;
-        const of=o.fits.find(x=>x.buildId===f.buildId&&x.family===f.family);
-        if(of&&(value(of)>mine||value(of)===mine&&rated.indexOf(o)<rated.indexOf(r)))better++;
-      }
-      f.better=better;f.redundant=better>=allowed;
+    const f=r.fit;if(!f)continue;
+    const mineV=value(f);let better=0;
+    for(const other of competitors){
+      if(triFamily(other.slot)!==f.family)continue;
+      const of=fitOf(other);if(of&&value(of)>mineV)better++;
     }
+    for(const o of rated){
+      if(o===r||!o.fit||o.fit.family!==f.family)continue;
+      if(value(o.fit)>mineV||value(o.fit)===mineV&&rated.indexOf(o)<rated.indexOf(r))better++;
+    }
+    f.better=better;f.redundant=better>=keepCount(f.family);
   }
-  const active=character?builds.find(b=>b.id===thisBuildId):null;
   const activeEff=active?effectiveBuild(active):null;
-  return rated.map(({item,fits,general})=>{
-    const thisBuild=fits.find(f=>f.buildId===thisBuildId)||null;
-    const others=fits.filter(f=>f.buildId!==thisBuildId).sort((a,b)=>value(b)-value(a)).map(f=>({...f,label:nameOf(f)}));
+  return rated.map(({item,fit:thisBuild,general})=>{
     // Against what the character wears right now (active stage only)
     let equipped=null;
     if(activeEff&&character){
       for(const slot of slotsFor(item.slot).flatMap(s=>s==='charm1'?CHARMS:[s])){
         const t=triTarget(activeEff,slot);if(!t)continue;
         const cur=allItems.find(i=>i.id===character.equipment?.[slot])||null;
-        const mine=gradeItem(item,t)?.score;if(mine==null)continue;
-        const theirs=cur?gradeItem(cur,t)?.score??0:0,delta=mine-theirs;
+        const score=gradeItem(item,t)?.score;if(score==null)continue;
+        const theirs=cur?gradeItem(cur,t)?.score??0:0,delta=score-theirs;
         if(!equipped||delta>equipped.delta)equipped={slot,name:cur?.name||null,score:cur?theirs:null,delta};
       }
     }
     const reasons=[];
     const beats=Boolean(equipped&&equipped.delta>=3&&!thisBuild?.redundant&&(thisBuild?.score??0)>=WORTH_SWAP_AT);
     const thisGood=Boolean(thisBuild&&goodFit(thisBuild))||beats;
-    const goodOthers=others.filter(goodFit);
     const mythic=/mythic/i.test(item.rarity||'');
-    // Strong stats (e.g. main stat, crit chance and crit damage, all well rolled) are worth setting aside for
-    // some build, unless every saved build that could wear the item already has better copies kept or worn
+    // Good gear on its own: a Mythic, a high general value, or two or more strong stats (e.g. a high main stat
+    // with crit chance and crit damage, all well rolled)
     const standouts=general.standouts||[];
-    const allCovered=fits.length>0&&fits.filter(fitsWell).length>0&&fits.filter(fitsWell).every(f=>f.redundant);
-    const strongStats=standouts.length>=STRONG_STATS_AT&&!allCovered;
+    const strongStats=standouts.length>=STRONG_STATS_AT;
     const scoreHigh=mythic||general.score>=GENERAL_KEEP_AT||general.potential>=GENERAL_POTENTIAL_AT;
-    // Strong stats move an item to the any-build frame only when this build has no use for it
-    const generalHigh=scoreHigh||strongStats&&!thisGood;
-    if(goodOthers.length)reasons.push('Good for '+goodOthers.slice(0,2).map(f=>f.label+' ('+f.score+(f.potential>f.score?' → '+f.potential:'')+')').join(', ')+(goodOthers.length>2?' and '+(goodOthers.length-2)+' more':''));
-    if(mythic)reasons.push('Mythic Unique: worth keeping for any class');
+    const generalHigh=scoreHigh||strongStats;
+    if(mythic)reasons.push('Mythic Unique: worth keeping');
     else if(strongStats)reasons.push('Strong stats: '+standouts.map(describeStat).join(', '));
-    else if(scoreHigh)reasons.push('Strong for any class: general value '+general.score+(general.potential>general.score?' → '+general.potential:''));
+    else if(scoreHigh)reasons.push('Good gear: general value '+general.score+(general.potential>general.score?' → '+general.potential:''));
     if(beats)reasons.push('Beats the equipped '+(equipped.name||'(empty slot)')+' by '+equipped.delta+' for this build');
     else if(thisBuild&&goodFit(thisBuild))reasons.push('Good for this build ('+thisBuild.score+(thisBuild.potential>thisBuild.score?' → '+thisBuild.potential+' with crafting':'')+')');
-    if(thisBuild?.redundant&&fitsWell(thisBuild))reasons.push(thisBuild.better+' better '+familyLabel(thisBuild.family)+' already kept or worn for this build');
-    const tier=goodOthers.length||generalHigh?'any':thisGood?'build':'salvage';
-    // The legendary aspect: which saved builds use it, and whether extracting it improves the Codex
+    if(!generalHigh&&thisBuild?.redundant&&fitsWell(thisBuild))reasons.push(thisBuild.better+' better '+familyLabel(thisBuild.family)+' already kept or worn for this build');
+    const tier=generalHigh?'any':thisGood?'build':'salvage';
+    // The legendary aspect: worth extracting when the Codex doesn't have it, or has a lower roll
     let aspect=null;
-    const users=aspectUsers(item,builds);
-    if(users.length){
-      const name=users[0].aspect,entry=codexList.find(c=>c.unlocked!==false&&affixKey(c.name)===affixKey(name));
+    const aspectName=item.power?.name&&!/unique|mythic/i.test(item.rarity||'')?item.power.name:aspectUsers(item,builds)[0]?.aspect||null;
+    if(aspectName){
+      const entry=codexList.find(c=>c.unlocked!==false&&affixKey(c.name)===affixKey(aspectName));
       const r=affixQuality({value:item.power?.value,min:item.power?.min,max:item.power?.max}).roll;
-      const mine=r==null?null:Math.round(r*100),theirs=triNum(entry?.actualRoll);
-      const status=!entry?'missing':mine!=null&&theirs!=null&&mine>theirs?'better':'have';
-      aspect={name,users:users.map(u=>({...u,label:nameOf(u)})),codex:status,roll:mine};
-      const who=aspect.users.slice(0,2).map(u=>u.label).join(', ')+(users.length>2?' and '+(users.length-2)+' more':'');
-      if(status==='missing')reasons.push(name+' is used by '+who+' and isn’t in your Codex yet: extract it at the Occultist'+(tier==='salvage'?' before salvaging':''));
-      else if(status==='better')reasons.push(name+' rolls higher here ('+mine+'%) than your Codex ('+theirs+'%): extract it'+(tier==='salvage'?' before salvaging':'')+' · used by '+who);
+      const roll=r==null?null:Math.round(r*100),theirs=triNum(entry?.actualRoll);
+      const status=!entry?'missing':roll!=null&&theirs!=null&&roll>theirs?'better':'have';
+      aspect={name:aspectName,codex:status,roll};
+      if(status==='missing')reasons.push(aspectName+' isn’t in your Codex yet: extract it at the Occultist'+(tier==='salvage'?' before salvaging':''));
+      else if(status==='better')reasons.push(aspectName+' rolls higher here ('+roll+'%) than your Codex ('+theirs+'%): extract it'+(tier==='salvage'?' before salvaging':''));
     }
-    if(tier==='salvage'){
-      const covered=others.filter(f=>f.redundant&&fitsWell(f));
-      if(!fits.length)reasons.push('No saved build has a target for this slot that this item can fill');
-      else if(covered.length)reasons.push('Better copies are already kept for '+covered.map(f=>f.label).join(', '));
-      else if(!(thisBuild?.redundant&&fitsWell(thisBuild)))reasons.push('Low fit for every saved build: best '+Math.max(...fits.map(f=>f.score))+' now, '+Math.max(...fits.map(value))+' after crafting');
-    }
-    // The headline scores: this build when it can use the item, else the best other build, else general
-    // (an item kept only for its stats or as a Mythic shows its general value instead of a weak build score)
-    const head=thisGood?thisBuild:goodOthers[0]||(generalHigh?null:thisBuild||others[0])||null;
-    return {item,tier,suggestion:tier==='salvage'?'salvage':'keep',current:head?head.score:general.score,potential:head?head.potential:general.potential,basis:head?(head===thisBuild?'this build':head.label):'any class',thisBuild,others,general,strongStats,aspect,equipped,reasons};
+    if(tier==='salvage'&&!(thisBuild?.redundant&&fitsWell(thisBuild)))reasons.push('Not strong enough to keep: general value '+general.score+(general.potential>general.score?' → '+general.potential+' after crafting':'')+(standouts.length?', one strong stat':', no strong stats'));
+    // The headline scores: this build when it is kept for this build, else the general value
+    const head=!generalHigh&&thisGood?thisBuild:null;
+    return {item,tier,suggestion:tier==='salvage'?'salvage':'keep',current:head?head.score:general.score,potential:head?head.potential:general.potential,basis:head?'this build':'general value',thisBuild,general,strongStats,aspect,equipped,reasons};
   });
 }
 const familyLabel=f=>f==='ring'?'rings':f==='charm'?'charms':({helm:'helms',chest:'chest armors',gloves:'gloves',pants:'pants',boots:'boots',amulet:'amulets',weapon:'weapons',offhand:'off-hands'}[f]||f+' items');
