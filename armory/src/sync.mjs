@@ -1,12 +1,12 @@
 // Sync with a private GitHub repository the user owns: armory/state.json plus armory/images/*.
 // Each sync is one commit made with GitHub's Git Data API and a fast-forward ref update, so two
 // devices syncing at once can't overwrite each other: the loser re-reads, merges and tries again.
-// Merging is three-way per record (characters, builds, items, history, codex, crafting rules) against
+// Merging is three-way per record (characters, builds, items, history, codex, crafting rules, Claude API usage) against
 // the last state this device synced, so edits on the phone and the Mac combine instead of replacing.
 
 export const DATA_PATH='armory/state.json';
 export const IMAGE_DIR='armory/images/';
-const KEYS={characters:r=>r?.id,builds:r=>r?.id,items:r=>r?.id,history:r=>r?.id,craftingRules:r=>r?.id,codex:r=>r?.name?(r.characterId||'')+'|'+r.name:null};
+const KEYS={characters:r=>r?.id,builds:r=>r?.id,items:r=>r?.id,history:r=>r?.id,craftingRules:r=>r?.id,apiUsage:r=>r?.id,apiFunding:r=>r?.id,codex:r=>r?.name?(r.characterId||'')+'|'+r.name:null};
 
 const json=v=>v===undefined?undefined:JSON.stringify(v);
 const stamp=r=>Date.parse(r?.updatedAt||r?.at||r?.createdAt||'')||0;
@@ -32,7 +32,7 @@ function mergeList(name,base,local,remote,prefer,conflicts){
   const order=[...new Set([...(local||[]).map(key),...(remote||[]).map(key)])];
   const out=[];
   for(const k of order){const v=pick(B.get(k),L.get(k),R.get(k),prefer,()=>conflicts.push({collection:name,id:k}));if(v!==undefined)out.push(v)}
-  if(name==='history')out.sort((a,b)=>stamp(a)-stamp(b));
+  if(name==='history'||name==='apiUsage'||name==='apiFunding')out.sort((a,b)=>stamp(a)-stamp(b));
   return out;
 }
 

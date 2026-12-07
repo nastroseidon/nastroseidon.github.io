@@ -72,7 +72,9 @@ export function buildRequest({imageBase64,mediaType,knownAffixes=[],model=DEFAUL
   };
 }
 
-async function post(body,{apiKey,fetchImpl=globalThis.fetch,browser=false,signal}={}){
+// onUsage(usage, model): called for every answer Claude bills (src/api-usage.mjs keeps the tally), also when
+// the answer is then rejected here (refusal, cut off). Error answers (4xx/5xx) aren't billed and aren't reported.
+async function post(body,{apiKey,fetchImpl=globalThis.fetch,browser=false,signal,onUsage}={}){
   if(!apiKey)throw new Error('No Anthropic API key set');
   const headers={'content-type':'application/json','x-api-key':apiKey,'anthropic-version':API_VERSION};
   if(browser)headers['anthropic-dangerous-direct-browser-access']='true';
@@ -88,16 +90,19 @@ async function post(body,{apiKey,fetchImpl=globalThis.fetch,browser=false,signal
       :'Claude answered with an error: '+message);
     err.status=response.status;throw err;
   }
+  if(data?.usage){try{onUsage?.(data.usage,data.model||body.model)}catch{}}
   return data;
 }
 
 /** Send the request. Browser calls need the direct-access header (the viewer's own key, on their own device). */
 export async function callClaude(body,options={}){
   const data=await post(body,options);
-  if(data.stop_reason==='refusal')throw new Error('Claude declined to read this image');
-  if(data.stop_reason==='max_tokens')throw new Error('Claude’s answer was cut off');
+  // A billed answer that can't be used still carries its usage, so the server can pass it on to the app
+  const fail=message=>Object.assign(new Error(message),{usage:data.usage,model:data.model||body.model});
+  if(data.stop_reason==='refusal')throw fail('Claude declined to read this image');
+  if(data.stop_reason==='max_tokens')throw fail('Claude’s answer was cut off');
   const text=(data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');
-  let parsed;try{parsed=JSON.parse(text)}catch{throw new Error('Claude returned an answer that is not item data')}
+  let parsed;try{parsed=JSON.parse(text)}catch{throw fail('Claude returned an answer that is not item data')}
   return {reading:parsed,usage:data.usage,model:data.model};
 }
 
