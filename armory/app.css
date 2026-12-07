@@ -428,3 +428,17 @@ input.invalid,.affixedit input.invalid{border-color:var(--red);box-shadow:0 0 0 
 .sheetpick{gap:10px;margin:12px 0}.sheetpick .filebtn{flex:1 1 200px;justify-content:center;text-align:center}
 .sheettable{width:100%;border-collapse:collapse;font-size:.86rem}.sheettable th{text-align:left;color:var(--muted);font-weight:500;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;padding:4px 6px}.sheettable td{padding:5px 6px;border-top:1px solid #ffffff12;vertical-align:middle}.sheettable tr.same{opacity:.55}.sheettable tr.changed td:nth-child(4) input{border-color:var(--gold)}.sheettable .sheetvalue{width:100%;min-width:90px;background:#0000004d;border:1px solid var(--line);color:var(--text);padding:5px 7px}.sheettable td:first-child{width:28px}
 .sheetother{margin:12px 0}.sheetother summary{cursor:pointer;color:var(--gold)}
+/* 0.25.0 Scan Character (stats + equipped gear) and equip from a scan */
+.tdecide.four{grid-template-columns:repeat(4,1fr)}
+.tdecide button.on.td-equip{background:#6b4a22;color:#fff}
+.equipnote{margin:6px 0 8px;padding:6px 9px;border-left:3px solid var(--gold);background:#2d2119}.equipnote.warn{border-left-color:var(--orange);color:#f0c9a5}
+.equipbox{border:1px solid #8b6145;background:#2e2219;padding:10px 12px;margin:0 0 12px;font-size:.86rem}.equipbox p{margin:0 0 6px}.equipbox .field{margin:0}
+.field.inline{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:.84rem}.field.inline select{width:auto}
+.takeoff{margin:-4px 0 12px;color:var(--muted)}
+.scanchoices{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.scanchoice{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:16px;min-height:132px;border:1px solid #7a5747;border-radius:4px;background:linear-gradient(150deg,#3a2822,#211819);color:var(--text)}
+.scanchoice strong{font:600 1.08rem Cinzel,Georgia,serif;color:var(--gold2)}.scanchoice span{font-size:.84rem;color:#dccbbf}.scanchoice small{margin-top:auto;color:var(--muted);font-size:.74rem}
+.scanchoice.next{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}.scanchoice:hover{border-color:var(--gold2)}
+.notice.good{border-color:#5e8b68;background:#1f2d21;color:#cfe8d3}
+.empty button{margin-left:6px;margin-top:6px}
+@media(max-width:650px){.scanchoices{grid-template-columns:1fr}.scanchoice{min-height:0}}

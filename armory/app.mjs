@@ -14,6 +14,7 @@ import {stashScan,bestUses} from './src/stash-scan.mjs';
 import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDecision,retryRead,RECOVERY_KEY} from './src/storage-guard.mjs';
 import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
 import {findUpgradeMatches,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
+import {assignEquipSlots,isEquippedOn} from './src/equip-plan.mjs';
 import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
 import {compareVersions,updateInfo} from './src/updates.mjs';
 import {importSavedGuide} from './src/importers/guide-pages.mjs';
@@ -462,7 +463,7 @@ function renderDashboard(){
   const queueBody=q.length?needGroups.map(([label,test])=>{const list=indexedNeeds.filter(({x})=>test(x));if(!list.length)return '';const kinds=[...new Set(list.map(({x})=>kindOf(x)))];return '<section class="needgroup '+kinds.map(k=>'has-'+k).join(' ')+'"><h3 class="listgroup">'+esc(label)+' <span>'+list.length+'</span></h3>'+list.map(({x,i})=>needHtml(x,i)).join('')+'</section>'}).join(''):'';
   const notice='<div class="notice dashnotice">'+(c.buildReviewRequired?'Season rollover recorded: review seasonal powers, skills and saved build requirements for Eternal. ':'')+'Build targets and farming routes follow this saved profile. Check its source status and game version before investing materials.</div>';
   const tabs=dashTabsHtml([['needs','Needs',q.length],['farm','Farm',null],['gear','Gear',gear.length],['talisman','Talisman',talisman.length],['stats','Stats',null],['build','Build',null]]);
-  return '<div class="page dash dash-filter-'+needFilter+'"><div class="eyebrow">'+esc(c.classId)+' · '+esc(poolLabel(c))+' · '+esc(b?.stage||'No stage')+'</div><div class="heading"><div><h1>'+esc(c.name)+'</h1><p class="lead">Current build: <strong>'+esc(b?.name||'None')+'</strong> · Shared stash: '+esc(poolLabel(c))+'</p><p class="lead">Level '+fmt(c.level)+' · Paragon '+fmt(c.paragon)+' · '+esc(c.patch||'Patch unverified')+' · '+completion(c)+'% target slots ready</p></div><div class="headingcontrols">'+button('Scan Stats','scan-stats',c.id,'quiet')+button('Edit Stats','edit-stats',c.id,'quiet')+button('Switch Build','switch-build',c.id,'secondary')+button('Share','share-character',c.id,'quiet')+button('Scan New Drop','scan-item',c.id,'primary')+'</div></div>'+changesStrip(c)+seasonPanel(c)+fitPanel(c)+notice+tabs+'<div class="four">'+panel('Missing & Upgrades','Highest impact first',stashUpgradesHtml(c,b)+(q.length?needFiltersHtml(counts):'')+(queueBody||'<div class="empty">'+(Object.keys(b?.slots||{}).length?'No open targets.':'Equipment targets have not been imported for this variant.')+'</div>'),'needs')+panel('Character Stats','Snapshot and progression',stats+'<p class="muted" style="font-size:.73rem">Stats snapshot: '+esc(c.statsSnapshot||'not recorded')+'</p>','stats')+panel('Equipped Gear','Equipment and jewelry in priority order',gear.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'gear')).join('')||'<div class="empty">No equipped gear.</div>','gear')+panel('Talisman','Seal and Charms in priority order',talisman.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'talisman')).join('')||'<div class="empty">No Talisman recorded.</div>','talisman')+'</div><section class="dashtab dashfarm sectionbox'+(dashTab==='farm'?' on':'')+'" data-tab="farm"><div class="eyebrow">FARMING GUIDE</div><h2>Where to find what you need</h2>'+farmHtml(c,b)+'</section><div class="dashtab dashbuild'+(dashTab==='build'?' on':'')+'" data-tab="build">'+notice.replace('notice dashnotice','notice buildnotice')+'<section class="sectionbox"><h2>Build source & state</h2><p>'+esc(b?.sourceStatus||'No build source recorded')+'</p><div class="toolbar">'+button('Edit Build Targets','edit-build',b?.id||'','secondary')+button('Refresh Build','refresh-build',b?.id||'','quiet')+'</div></section>'+progressionSummary(c)+dashboardExtras(c,b)+'</div></div>';
+  return '<div class="page dash dash-filter-'+needFilter+'"><div class="eyebrow">'+esc(c.classId)+' · '+esc(poolLabel(c))+' · '+esc(b?.stage||'No stage')+'</div><div class="heading"><div><h1>'+esc(c.name)+'</h1><p class="lead">Current build: <strong>'+esc(b?.name||'None')+'</strong> · Shared stash: '+esc(poolLabel(c))+'</p><p class="lead">Level '+fmt(c.level)+' · Paragon '+fmt(c.paragon)+' · '+esc(c.patch||'Patch unverified')+' · '+completion(c)+'% target slots ready</p></div><div class="headingcontrols">'+button('Scan Character','scan-character',c.id,'secondary')+button('Edit Stats','edit-stats',c.id,'quiet')+button('Switch Build','switch-build',c.id,'secondary')+button('Share','share-character',c.id,'quiet')+button('Scan New Drop','scan-item',c.id,'primary')+'</div></div>'+changesStrip(c)+seasonPanel(c)+fitPanel(c)+notice+tabs+'<div class="four">'+panel('Missing & Upgrades','Highest impact first',stashUpgradesHtml(c,b)+(q.length?needFiltersHtml(counts):'')+(queueBody||'<div class="empty">'+(Object.keys(b?.slots||{}).length?'No open targets.':'Equipment targets have not been imported for this variant.')+'</div>'),'needs')+panel('Character Stats','Snapshot and progression',stats+'<p class="muted" style="font-size:.73rem">Stats snapshot: '+esc(c.statsSnapshot||'not recorded')+'</p>','stats')+panel('Equipped Gear','Equipment and jewelry in priority order',gear.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'gear')).join('')||'<div class="empty">No equipped gear.'+(EDITION==='portable'?'':' '+button('Scan equipped gear','scan-gear',c.id,'quiet small'))+'</div>','gear')+panel('Talisman','Seal and Charms in priority order',talisman.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'talisman')).join('')||'<div class="empty">No Talisman recorded.</div>','talisman')+'</div><section class="dashtab dashfarm sectionbox'+(dashTab==='farm'?' on':'')+'" data-tab="farm"><div class="eyebrow">FARMING GUIDE</div><h2>Where to find what you need</h2>'+farmHtml(c,b)+'</section><div class="dashtab dashbuild'+(dashTab==='build'?' on':'')+'" data-tab="build">'+notice.replace('notice dashnotice','notice buildnotice')+'<section class="sectionbox"><h2>Build source & state</h2><p>'+esc(b?.sourceStatus||'No build source recorded')+'</p><div class="toolbar">'+button('Edit Build Targets','edit-build',b?.id||'','secondary')+button('Refresh Build','refresh-build',b?.id||'','quiet')+'</div></section>'+progressionSummary(c)+dashboardExtras(c,b)+'</div></div>';
 }
 // ----- Removing items: one at a time (Remove on each row and in the item view), or several with Select.
 // Nothing is lost by accident: Undo on the toast puts them back exactly (photos too), and the last
@@ -739,7 +740,7 @@ function characterForm(id=null){
   const form=$('characterForm'),toggleSeason=()=>{form.elements.season.disabled=form.elements.realm.value==='eternal'};form.elements.realm.onchange=toggleSeason;toggleSeason();
   $('characterForm').onsubmit=async e=>{
     e.preventDefault();const f=new FormData(e.target),fields=Object.fromEntries(f);fields.level=fields.level===''?null:Number(fields.level);fields.paragon=fields.paragon===''?null:Number(fields.paragon);
-    try{if(c?.realm==='seasonal'&&fields.realm==='eternal'){rolloverDialog(c.season);return}if(c){state=editCharacter(state,c.id,fields)}else{state=createCharacter(state,fields);selectedId=state.characters.at(-1).id}await save();closeModal();render()}catch(error){toast(error.message)}
+    try{if(c?.realm==='seasonal'&&fields.realm==='eternal'){rolloverDialog(c.season);return}if(c){state=editCharacter(state,c.id,fields)}else{state=createCharacter(state,fields);selectedId=state.characters.at(-1).id}await save();closeModal();if(!c)view='dashboard';render();if(!c&&EDITION!=='portable')characterScanDialog(selectedId,{fresh:true})}catch(error){toast(error.message)}
   };
 }
 function statsForm(){
@@ -748,11 +749,30 @@ function statsForm(){
   openModal('Character Statistics',c.name+' · EDIT','<div class="toolbar sheetscanbar"><button type="button" class="secondary" data-action="scan-stats" data-id="'+esc(c.id)+'">Scan character sheet</button><small class="muted">Fill these from a photo of the in-game Character screen</small></div>'+body);
   $('statsForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);c.stats||={};for(const [k,v] of f)c.stats[k]=v===''?null:Number.isFinite(Number(v))?Number(v):v;c.level=c.stats.level;c.paragon=c.stats.paragon;c.statsSnapshot=new Date().toISOString();c.updatedAt=c.statsSnapshot;await save();closeModal();render()};
 }
+// ----- Scan Character: one place for the character's stats (photo of the Character screen) and equipped gear
+// (a photo of each item's tooltip). Offered right after a character is created, and any time from the dashboard.
+function characterScanDialog(id,{fresh=false,done=null,equipped=0,kept=0}={}){
+  const c=state.characters.find(x=>x.id===id)||char();if(!c)return;selectedId=c.id;
+  const worn=Object.values(c.equipment||{}).filter(Boolean).length;
+  const when=v=>v&&!/^Stale|^Review/.test(v)&&!Number.isNaN(Date.parse(v))?new Date(v).toLocaleDateString(undefined,{month:'short',day:'numeric'}):null;
+  const statsWhen=when(c.statsSnapshot),gearWhen=when(c.gearSnapshot);
+  const doneNote=done==='stats'?'<div class="notice good">✓ Stats saved. Now the gear, or Done.</div>':done==='gear'?'<div class="notice good">✓ '+(equipped?equipped+' item'+(equipped===1?'':'s')+' equipped':'Gear checked')+(kept?', '+kept+' kept in the stash':'')+'.</div>':'';
+  const card=(action,title,text,meta,primary)=>'<button type="button" class="scanchoice'+(primary?' next':'')+'" data-charscan="'+action+'"><strong>'+title+'</strong><span>'+text+'</span><small>'+meta+'</small></button>';
+  openModal(fresh?'Scan '+c.name+' now?':'Scan Character',c.name+' · SCAN CHARACTER',doneNote
+    +(fresh?'<p>Fill in '+esc(c.name)+' from the game instead of typing: take photos of the TV or choose screenshots. You can do this any time later from <strong>Scan Character</strong> on the dashboard.</p>':'<p>Update '+esc(c.name)+' from the game whenever you like. Each step shows what was read before anything is saved.</p>')
+    +'<div class="scanchoices">'
+    +card('stats','1 · Stats','A photo of the <b>Character</b> screen with the Materials &amp; Stats side bar.',statsWhen?'Last scanned '+esc(statsWhen):'Not scanned yet',done!=='stats'&&done!=='gear')
+    +card('gear','2 · Equipped gear','One photo per item: open each equipped item’s tooltip on the Character screen. Each is equipped in its slot.',worn+' item'+(worn===1?'':'s')+' recorded'+(gearWhen?' · last scanned '+esc(gearWhen):''),done==='stats')
+    +'</div><p class="muted small">Tip: <b>Take photo with camera</b> opens your phone’s own camera, so you can zoom in on the TV.</p>'
+    +'<div class="toolbar"><button type="button" class="quiet" id="charScanDone">'+(fresh?'Skip for now':'Done')+'</button></div>');
+  document.querySelectorAll('[data-charscan]').forEach(b=>b.onclick=()=>b.dataset.charscan==='stats'?sheetScanDialog({fromHub:true}):gearScanDialog(c.id,{fromHub:true}));
+  $('charScanDone').onclick=()=>{closeModal();render()};
+}
 // ----- Scan the character sheet (src/character-sheet.mjs): a photo of the Character screen and its stats side
 // bar updates the saved stats after a review. Claude reads it when set up, else on-device text recognition.
 let sheetScan=null;
-function sheetScanDialog(){
-  const c=char();if(!c)return;sheetScan={characterId:c.id};
+function sheetScanDialog({fromHub=false}={}){
+  const c=char();if(!c)return;sheetScan={characterId:c.id,fromHub};
   if(EDITION==='portable'){toast('Scanning the character sheet runs in the local server and web editions. Use Edit Stats here.');return}
   openModal('Scan Character Sheet',c.name+' · STATS','<p>Open the <strong>Character</strong> screen in game with the stats side bar showing (Materials &amp; Stats), then take a photo of the TV or choose a screenshot. You can zoom in with your phone’s camera. Nothing is saved until you review it.</p>'
     +'<div class="toolbar sheetpick"><label class="primary filebtn"><input id="sheetShot" type="file" accept="image/*" capture="environment">Take photo with camera</label><label class="secondary filebtn"><input id="sheetFile" type="file" accept="image/*">Choose a screenshot</label></div>'
@@ -803,7 +823,9 @@ async function readSheetPhoto(file){
     const keys=f.getAll('keep');if(!keys.length&&!f.has('setClass')&&!f.has('keepOther')){toast('Nothing ticked to save');return}
     for(const k of keys){const raw=String(f.get('v_'+k)??'').trim();sheet.values[k]=k==='resistances'?raw:(sheetNumber(raw)??sheet.values[k])}
     const next=applySheet(c,sheet,keys,{keepOther:f.has('keepOther'),setClass:f.has('setClass')});
-    Object.assign(c,next);await save();closeModal();render();toast('Stats updated from the character sheet');
+    Object.assign(c,next);await save();
+    if(sheetScan?.fromHub){render();characterScanDialog(c.id,{done:'stats'});return}
+    closeModal();render();toast('Stats updated from the character sheet');
   };
 }
 function switchBuildForm(){
@@ -920,6 +942,7 @@ async function cropToItem(file,bbox){
   }catch{return null}
 }
 let rescanId=null;   // set when the scan is a re-scan of a saved item after upgrading it in game
+let scanPrevTo='stash';   // single scan: where the item it replaces goes when the scan is equipped (stash or salvaged)
 // Where a scan was started (a build, the dashboard, the stash…): after saving, ignoring or salvaging the
 // item the app goes back there instead of jumping to the stash.
 let scanOrigin=null;
@@ -1297,7 +1320,8 @@ function scanGrade(){
   const extras=(g?.extras||[]).map(a=>'<li>'+esc(a.name)+' '+esc(a.value??'')+'</li>').join('');
   const planHtml=plan.steps.length||plan.notReachable?.length?upgradePlanHtml(plan,g?.score,{intro:false}):'';
   const equipLabel=current?'Equip (replace '+current.name+')':'Equip';
-  const decisionBar='<div class="toolbar decision">'+(strongMatch?'<span class="decisionnote">Or save it as a separate item:</span>':'')+'<button type="button" class="'+(rec.verdict==='replace'&&!strongMatch?'primary':'secondary')+'" data-scan-save="equip">'+esc(equipLabel)+'</button><button type="button" class="'+(rec.verdict==='replace'||strongMatch?'secondary':'primary')+'" data-scan-save="stash">'+(strongMatch?'Keep as a new item':'Keep in stash')+'</button><button type="button" class="quiet" data-scan-save="ignore">Ignore</button><button type="button" class="danger" data-scan-save="salvaged">Mark salvaged</button><button type="button" class="quiet" data-scan-edit>Back to edit</button></div>';
+  const prevTo=current?'<label class="field inline takeoff"><span>If you equip it, '+esc(current.name)+' goes to</span><select data-scan-prevto><option value="stash"'+(scanPrevTo==='stash'?' selected':'')+'>the stash</option><option value="salvaged"'+(scanPrevTo==='salvaged'?' selected':'')+'>salvage (mark salvaged)</option></select></label>':'';
+  const decisionBar='<div class="toolbar decision">'+(strongMatch?'<span class="decisionnote">Or save it as a separate item:</span>':'')+'<button type="button" class="'+(rec.verdict==='replace'&&!strongMatch?'primary':'secondary')+'" data-scan-save="equip">'+esc(equipLabel)+'</button><button type="button" class="'+(rec.verdict==='replace'||strongMatch?'secondary':'primary')+'" data-scan-save="stash">'+(strongMatch?'Keep as a new item':'Keep in stash')+'</button><button type="button" class="quiet" data-scan-save="ignore">Ignore</button><button type="button" class="danger" data-scan-save="salvaged">Mark salvaged</button><button type="button" class="quiet" data-scan-edit>Back to edit</button></div>'+prevTo;
   scanStep(3,'Item grade','<div class="scanlayout"><div class="scanimage">'+((scan.cropData||scan.imageData)?'<img src="'+esc(scan.cropData||scan.imageData)+'" alt="Scanned item">':'')+'</div><div>'
     +'<p class="muted">Graded for <strong>'+esc(b?.name||'no build')+(b?.variantName?' · '+esc(b.variantName):'')+'</strong> · '+esc(slotNames[slot]||slot)+(target?' · guide item: <strong>'+esc(target.name||'any')+'</strong>'+(target.aspect?' with '+esc(target.aspect):''):'')+'</p>'
     +matchHtml+ringPicker+'<div class="scorecards">'+scoreCard('This item',it.name,g,plan.potential)+scoreCard(ringPicker?'Equipped · '+slotNames[slot]:'Equipped',current?.name,gc,planCurrent?.potential)+'</div>'
@@ -1309,6 +1333,7 @@ function scanGrade(){
     +'<p class="muted small">The score measures fit to the guide’s item, affixes, aspect, tempers and Greater Affixes. It is not a damage calculation.</p>'
     +''+decisionBar+'</div></div>');
   document.querySelectorAll('[data-scan-edit]').forEach(b=>b.onclick=scanVerify);
+  document.querySelectorAll('[data-scan-prevto]').forEach(sel=>sel.onchange=()=>{scanPrevTo=sel.value;document.querySelectorAll('[data-scan-prevto]').forEach(o=>{o.value=sel.value})});
   document.querySelectorAll('[data-ring-pick]').forEach(btn=>btn.onclick=()=>{if(btn.dataset.ringPick===slot)return;const m=$('modal'),top=m.scrollTop;scan.ringLocked=true;it.slot=btn.dataset.ringPick;scanGrade();$('modal').scrollTop=top});
   const scanRecord=()=>({...structuredClone(it),images:[scan.cropData,scan.imageData].filter(Boolean),imageHash:scan.hash||null,ocrLines:scan.ocr?.tooltip?.lines||[],rawText:scan.ocr?.text||it.rawText||null,sourceStatus:'Scanned and reviewed by the user',grade:{score:g?.score??null,potential:plan.potential??null,equippedScore:gc?.score??null,build:b?.name||null,variant:b?.variantName||null,target:target?.name||null,at:new Date().toISOString()}});
   const afterScanSave=async(message,undo,goTo)=>{
@@ -1332,9 +1357,9 @@ function scanGrade(){
     const record=scanRecord();
     record.location=action==='equip'?'stash':action;record.ownerCharacterId=action==='equip'?c.id:null;
     state=addItem(state,record);const saved=state.items.at(-1);
-    if(action==='equip'){try{state=equipItem(state,c.id,saved.id,saved.slot)}catch(error){toast(error.message);return}}
+    if(action==='equip'){try{state=equipItem(state,c.id,saved.id,saved.slot,{previous:scanPrevTo,stashTab:openTab(sharedStashItems(state.items,c))})}catch(error){state.items=state.items.filter(i=>i.id!==saved.id);toast(error.message);return}}
     else state.history.push({id:crypto.randomUUID(),at:new Date().toISOString(),type:'item_'+action,itemId:saved.id,characterId:c?.id||null,note:record.name+(g?.score!=null?' · scored '+g.score:'')});
-    await afterScanSave(action==='equip'?record.name+' equipped'+(current?', replacing '+current.name:'')+'.':record.name+' '+(action==='stash'?'kept in stash':action==='salvaged'?'marked salvaged':'ignored')+'.',null,action==='equip'?'dashboard':'inventory');
+    await afterScanSave(action==='equip'?record.name+' equipped on '+c.name+(current?'. '+current.name+(scanPrevTo==='salvaged'?' marked salvaged':' moved to the stash'):'')+'.':record.name+' '+(action==='stash'?'kept in stash':action==='salvaged'?'marked salvaged':'ignored')+'.',null,action==='equip'?'dashboard':'inventory');
   });
 }
 
@@ -1348,13 +1373,21 @@ let bulk=null;   // {entries:[{id,file,thumb,status,scan,decision}], tab, scope,
 let bulkCam=null;   // live camera stream while the camera panel is open
 const BULK_STEP={capture:1,check:2,results:3};
 function bulkStep(step,title,html){
-  openModal(title,'BULK SCAN'+(bulk?.merge?' · SEASON-END MERGE · BATCH '+bulk.merge.batch:'')+' · STEP '+step+' OF 3',html);
+  openModal(title,'BULK SCAN'+(bulk?.gear?' · EQUIPPED GEAR':'')+(bulk?.merge?' · SEASON-END MERGE · BATCH '+bulk.merge.batch:'')+' · STEP '+step+' OF 3',html);
   const m=$('modal');m.classList.add('wide');m.scrollTop=0;
 }
 function bulkDialog(){
   rememberScanOrigin();
-  if(!bulk||bulk.saved)bulk={entries:[],tab:null,reading:false,saved:false,merge:null};
+  if(!bulk||bulk.saved||bulk.gear||bulk.merge)bulk={entries:[],tab:null,reading:false,saved:false,merge:null};
   if(bulk.entries.some(e=>e.status!=='queued'))return bulkCheck();
+  bulkCapture();
+}
+/** Scan what a character is wearing: one photo per equipped item's tooltip, each equipped in its slot after the check. */
+function gearScanDialog(characterId,{fromHub=false}={}){
+  const c=state.characters.find(x=>x.id===characterId)||char();if(!c)return;
+  selectedId=c.id;rememberScanOrigin();
+  if(bulk?.gear?.characterId===c.id&&!bulk.saved){bulk.gear.fromHub=fromHub;if(bulk.entries.some(e=>e.status!=='queued'))return bulkCheck();return bulkCapture()}
+  bulk={entries:[],tab:null,reading:false,saved:false,merge:null,gear:{characterId:c.id,fromHub}};
   bulkCapture();
 }
 /** Start (or resume) a season-end merge review. season: the Seasonal stash being merged into Eternal. */
@@ -1395,12 +1428,14 @@ function bulkQueueRefresh(){
   document.querySelectorAll('[data-bulk-drop]').forEach(b=>b.onclick=()=>{bulk.entries=bulk.entries.filter(e=>e.id!==b.dataset.bulkDrop);bulkQueueRefresh()});
 }
 function bulkCapture(){
-  const merge=bulk.merge;
-  const scope=merge?MERGE_SCOPE:view==='inventory'?selectedStash():char()||selectedStash(),cap=stashCapacity(sharedStashItems(state.items,scope));
+  const merge=bulk.merge,gear=bulk.gear&&state.characters.find(x=>x.id===bulk.gear.characterId);
+  if(gear)selectedId=gear.id;
+  const scope=merge?MERGE_SCOPE:gear?gear:view==='inventory'?selectedStash():char()||selectedStash(),cap=stashCapacity(sharedStashItems(state.items,scope));
   const liveCam=ON_WEB||ON_SERVER?Boolean(navigator.mediaDevices?.getUserMedia):false;
   const intro=merge?'<p>Photograph up to '+BATCH_SIZE+' items'+(merge.season?' from the Season '+esc(merge.season)+' stash':'')+', check each one, and see what to keep in Eternal and what to salvage. Every item is rated for <strong>every saved character and build</strong>, plus stats any class wants: main stat, crit chance, crit damage and other widely used affixes.</p>'+(merge.batch>1?'<p class="small muted">So far: kept '+merge.totals.kept+', salvaged '+merge.totals.salvaged+'.</p>':'')
+    :gear?'<p>Record what <strong>'+esc(gear.name)+'</strong> is wearing. The Character screen shows only item icons, so open each equipped item’s tooltip there and take one photo per item (up to '+BATCH_SIZE+' at a time). You check each item, then each one is equipped in its slot. Anything it replaces goes to the stash unless you choose otherwise.</p>'
     :'<p>Photograph a batch of up to '+BATCH_SIZE+' items, then check each one and see which are worth keeping for this build, for another build or class, or are safe to salvage.</p>';
-  bulkStep(BULK_STEP.capture,merge?'Season-end merge':'Bulk Scan',intro+'<div id="camPanel"></div>'
+  bulkStep(BULK_STEP.capture,merge?'Season-end merge':gear?'Scan equipped gear':'Bulk Scan',intro+'<div id="camPanel"></div>'
     +'<div class="bulkcapture">'
     +'<label class="primary filebtn bigshot"><input id="bulkShot" type="file" accept="image/*" capture="environment"><span id="bulkShotLabel">Take photo with camera</span></label>'
     +'<p class="muted small camhint">Opens your phone’s own camera, so you can zoom in on a TV across the room: pinch, or tap the 2× / 3× lens button. Tap <b>Use Photo</b>, then tap the button again for the next item.</p>'
@@ -1408,7 +1443,7 @@ function bulkCapture(){
     +'<p class="muted small camhint">Or take all the shots in the Camera app first, then choose them here in one go.</p>'
     +(liveCam?'<button type="button" class="quiet small" id="bulkCam">Use in-app camera instead (digital zoom)</button>':'')+'</div>'
     +'<div class="bulkhead"><strong id="bulkCount"></strong></div><div id="bulkQueue"></div>'
-    +'<label class="field bulktab"><span class="fieldlabel">'+(merge?'Which Eternal stash tab will kept items go in?':'Which stash tab are these items in?')+'</span><select id="bulkTab"><option value="">'+(merge?'First tab with room':'Not sure / new items')+'</option>'+cap.tabs.map(t=>'<option value="'+t.tab+'"'+(Number(bulk.tab)===t.tab?' selected':'')+'>Tab '+t.tab+' · '+t.count+' of '+TAB_SIZE+' recorded</option>').join('')+'</select><small class="muted">Kept items are recorded in this tab. '+esc(capacityLine(cap))+'</small></label>'
+    +'<label class="field bulktab"><span class="fieldlabel">'+(merge?'Which Eternal stash tab will kept items go in?':gear?'Stash tab for anything taken off or kept':'Which stash tab are these items in?')+'</span><select id="bulkTab"><option value="">'+(merge?'First tab with room':'Not sure / new items')+'</option>'+cap.tabs.map(t=>'<option value="'+t.tab+'"'+(Number(bulk.tab)===t.tab?' selected':'')+'>Tab '+t.tab+' · '+t.count+' of '+TAB_SIZE+' recorded</option>').join('')+'</select><small class="muted">Kept items are recorded in this tab. '+esc(capacityLine(cap))+'</small></label>'
     +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkCancel">Cancel</button><button type="button" class="primary" id="bulkRead" disabled>Read items</button></div>');
   bulkQueueRefresh();
   $('bulkShot').onchange=async()=>{const f=[...$('bulkShot').files];$('bulkShot').value='';await bulkAddFiles(f);if(f.length)toast('Photo '+bulk.entries.length+' added. Tap Take next photo, or Read.')};
@@ -1547,8 +1582,11 @@ function bulkTriage(){
     const e=confirmed[i];
     const dup=state.items.find(x=>e.scan.hash&&x.imageHash===e.scan.hash&&!seasonPool.includes(x))||findUpgradeMatches(r.item,state.items,{scope}).find(m=>m.confidence>=MATCH_STRONG)?.item||null;
     const existing=dup?null:seasonPool.find(x=>e.scan.hash&&x.imageHash===e.scan.hash)||seasonPool.map(x=>({x,c:upgradeConfidence(x,r.item).confidence})).filter(m=>m.c>=MATCH_STRONG).sort((a,b)=>b.c-a.c)[0]?.x||null;
-    if(!e.decision)e.decision=dup?'skip':r.suggestion;
-    return {...r,entry:e,photo:bulk.entries.indexOf(e)+1,duplicate:dup,existing};
+    const canEquip=!merge&&Boolean(c)&&(dup?compatibleCharacters(dup,[c]).length>0||isEquippedOn(c,dup.id):compatibleCharacters({...r.item,classIds:r.item.classIds||[]},[c]).length>0);
+    const worn=Boolean(dup&&c&&isEquippedOn(c,dup.id));
+    if(!e.decision)e.decision=bulk.gear&&canEquip&&!worn?'equip':dup?'skip':r.suggestion;
+    if(e.decision==='equip'&&!canEquip)e.decision=dup?'skip':r.suggestion;
+    return {...r,entry:e,photo:bulk.entries.indexOf(e)+1,duplicate:dup,existing,canEquip,worn};
   });
 }
 const TIER_CLASS={any:'tier-any',build:'tier-build',salvage:'tier-salvage'};
@@ -1562,23 +1600,45 @@ function triageCardHtml(r){
   const fits=(merge?(r.others.length?'':'<li><span>Saved builds</span><b class="muted">no target this item can fill</b></li>'):r.thisBuild?line('This build · '+(slotNames[r.thisBuild.slot]||r.thisBuild.slot),r.thisBuild):'<li><span>This build</span><b class="muted">no target for this slot</b></li>')
     +r.others.slice(0,merge?4:2).map(f=>line(f.label,f)).join('')+(r.others.length>(merge?4:2)?'<li><span class="muted">and '+(r.others.length-(merge?4:2))+' more builds</span></li>':'')
     +'<li><span>Any class · general value</span><b>'+r.general.score+(r.general.potential>r.general.score?' → '+r.general.potential:'')+'</b></li>';
-  return '<article class="tcard '+TIER_CLASS[r.tier]+'"><div class="tcardtop">'+(img?'<img src="'+esc(img)+'" alt="">':'')+'<div class="tcardname"><span class="ttag">'+esc((bulk?.merge?MERGE_TAG:TIER_TAG)[r.tier])+'</span><strong>'+esc(it.name)+'</strong><small>Photo '+r.photo+' · '+esc(it.rarity&&it.rarity!=='Unknown'?it.rarity+' · ':'')+esc(slotNames[it.slot]||it.slot)+'</small></div><div class="tscores">'+sc(r.current,'Now')+sc(r.potential,'Potential')+'</div></div>'
+  return '<article class="tcard '+TIER_CLASS[r.tier]+'"><div class="tcardtop">'+(img?'<img src="'+esc(img)+'" alt="">':'')+'<div class="tcardname"><span class="ttag">'+esc(r.entry.decision==='equip'?'Equip':(bulk?.merge?MERGE_TAG:TIER_TAG)[r.tier])+'</span><strong>'+esc(it.name)+'</strong><small>Photo '+r.photo+' · '+esc(it.rarity&&it.rarity!=='Unknown'?it.rarity+' · ':'')+esc(slotNames[it.slot]||it.slot)+'</small></div><div class="tscores">'+sc(r.current,'Now')+sc(r.potential,'Potential')+'</div></div>'
     +'<p class="tbasis muted small">Scores for '+esc(r.basis)+'</p>'
-    +(r.duplicate?'<p class="matchwarn">Already saved as '+esc(r.duplicate.name)+' ('+esc(itemWhere(r.duplicate))+'). Skipped so it isn’t saved twice.</p>':'')
+    +(r.worn?'<p class="matchnote small">Already equipped on '+esc(char()?.name||'this character')+'. Skipped.</p>':r.duplicate?'<p class="matchwarn">Already saved as '+esc(r.duplicate.name)+' ('+esc(itemWhere(r.duplicate))+'). '+(r.canEquip?'Equip uses that saved item; nothing is saved twice.':'Skipped so it isn’t saved twice.')+'</p>':'')
     +(r.existing?'<p class="matchnote small">Recorded as '+esc(r.existing.name)+' ('+esc(r.existing.location==='withdrawal'?'withdrawal storage':'Season '+(r.existing.season||r.existing.originSeason||'?')+' stash')+'). Keep moves that record to Eternal; Salvage marks it salvaged.</p>':'')
     +(r.general.standouts?.length?'<div class="tstats" aria-label="Standout stats">'+(r.strongStats?'<span class="tstatlabel">Strong stats</span>':'')+r.general.standouts.map(st=>'<span class="tstat'+(st.greaterAffix?' ga':'')+(st.played?.length?' main':'')+'">'+esc(describeStat(st))+'</span>').join('')+'</div>':'')
     +'<ul class="tfits">'+fits+'</ul>'+(r.reasons.filter(x=>!/^Strong stats:/.test(x)).length?'<ul class="treasons">'+r.reasons.filter(x=>!/^Strong stats:/.test(x)).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')
-    +'<div class="tdecide" role="group" aria-label="Decision for '+esc(it.name)+'">'+[['keep','Keep'],['salvage','Salvage'],['skip','Skip']].map(([k,l])=>'<button type="button" class="'+(d===k?'on ':'')+'td-'+k+'" data-bulk-decide="'+esc(r.entry.id)+'|'+k+'" aria-pressed="'+(d===k)+'">'+l+'</button>').join('')+'</div></article>';
+    +equipNoteHtml(r)
+    +'<div class="tdecide'+(r.canEquip?' four':'')+'" role="group" aria-label="Decision for '+esc(it.name)+'">'+[['keep','Keep'],...(r.canEquip?[['equip','Equip']]:[]),['salvage','Salvage'],['skip','Skip']].map(([k,l])=>'<button type="button" class="'+(d===k?'on ':'')+'td-'+k+'" data-bulk-decide="'+esc(r.entry.id)+'|'+k+'" aria-pressed="'+(d===k)+'">'+l+'</button>').join('')+'</div></article>';
+}
+// Equip in a bulk scan: which slot each item picked to equip takes, and what it replaces
+let bulkEquip=new Map();
+function planBulkEquip(list,c){
+  const picks=list.filter(r=>r.entry.decision==='equip').map(r=>({key:r.entry.id,slot:(r.duplicate||r.item).slot,itemId:r.duplicate?.id||null}));
+  bulkEquip=new Map(assignEquipSlots(c,picks).map(a=>[a.key,a]));
+}
+function equipNoteHtml(r){
+  if(r.entry.decision!=='equip')return '';
+  const a=bulkEquip.get(r.entry.id),c=char();
+  if(!a?.slot)return '<p class="equipnote warn small">Another item in this batch already takes '+esc(slotNames[(r.duplicate||r.item).slot]||'this slot')+'. This one will be kept in the stash.</p>';
+  const old=a.replaces&&state.items.find(i=>i.id===a.replaces);
+  return '<p class="equipnote small">Equips as <strong>'+esc(slotNames[a.slot]||a.slot)+'</strong> on '+esc(c?.name||'this character')+(old?' · '+esc(old.name)+' goes '+(bulk.prevTo==='salvaged'?'to salvage':'to the stash'):' · slot is empty')+'</p>';
 }
 function bulkResults(){
   const c=char(),b=build(c),scope=bulk.scope||selectedStash();
   const list=sortTriage(bulkTriage()),sum=triageSummary(list);
+  planBulkEquip(list,c);
+  const equipN=list.filter(r=>r.entry.decision==='equip'&&bulkEquip.get(r.entry.id)?.slot).length;
+  const replacing=list.filter(r=>r.entry.decision==='equip'&&bulkEquip.get(r.entry.id)?.replaces).length;
   const stash=sharedStashItems(state.items,scope),cap=stashCapacity(stash);
-  const keep=list.filter(r=>r.entry.decision==='keep').length,salv=list.filter(r=>r.entry.decision==='salvage').length;
-  const after=cap.used+keep;
+  const keep=list.filter(r=>r.entry.decision==='keep'||(r.entry.decision==='equip'&&!bulkEquip.get(r.entry.id)?.slot)).length,salv=list.filter(r=>r.entry.decision==='salvage').length;
+  const after=cap.used+keep+(bulk.prevTo==='salvaged'?0:replacing);
   const group=(tier,title,lead)=>{const rows=list.filter(r=>r.tier===tier);return rows.length?'<section class="tgroup"><h3>'+title+' <span>'+rows.length+'</span></h3><p class="muted small">'+lead+'</p><div class="tcards">'+rows.map(triageCardHtml).join('')+'</div></section>':''};
   const merge=bulk.merge,nb=state.builds.filter(x=>!x.archived).length,nc=state.characters.filter(x=>!x.archived).length;
-  bulkStep(BULK_STEP.results,'Keep or salvage',(merge?'<p class="muted">'+sum.total+' items rated for <strong>all '+nc+' saved characters and '+nb+' builds</strong> (every variant) and for stats any class wants. <strong>Now</strong> is the best build score as the item is; <strong>Potential</strong> is the best it can reach with crafting.</p>'
+  const equipBox=equipN||list.some(r=>r.canEquip)?'<div class="equipbox"><p><strong>'+equipN+'</strong> to equip on <strong>'+esc(c?.name||'')+'</strong>.'+(bulk.gear?'':' Tap <b>Equip</b> on a card to wear it instead of storing it.')+'</p>'+(replacing?'<label class="field inline"><span>'+replacing+' item'+(replacing===1?'':'s')+' taken off go'+(replacing===1?'es':'')+' to</span><select id="bulkPrevTo"><option value="stash">the stash</option><option value="salvaged"'+(bulk.prevTo==='salvaged'?' selected':'')+'>salvage (mark salvaged)</option></select></label>':'')+'</div>':'';
+  if(bulk.gear){
+    const order=[...list.filter(r=>r.entry.decision==='equip'),...list.filter(r=>r.entry.decision!=='equip')];
+    bulkStep(BULK_STEP.results,'Equip on '+(c?.name||'character'),equipBox+'<p class="muted">Each item goes in its slot on '+esc(c?.name||'this character')+'. Change a card to <b>Keep</b> to store it instead, or <b>Skip</b> to leave it out. Scores are for '+esc(b?.name||'any build')+' and any class.</p><div class="tcards">'+order.map(triageCardHtml).join('')+'</div>'
+      +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkBack">Back to items</button><button type="button" class="primary" id="bulkSave">'+esc('Save · equip '+equipN+(keep?' · keep '+keep:'')+(salv?' · salvage '+salv:''))+'</button></div>');
+  }else bulkStep(BULK_STEP.results,'Keep or salvage',equipBox+(merge?'<p class="muted">'+sum.total+' items rated for <strong>all '+nc+' saved characters and '+nb+' builds</strong> (every variant) and for stats any class wants. <strong>Now</strong> is the best build score as the item is; <strong>Potential</strong> is the best it can reach with crafting.</p>'
       +'<div class="tsummary two"><div class="tier-any"><b>'+sum.keep+'</b><small>Keep</small></div><div class="tier-salvage"><b>'+sum.salvage+'</b><small>Salvage</small></div></div>'
     :'<p class="muted">'+sum.total+' items rated for <strong>'+esc(b?.name||'no build')+(b?.variantName?' · '+esc(b.variantName):'')+'</strong>, every other saved build that can use them, and any class. <strong>Now</strong> is the score as the item is; <strong>Potential</strong> is the best it can reach with crafting (enchant, imprint, tempers).</p>'
     +'<div class="tsummary"><div class="tier-any"><b>'+sum.any+'</b><small>Keep · any build</small></div><div class="tier-build"><b>'+sum.build+'</b><small>Keep · this build</small></div><div class="tier-salvage"><b>'+sum.salvage+'</b><small>Salvage</small></div></div>')
@@ -1586,11 +1646,12 @@ function bulkResults(){
     +(merge?group('any','Keep','Fits a saved build, has stats worth setting aside, or is a Mythic. Each card says why.'):group('any','Keep for any build','Good for another saved build or class, or strong enough for anyone. Worth a spot in the shared stash.'))
     +group('build','Keep for this build','Good for '+(b?.name||'this build')+' now or after crafting.')
     +group('salvage','Salvage','Low scores for every saved build and class, or better copies are already kept.'+(merge?' Extract any aspect a card names first.':''))
-    +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkBack">Back to items</button><button type="button" class="primary" id="bulkSave">'+esc('Save · keep '+keep+' · salvage '+salv)+'</button></div>');
+    +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkBack">Back to items</button><button type="button" class="primary" id="bulkSave">'+esc('Save · '+(equipN?'equip '+equipN+' · ':'')+'keep '+keep+' · salvage '+salv)+'</button></div>');
   document.querySelectorAll('[data-bulk-decide]').forEach(btn=>btn.onclick=()=>{
     const [id,k]=btn.dataset.bulkDecide.split('|'),e=bulk.entries.find(x=>x.id===id);if(!e)return;
     e.decision=k;const top=$('modal').scrollTop;bulkResults();$('modal').scrollTop=top;
   });
+  if($('bulkPrevTo'))$('bulkPrevTo').onchange=()=>{bulk.prevTo=$('bulkPrevTo').value;const top=$('modal').scrollTop;bulkResults();$('modal').scrollTop=top};
   $('bulkBack').onclick=bulkCheck;
   $('bulkSave').onclick=()=>bulkSave(list,scope);
 }
@@ -1607,7 +1668,9 @@ async function shrinkDataURL(dataUrl,max=1280,quality=0.8){
   }catch{return null}
 }
 async function bulkSave(list,scope){
-  const stash=sharedStashItems(state.items,scope),keepers=list.filter(r=>r.entry.decision==='keep'),salvaged=list.filter(r=>r.entry.decision==='salvage');
+  const c0=char();planBulkEquip(list,c0);
+  const equipping=list.filter(r=>r.entry.decision==='equip'&&bulkEquip.get(r.entry.id)?.slot);
+  const stash=sharedStashItems(state.items,scope),keepers=list.filter(r=>r.entry.decision==='keep'||(r.entry.decision==='equip'&&!equipping.includes(r))),salvaged=list.filter(r=>r.entry.decision==='salvage');
   if(stash.length+keepers.length>STASH_CAPACITY&&!confirm('Keeping '+keepers.length+' items puts the stash over '+STASH_CAPACITY+'. Save anyway?'))return;
   const at=new Date().toISOString(),c=char();
   let tabItems=[...stash],firstTab=null;
@@ -1625,6 +1688,27 @@ async function bulkSave(list,scope){
       grade:bulk.merge?{score:r.current??null,potential:r.potential??null,build:r.basis,at}:{score:r.thisBuild?.score??null,potential:r.thisBuild?.potential??null,build:build(c)?.name||null,at},triage:{tier:r.tier,current:r.current,potential:r.potential,basis:r.basis,general:r.general.score,at}};
     state=addItem(state,record);tabItems.push(state.items.at(-1));
   }
+  // Equip: the scanned item (or the saved copy it matches) goes on the character in its assigned slot; whatever
+  // that slot held goes to the stash (first tab with room) or is marked salvaged, as chosen on the results page
+  let equipped=0,takenOff=0;const failed=[];
+  for(const r of equipping){
+    const e=r.entry,slot=bulkEquip.get(e.id).slot;let itemId=r.duplicate?.id||null;
+    if(!itemId){
+      const record={...structuredClone(e.scan.item),slot,images:[e.scan.cropData,await shrinkDataURL(e.scan.imageData)].filter(Boolean),imageHash:e.scan.hash||null,rawText:e.scan.ocr?.text||e.scan.item.rawText||null,sourceStatus:(bulk.gear?'Scanned from the character’s equipped gear':'Bulk scanned and equipped')+' and reviewed by the user',location:'stash',ownerCharacterId:null,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null,classIds:e.scan.item.classIds||[],
+        grade:{score:r.thisBuild?.score??null,potential:r.thisBuild?.potential??null,build:build(c0)?.name||null,at},triage:{tier:r.tier,current:r.current,potential:r.potential,basis:r.basis,general:r.general.score,at}};
+      state=addItem(state,record);itemId=state.items.at(-1).id;
+    }
+    const before=c0.equipment?.[slot]||null;
+    try{
+      state=equipItem(state,c0.id,itemId,slot,{previous:bulk.prevTo==='salvaged'?'salvaged':'stash',stashTab:openTab(tabItems,bulk.tab)});
+      const worn=state.items.find(i=>i.id===itemId);if(worn)worn.slot=slot;
+      if(before&&before!==itemId){takenOff++;const off=state.items.find(i=>i.id===before);if(off?.location==='stash')tabItems.push(off)}
+      equipped++;
+    }catch(error){
+      failed.push((e.scan.item.name||'Item')+': '+error.message);
+      const rec=state.items.find(i=>i.id===itemId);if(rec&&!r.duplicate){rec.stashTab=openTab(tabItems,bulk.tab);tabItems.push(rec)}
+    }
+  }
   for(const r of salvaged){
     const e=r.entry;
     if(r.existing&&moveExisting(r,{location:'salvaged',ownerCharacterId:null}))continue;
@@ -1633,16 +1717,21 @@ async function bulkSave(list,scope){
     state=addItem(state,record);
   }
   const merge=bulk.merge,skipped=list.length-keepers.length-salvaged.length;
-  state.history.push({id:crypto.randomUUID(),at,type:'bulk_scan',characterId:merge?null:c?.id||null,note:(merge?'Season-end merge'+(merge.season?' (Season '+merge.season+')':'')+', batch '+merge.batch+': ':'Bulk scan: ')+keepers.length+' kept'+(firstTab?' (tab '+firstTab+')':'')+', '+salvaged.length+' marked salvaged, '+skipped+' skipped'});
+  state.history.push({id:crypto.randomUUID(),at,type:'bulk_scan',characterId:merge?null:c?.id||null,note:(merge?'Season-end merge'+(merge.season?' (Season '+merge.season+')':'')+', batch '+merge.batch+': ':bulk.gear?'Equipped gear scan: ':'Bulk scan: ')+(equipped?equipped+' equipped'+(takenOff?' ('+takenOff+' taken off, '+(bulk.prevTo==='salvaged'?'marked salvaged':'to the stash')+')':'')+', ':'')+keepers.length+' kept'+(firstTab?' (tab '+firstTab+')':'')+', '+salvaged.length+' marked salvaged, '+skipped+' skipped'});
   await save();
   if(merge){
     merge.totals.kept+=keepers.length;merge.totals.salvaged+=salvaged.length;merge.totals.skipped+=skipped;
     bulk={entries:[],tab:bulk.tab,reading:false,saved:false,merge:{...merge,batch:merge.batch+1}};
     return mergeBatchDone(keepers.length,salvaged.length,firstTab);
   }
+  const gear=bulk.gear,prevTo=bulk.prevTo;
+  if(gear){const ch=state.characters.find(x=>x.id===gear.characterId);if(ch){ch.gearSnapshot=at;await save()}}
   bulk.saved=true;bulk=null;
-  closeModal();const went=returnToScanOrigin('inventory');
-  toast('Kept '+keepers.length+(firstTab?' in tab '+firstTab:'')+', marked '+salvaged.length+' salvaged.'+capacityNote(scope),went!=='inventory'&&keepers.length?openStashAction:null);
+  if(failed.length)toast('Not equipped, kept in the stash instead: '+failed.join('; '));
+  if(gear&&gear.fromHub){characterScanDialog(gear.characterId,{done:'gear',equipped,kept:keepers.length});return}
+  closeModal();const went=returnToScanOrigin(equipped&&!keepers.length?'dashboard':'inventory');
+  if(failed.length)return;
+  toast((equipped?'Equipped '+equipped+' on '+(c0?.name||'the character')+(takenOff?' ('+takenOff+' taken off → '+(prevTo==='salvaged'?'salvaged':'stash')+')':'')+'. ':'')+'Kept '+keepers.length+(firstTab?' in tab '+firstTab:'')+', marked '+salvaged.length+' salvaged.'+capacityNote(scope),went!=='inventory'&&keepers.length?openStashAction:null);
 }
 
 // After each merge batch: running totals, then the next batch or finish
@@ -1862,6 +1951,8 @@ document.addEventListener('click',async event=>{
     else if(action==='delete-character'){const c=state.characters.find(x=>x.id===id);if(confirm('Delete '+c.name+'? A backup is recommended first.')){state=deleteCharacter(state,id);if(selectedId===id)selectedId=state.characters[0]?.id||null;await save();render()}}
     else if(action==='edit-stats')statsForm();
     else if(action==='scan-stats')sheetScanDialog();
+    else if(action==='scan-character'){if(EDITION==='portable')toast('Scanning the character runs in the local server and web editions. Use Edit Stats here.');else characterScanDialog(id)}
+    else if(action==='scan-gear')gearScanDialog(id);
     else if(action==='switch-build')switchBuildForm();
     else if(action==='scan-item')scanDialog();
     else if(action==='bulk-scan')bulkDialog();
