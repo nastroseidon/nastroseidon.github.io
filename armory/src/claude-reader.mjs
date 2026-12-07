@@ -33,7 +33,7 @@ export const ITEM_SCHEMA=obj({
   affixes:{type:'array',items:obj({
     text:{type:'string'},name:{type:'string'},value:num,
     unit:{type:'string',enum:['flat','%','%[x]']},min:num,max:num,
-    kind:{type:'string',enum:['implicit','base','temper','horadric']},greater_affix:{type:'boolean'},inactive:{type:'boolean'},
+    kind:{type:'string',enum:['implicit','base','temper','horadric']},greater_affix:{type:'boolean'},
   })},
   aspect:{anyOf:[obj({description:{type:'string'},imprinted:{type:'boolean'},value:num,unit:{type:'string',enum:['flat','%','%[x]']},min:num,max:num}),{type:'null'}]},
   sockets:{type:'array',items:obj({text:{type:'string'},kind:{type:'string',enum:['empty','gem','rune','other']}})},
@@ -51,8 +51,8 @@ Inside the tooltip, from top to bottom:
 - label: a short line of joined rune names under the separator, such as "RalTirTalSol" or "TalEth", else null.
 - stats: armor, damage per second, damage per hit range and attacks per second from the base stat lines. These are not affixes.
 - affixes: every bulleted stat line, in order. text is the line exactly as shown, joined when it wraps. name is the stat without numbers ("Maximum Life", "Critical Strike Damage Multiplier"); when one of the KNOWN AFFIX NAMES below matches, use it exactly. value is the rolled number; unit is "%[x]" for multiplicative lines that start with "x", "%" for other percentages, else "flat". min and max come from the bracket after it ("[168 - 281]": 168 and 281; a single fixed value "[30]": min and max both 30); null when there is no bracket. A value may sit slightly above its bracket because of Quality upgrades: copy what is shown, do not correct it. kind is "temper" for tempered affixes: they come after the normal ◆ affixes and have a different, larger bullet icon (crossed tools, a shield or a flask shape) instead of the small ◆. "implicit" is for lines above the separator line, else "base". Any non-◆ bullet after the ◆ rows is a temper, not a greater affix. greater_affix is true only for a ◆-position line whose bullet is clearly the greater affix star; when unsure, false.
-- Affixes are written in white (or light grey) text. A line that starts with a gold star and is written in gold lettering is the Legendary ASPECT, never an affix, even when it starts with a number or has a bracket ("You deal 102%[x] [80 - 110]% increased Non-Physical damage to enemies that are Hindered or Weakened."). The same goes for aspect text in purple (Mythic), cream (Ancestral) and orange (Horadric). Put every line of that coloured sentence, joined, in aspect, and none of it in affixes.
-- Horadric items (Season 16+) carry a Talisman set line besides their aspect: the set name in its own colour followed by a stat, such as "Sescheron's Fury:" over "+7% Maximum Life". Read it as one entry in affixes with kind "horadric" and name "<set name>: <stat>" ("Sescheron's Fury: Maximum Life"), matching the KNOWN AFFIX NAMES when one fits. It is shown in grey until the full 5-piece Talisman set of that name is equipped: then inactive is true, else false. inactive is false for every other affix.
+- Affixes are written in white (or light grey) text. A line that starts with a gold star and is written in gold lettering is the Legendary ASPECT, never an affix, even when it starts with a number or has a bracket ("You deal 102%[x] [80 - 110]% increased Non-Physical damage to enemies that are Hindered or Weakened."). The same goes for aspect text in purple (Mythic), cream (Ancestral), orange (Horadric) and green (a Horadric Talisman set line). Put every line of that coloured sentence, joined, in aspect, and none of it in affixes.
+- Horadric items (Season 16+) carry a Talisman set line besides their aspect: the set name in its own colour followed by a stat, such as "Sescheron's Fury:" over "+7% Maximum Life". Read it as one entry in affixes with kind "horadric" and name "<set name>: <stat>" ("Sescheron's Fury: Maximum Life"), matching the KNOWN AFFIX NAMES when one fits. It starts in green lettering on an item that isn't equipped yet and in grey on an item that is equipped; either way it is this line, never a normal affix.
 - aspect: the legendary aspect or unique power sentence (may start with "Imprinted:"), joined into one description, with its first number and bracket; null when there is none.
 - sockets: "Empty Socket" lines (kind empty), socketed gems (gem), runes such as "x20% Physical Damage Multiplier" with a rune icon or "Que (Missing Rune of Ritual)" (rune).
 Stop before flavour text, "Requires Level", "Account Bound" and sell value.
@@ -124,7 +124,7 @@ export function readingToItem(r,{slot=null}={}){
   if(r.stats?.attacks_per_second!=null)stats['attacks per second']=r.stats.attacks_per_second;
   if(r.stats?.block_chance!=null)stats['block chance']=r.stats.block_chance;
   if(r.stats?.damage_per_hit_min!=null)stats['damage per hit']=r.stats.damage_per_hit_min;
-  const affixes=(r.affixes||[]).map(a=>({name:a.name,value:a.value,unit:a.unit||'flat',min:a.min,max:a.max,kind:a.kind||'base',greaterAffix:!!a.greater_affix,...(a.kind==='horadric'&&a.inactive?{inactive:true}:{}),sourceText:a.text}));
+  const affixes=(r.affixes||[]).map(a=>({name:a.name,value:a.value,unit:a.unit||'flat',min:a.min,max:a.max,kind:a.kind||'base',greaterAffix:!!a.greater_affix,sourceText:a.text}));
   const rarity=r.rarity&&r.rarity!=='Unknown'?r.rarity:'Unknown';
   const item={name:title(r.name||'')||'Unidentified item',rarity,itemType,ancestral:!!r.ancestral,slot:slot||slotFromType(itemType),itemPower:r.item_power??null,affixes,
     sockets:(r.sockets||[]).map(s=>s.kind==='empty'?{name:'Empty socket',empty:true}:{name:s.text,kind:s.kind}),stats,power:null,rawText:readingText(r)};

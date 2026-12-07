@@ -102,11 +102,12 @@ function paragraphs(lines){
 // ---------------------------------------------------------------- text colour
 // The web reader measures each line's text colour ({h: hue 0-360, s: saturation 0-1, v: brightness 0-1}).
 // In a tooltip, affixes are white; an aspect is gold (Legendary, with a gold star), purple (Mythic), cream
-// (Ancestral) or orange (Horadric); a Talisman set line is grey until its 5-piece set is complete.
+// (Ancestral) or orange (Horadric). A Horadric item's Talisman set line starts in green while the item isn't
+// equipped yet, and in grey once it is (Nick, 2026-12-07): the colour says nothing about the item itself.
 // Photos of a TV shift every colour, so tones are judged against the item's own white affix lines.
-export const ASPECT_TONES=new Set(['gold','purple','cream']);
+export const ASPECT_TONES=new Set(['gold','purple','cream','green']);
 const median=a=>{const s=[...a].sort((x,y)=>x-y);return s.length?s[Math.floor(s.length/2)]:null};
-/** Give lines that carry a measured colour a tone: white, gold, purple, cream or grey. */
+/** Give lines that carry a measured colour a tone: white, gold, purple, cream, green or grey. */
 export function classifyTones(lines){
   const coloured=(lines||[]).filter(l=>l.color&&Number.isFinite(l.color.s));
   if(!coloured.length)return lines;
@@ -119,6 +120,7 @@ export function toneOf({h,s,v},ref={s:0.08,v:0.9}){
   const warm=h>=15&&h<=65;
   if(s>=Math.max(0.2,ref.s+0.12)&&warm)return 'gold';
   if(s>=0.15&&h>=250&&h<=330)return 'purple';
+  if(s>=Math.max(0.2,ref.s+0.12)&&h>=75&&h<=165)return 'green';
   if(s>=ref.s+0.07&&warm&&v>=ref.v*0.85)return 'cream';
   if(s<ref.s+0.07&&v<ref.v*0.6)return 'grey';
   return 'white';
@@ -254,7 +256,8 @@ export function parseTooltip(text,{slot=null,lines=null}={}){
     const sentenceStart=/^[A-Z][a-z]+\s+\S+\s+\S+/.test(body)&&!RANGE_RE.test(body);
     // A gold / purple / cream line after white ones starts an aspect, even when the star bullet was not read
     const toneStart=ASPECT_TONES.has(tone)&&prev&&!ASPECT_TONES.has(prev.tone)&&!unbalanced;
-    const startsNew=!prev||pendingBreak||bullet||toneStart||SET_HEADER.test(body)||SET_HEADER.test(prev.text)||TYPE_LINE.test(body)||(RARITY_START.test(body)&&!entries.some(e=>TYPE_LINE.test(e.text)||RARITY_START.test(e.text)))||ITEM_POWER.test(body)||STAT_LINE.test(body)||/^empty socket/i.test(body)||(/^[+x×]?\s*\d/.test(body)&&!unbalanced&&!/^\d[\d,.]*\s*\]/.test(body))||(prevSimpleStat&&sentenceStart);
+    const setStart=(tone==='grey'||tone==='green')&&/^[A-Z][A-Za-z'’ -]{2,40}:/.test(body);   // Horadric set line
+    const startsNew=!prev||pendingBreak||bullet||toneStart||setStart||SET_HEADER.test(body)||SET_HEADER.test(prev.text)||TYPE_LINE.test(body)||(RARITY_START.test(body)&&!entries.some(e=>TYPE_LINE.test(e.text)||RARITY_START.test(e.text)))||ITEM_POWER.test(body)||STAT_LINE.test(body)||/^empty socket/i.test(body)||(/^[+x×]?\s*\d/.test(body)&&!unbalanced&&!/^\d[\d,.]*\s*\]/.test(body))||(prevSimpleStat&&sentenceStart);
     if(pendingBreak){paragraph++;pendingBreak=false}
     if(startsNew)entries.push({text:body,bullet,star,paragraph,tone});
     else prev.text=repairBrackets((prev.text+' '+body).replace(/\s+/g,' ').replace(/\[\s+/g,'[').replace(/\s+\]/g,']'));
@@ -278,9 +281,9 @@ export function parseTooltip(text,{slot=null,lines=null}={}){
     if(/^empty socket/i.test(e.text)){item.sockets.push({name:'Empty socket',empty:true});continue}
     if(STAT_LINE.test(e.text)){const k=e.text.match(/(armor|damage per second|attacks per second|damage per hit|block chance)/i)[1].toLowerCase();item.stats[k]=num(e.text.match(/[\d,]+(?:\.\d+)?/)?.[0]);continue}
     if(e.setLine){
-      // Talisman set line of a Horadric item: "Sescheron's Fury: +7% Maximum Life" (grey until the set is complete)
+      // Talisman set line of a Horadric item: "Sescheron's Fury: +7% Maximum Life" (green, or grey once equipped)
       const v=readValue(e.stat);
-      item.affixes.push({name:e.set+': '+v.name,value:v.value,unit:v.unit,min:v.min,max:v.max,kind:'horadric',greaterAffix:false,...(e.tone==='grey'?{inactive:true}:{}),sourceText:e.text});
+      item.affixes.push({name:e.set+': '+v.name,value:v.value,unit:v.unit,min:v.min,max:v.max,kind:'horadric',greaterAffix:false,sourceText:e.text});
       continue;
     }
     if(isAspectEntry(e,rarity==='Unique'||rarity==='Mythic')){powers.push([e]);continue}
@@ -294,7 +297,7 @@ export function parseTooltip(text,{slot=null,lines=null}={}){
   }
   const asPower=group=>{
     const description=group.map(e=>e.text).join(' ').replace(/\s+/g,' ').trim(),v=readValue(description);
-    return {description,value:v.value,unit:v.unit,min:v.min,max:v.max,...(group[0].tone==='grey'?{inactive:true}:{})};
+    return {description,value:v.value,unit:v.unit,min:v.min,max:v.max};
   };
   if(powers.length){
     item.power={name:rarity==='Unique'||rarity==='Mythic'?item.name:null,...asPower(powers[0])};
@@ -323,13 +326,14 @@ function joinSetLines(entries){
   return out;
 }
 /**
- * An aspect line: a gold star bullet (Legendaries), or gold / purple / cream text. Never a stat row. Uniques
+ * An aspect line: a gold star bullet (Legendaries), or gold / purple / cream / green text. Never a stat row. Uniques
  * have white sentence affixes such as "Your Summons have a 9.7% chance ...", so wording alone can't tell.
  */
 function isAspectEntry(e,unique){
   if(statLike(e.text))return false;
   // Uniques mark their special affix with a star too ("✦ Your Summons have ..."): there only the colour counts
-  return Boolean(!unique&&e.star&&/^[A-Za-z]/.test(e.text)||ASPECT_TONES.has(e.tone));
+  // A grey line that opens with a set name ("Sescheron's Fury: ...") is a Horadric line of an equipped item
+  return Boolean(!unique&&e.star&&/^[A-Za-z]/.test(e.text)||ASPECT_TONES.has(e.tone)||e.tone==='grey'&&/^[A-Z][A-Za-z'’ -]{2,40}:/.test(e.text)&&!/^lucky hit:/i.test(e.text));
 }
 function titleCase(s){return /[a-z]/.test(s)?s:s.toLowerCase().replace(/\b([a-z])/g,c=>c.toUpperCase()).replace(/'S\b/g,"'s")}
 
