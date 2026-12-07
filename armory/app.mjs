@@ -19,6 +19,7 @@ import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLi
 import {compareVersions,updateInfo} from './src/updates.mjs';
 import {importSavedGuide} from './src/importers/guide-pages.mjs';
 import {isExtensionExport,readExtensionExport} from './src/importers/extension-export.mjs';
+import {apiSummary,usageRecord,fundingRecord,money,PRICES_CHECKED} from './src/api-usage.mjs';
 import {searchItems,matchItemName,identifyItem,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,horadricSetNames} from './src/catalog-match.mjs';
 
 const $=id=>document.getElementById(id);
@@ -393,7 +394,7 @@ function select(label,name,options,value){return '<label class="field"><span cla
 function panel(title,subtitle,body,tab=''){return '<section class="panel'+(tab?' dashtab'+(tab===dashTab?' on':'')+'" data-tab="'+tab:'')+'"><div class="panelhead"><div class="eyebrow">SANCTUARY RECORD</div><h2>'+esc(title)+'</h2><p>'+esc(subtitle)+'</p></div><div class="panelbody">'+body+'</div></section>'}
 function openModal(title,eyebrow,content){if($('modal').open)$('modal').close();delete $('modal').dataset.detail;$('modal').classList.remove('wide');$('modalTitle').textContent=title;$('modalEyebrow').textContent=eyebrow;$('modalContent').innerHTML=content;$('modal').showModal()}
 function closeModal(){$('modal').close()}
-function render(){document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===view));$('crumb').textContent=({home:'CHARACTER ARCHIVE',dashboard:'CHARACTER DASHBOARD',inventory:'SHARED INVENTORY',builds:'BUILD LIBRARY',history:'CHANGE HISTORY',seasons:'SEASON ROLLOVER',progression:'BUILD PROGRESSION'})[view];$('main').innerHTML=({home:renderHome,dashboard:renderDashboard,inventory:renderInventory,builds:renderBuilds,history:renderHistory,seasons:renderSeasons,progression:renderProgression})[view]()}
+function render(){showApiUsage();document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===view));$('crumb').textContent=({home:'CHARACTER ARCHIVE',dashboard:'CHARACTER DASHBOARD',inventory:'SHARED INVENTORY',builds:'BUILD LIBRARY',history:'CHANGE HISTORY',seasons:'SEASON ROLLOVER',progression:'BUILD PROGRESSION'})[view];$('main').innerHTML=({home:renderHome,dashboard:renderDashboard,inventory:renderInventory,builds:renderBuilds,history:renderHistory,seasons:renderSeasons,progression:renderProgression})[view]()}
 function charCard(c){
   const b=build(c),q=priorityQueue(b,c.equipment,state.items),high=q.find(x=>x.status!=='ready');
   const cls=String(c.classId||'').toLowerCase(),pct=completion(c),glyph=glyphs[cls]||'✦',{fit,advice}=charFit(c);
@@ -786,8 +787,8 @@ async function readSheet(file){
     try{
       const reader=await import('./src/claude-reader.mjs'),image=await reader.prepareImage(file),c=claudeConfig(),model=c.model||reader.DEFAULT_MODEL;
       let reading;
-      if(ON_SERVER){const response=await fetch('api/claude/sheet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...image,model})}),result=await response.json();if(!response.ok)throw new Error(result.error);reading=result.reading}
-      else reading=(await reader.callClaude(mod.buildSheetRequest({...image,model}),{apiKey:c.apiKey,browser:true})).reading;
+      if(ON_SERVER){const response=await fetch('api/claude/sheet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...image,model})}),result=await response.json();if(result?.usage)noteApiUsage(result.usage,result.model||model,'sheet');if(!response.ok)throw new Error(result.error);reading=result.reading}
+      else reading=(await reader.callClaude(mod.buildSheetRequest({...image,model}),{apiKey:c.apiKey,browser:true,onUsage:(u,m)=>noteApiUsage(u,m,'sheet')})).reading;
       return {...mod.readingToSheet(reading),engine:'Claude ('+model+')'};
     }catch(error){toast(error.message+'. Using on-device text recognition instead.')}
   }
@@ -1008,8 +1009,8 @@ async function readWithClaude(file){
   let reading;
   if(ON_SERVER){
     const response=await fetch('api/claude/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...image,knownAffixes,model})});
-    const result=await response.json();if(!response.ok)throw new Error(result.error);reading=result.reading;
-  }else reading=(await reader.callClaude(reader.buildRequest({...image,knownAffixes,model}),{apiKey:c.apiKey,browser:true})).reading;
+    const result=await response.json();if(result?.usage)noteApiUsage(result.usage,result.model||model,'item');if(!response.ok)throw new Error(result.error);reading=result.reading;
+  }else reading=(await reader.callClaude(reader.buildRequest({...image,knownAffixes,model}),{apiKey:c.apiKey,browser:true,onUsage:(u,m)=>noteApiUsage(u,m,'item')})).reading;
   const item=reader.readingToItem(reading);
   return {engine:'Claude ('+model+')',text:item.rawText,fullText:item.rawText,item,reading,tooltip:{bbox:reader.readingBox(reading),skipped:[],lines:[]}};
 }
@@ -1041,8 +1042,65 @@ async function wireClaudeBox(){
     const out=$('claudeTestResult'),apiKey=cleanApiKey($('claudeKey').value),model=$('claudeModel').value;
     if(!apiKey){out.textContent='Paste your API key first.';return}
     out.textContent='Checking the key with Claude…';
-    try{await testKey({apiKey,model,browser:true});out.textContent='✓ The key works with '+model+'. Tap Save if you haven’t yet.'}
+    try{await testKey({apiKey,model,browser:true,onUsage:(u,m)=>noteApiUsage(u,m,'test')});out.textContent='✓ The key works with '+model+'. Tap Save if you haven’t yet.'}
     catch(error){out.textContent='✗ '+error.message}
+  };
+}
+// ----- Claude API spending (src/api-usage.mjs). Anthropic doesn't tell an API key its remaining credit, so
+// every billed Claude answer is priced and recorded in the armory (state.apiUsage, synced to GitHub), and the
+// balance the Console shows is entered by hand (state.apiFunding). The sidebar shows used / left (estimate).
+let apiUsageSaveTimer=null;
+function noteApiUsage(usage,model,kind){
+  if(!usage||!state||storageLocked)return;
+  state.apiUsage||=[];
+  state.apiUsage.push(usageRecord({usage,model,kind,device:syncConfig()?.device||deviceName()}));
+  stateVersion++;   // a sync running now merges again, so the new record isn't dropped
+  // Coalesce saves: a bulk scan reads many photos in a row, and each save writes the whole armory
+  clearTimeout(apiUsageSaveTimer);apiUsageSaveTimer=setTimeout(()=>{apiUsageSaveTimer=null;save()},2500);
+  showApiUsage();
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&apiUsageSaveTimer){clearTimeout(apiUsageSaveTimer);apiUsageSaveTimer=null;save()}});
+function apiUsageVisible(){return !!state&&(ON_WEB||ON_SERVER||state.apiUsage?.length>0||state.apiFunding?.length>0)}
+function showApiUsage(){
+  const el=$('apiUsageBtn');if(!el)return;
+  if(!apiUsageVisible()){el.hidden=true;return}
+  const s=apiSummary(state);el.hidden=false;el.className='apiusage '+s.status;
+  const share=s.funded>0?Math.max(0,Math.min(1,s.usedSince/s.funded)):0;
+  el.innerHTML='<small>CLAUDE API CREDIT</small>'
+    +(s.left==null
+      ?'<strong>Used '+esc(money(s.usedTotal))+'</strong><span>Tap to enter your balance</span>'
+      :'<strong>'+esc(money(Math.max(0,s.left)))+' left<em> est.</em></strong><i class="apibar"><b style="width:'+(share*100).toFixed(1)+'%"></b></i>'
+        +'<span>Used '+esc(money(s.usedSince))+' of '+esc(money(s.funded))+(s.scansLeft!=null?' · ~'+esc(s.scansLeft.toLocaleString())+' scans left':'')+'</span>');
+  el.setAttribute('aria-label','Claude API credit: '+(s.left==null?'used '+money(s.usedTotal)+', balance not entered':money(Math.max(0,s.left))+' left (estimate), used '+money(s.usedSince)));
+}
+function apiUsageDialog(){
+  const s=apiSummary(state),stat=(label,value,note='')=>'<div class="apistat"><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong>'+(note?'<span>'+esc(note)+'</span>':'')+'</div>';
+  const when=t=>t?new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+  const funding=[...(state.apiFunding||[])].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+  openModal('Claude API credit','ITEM READING COSTS',
+    '<div class="notice">Anthropic doesn’t share an account’s remaining credit with API keys, so this is the app’s own count: every photo Claude reads reports its tokens, priced at Anthropic’s rates for the model. Enter the balance from the <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener">Console’s Billing page</a> and the app subtracts what it spends from there. Use of the same account outside this app isn’t counted, so re-enter the balance now and then.</div>'
+    +'<div class="apistats">'
+      +stat('Left (estimate)',s.left==null?'Enter balance':money(Math.max(0,s.left)),s.balance?'from '+money(s.balance.amount)+' on '+when(s.balance.at)+(s.topups.length?' + '+money(s.topups.reduce((t,r)=>t+r.amount,0))+' added':''):'')
+      +stat(s.balance?'Used since then':'Used so far',money(s.balance?s.usedSince:s.usedTotal),s.balance?'since that balance':'since tracking started')
+      +stat('Per scan',s.perScan==null?'—':money(s.perScan),s.perScan==null?'no scans yet':'average of the last '+Math.min(50,s.scans)+' scans')
+      +stat('Scans left',s.scansLeft==null?'—':'~'+s.scansLeft.toLocaleString(),s.scansLeft==null?'':'at that average')
+      +stat('Last 30 days',money(s.last30),'today '+money(s.today))
+      +stat('All time',money(s.usedTotal),s.calls+' Claude call'+(s.calls===1?'':'s'))
+    +'</div>'
+    +'<form id="apiBalanceForm" class="sectionbox apiform"><label class="field"><span class="fieldlabel">Balance the Console shows now ($)</span><input name="amount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="'+(s.left!=null?Math.max(0,s.left).toFixed(2):'e.g. 5.00')+'" required></label><button type="submit" class="primary">Set balance</button></form>'
+    +'<form id="apiTopupForm" class="sectionbox apiform"><label class="field"><span class="fieldlabel">Added credit since ($)</span><input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="e.g. 10" required></label><button type="submit" class="secondary"'+(s.balance?'':' disabled title="Enter the balance first"')+'>Add top-up</button></form>'
+    +(s.byModel.length?'<h3 class="apih">By model</h3><div class="list">'+s.byModel.map(m=>'<div class="row"><div><strong>'+esc(m.label)+'</strong><small>'+m.calls+' call'+(m.calls===1?'':'s')+' · '+m.in.toLocaleString()+' tokens in, '+m.out.toLocaleString()+' out</small></div><strong>'+esc(money(m.cost))+'</strong></div>').join('')+'</div>':'<p class="muted">No Claude calls recorded yet. Every photo read with Claude from now on is counted, on every synced device.</p>')
+    +(funding.length?'<h3 class="apih">Balance entries</h3><div class="list">'+funding.map(f=>'<div class="row"><div><strong>'+(f.kind==='topup'?'Added ':'Balance ')+esc(money(f.amount))+'</strong><small>'+esc(when(f.at))+'</small></div><button type="button" class="quiet small" data-api-funding="'+esc(f.id)+'">Remove</button></div>').join('')+'</div>':'')
+    +'<p class="muted small">Prices checked '+esc(PRICES_CHECKED)+' (Haiku 5.5 $0.10 in / $0.50 out per million tokens; Sonnet 5.5 $2 / $10).'+(s.unpriced?' '+s.unpriced+' call'+(s.unpriced===1?' used a model':'s used models')+' without a known price and count as $0.':'')+' The count syncs with your other devices.</p>');
+  const add=(form,kind)=>{$(form).onsubmit=async e=>{
+    e.preventDefault();
+    let record;try{record=fundingRecord({amount:Number(e.target.elements.amount.value),kind})}catch(error){toast(error.message);return}
+    state.apiFunding||=[];state.apiFunding.push(record);await save();showApiUsage();apiUsageDialog();
+    toast(kind==='topup'?'Added '+money(record.amount)+'.':'Balance set to '+money(record.amount)+'. Spending is counted from now.');
+  }};
+  add('apiBalanceForm','balance');add('apiTopupForm','topup');
+  for(const b of document.querySelectorAll('[data-api-funding]'))b.onclick=async()=>{
+    state.apiFunding=(state.apiFunding||[]).filter(f=>f.id!==b.dataset.apiFunding);await save();showApiUsage();apiUsageDialog();
   };
 }
 /** Text recognition: Apple Vision through the local server, or Tesseract on this device in the web edition. */
@@ -2010,6 +2068,7 @@ document.addEventListener('click',async event=>{
 });
 $('modalClose').onclick=closeModal;
 $('syncBtn').onclick=()=>{document.querySelector('.rail').classList.remove('open');syncDialog()};
+$('apiUsageBtn').onclick=()=>{document.querySelector('.rail').classList.remove('open');apiUsageDialog()};
 $('modal').addEventListener('close',()=>{if(renderAfterModal){renderAfterModal=false;render()}});
 $('menuBtn').onclick=()=>document.querySelector('.rail').classList.toggle('open');
 $('scanBtn').onclick=scanDialog;$('importGuideBtn').onclick=()=>guideDialog();

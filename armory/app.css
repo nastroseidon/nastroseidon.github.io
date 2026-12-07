@@ -455,3 +455,24 @@ input.invalid,.affixedit input.invalid{border-color:var(--red);box-shadow:0 0 0 
 .upgradewhy li{padding-left:18px;position:relative;color:#dccabf}.upgradewhy li:before{position:absolute;left:0;font-weight:700}
 .upgradewhy li.good:before{content:"+";color:var(--green)}.upgradewhy li.bad:before{content:"−";color:#e0827a}
 .upgradebox.compact{margin:8px 0 6px;padding:8px 10px}.upgradebox.compact p{font-size:.82rem}.upgradebox.compact .upgradewhy{font-size:.76rem}
+/* Claude API credit (sidebar + dialog) */
+.railbottom .apiusage{display:grid;gap:3px;margin:0 0 10px;padding:10px 11px;border:1px solid #5d433c;border-radius:3px;background:#1a1314;color:var(--text);text-align:left}
+.railbottom .apiusage[hidden]{display:none}
+.railbottom .apiusage:hover{border-color:var(--gold2);color:var(--text)}
+.apiusage small{font-size:.6rem;letter-spacing:.16em;color:var(--gold);font-weight:700}
+.apiusage strong{font:600 1.05rem Cinzel,Georgia,serif}
+.apiusage strong em{font:400 .68rem Inter,system-ui,sans-serif;color:var(--muted);font-style:normal}
+.apiusage span{font-size:.7rem;color:var(--muted);line-height:1.35}
+.apibar{display:block;height:5px;background:#41312f;margin:3px 0 2px;border-radius:2px;overflow:hidden}
+.apibar b{display:block;height:100%;background:linear-gradient(90deg,#ddab68,#9b403a)}
+.apiusage.low{border-color:#9b7a3f}.apiusage.low strong{color:var(--yellow)}
+.apiusage.out{border-color:#9b5c56}.apiusage.out strong{color:#eab0a7}
+.apistats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:4px 0 6px}
+.apistat{background:#211819;border:1px solid #5a403a;padding:10px 11px;display:grid;gap:2px;min-width:0}
+.apistat small{font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);font-weight:700}
+.apistat strong{font:600 1.15rem Cinzel,Georgia,serif}
+.apistat span{font-size:.7rem;color:var(--muted)}
+.apiform{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:10px}
+.apiform .field{flex:1 1 190px}
+.apih{font-size:.71rem;color:var(--gold);letter-spacing:.14em;text-transform:uppercase;margin:18px 0 8px}
+@media(max-width:650px){.apistats{grid-template-columns:1fr 1fr}.apiform button{width:100%}}
