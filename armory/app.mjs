@@ -1911,8 +1911,8 @@ async function importExportedProfile(profile,url){
     if(!response.ok)throw new Error(result.error||'Import request failed');
     return result.draft;
   }
-  const {draftFromExportedProfile}=await import('./src/maxroll-retrieve.mjs');
-  const readDefinition=async u=>{const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status+' reading game data');return {text:await r.text(),contentType:r.headers.get('content-type')||'',retrievedAt:new Date().toISOString()}};
+  const {draftFromExportedProfile,freshGameDataUrl}=await import('./src/maxroll-retrieve.mjs');
+  const readDefinition=async u=>{const r=await fetch(freshGameDataUrl(u));if(!r.ok)throw new Error('HTTP '+r.status+' reading game data');return {text:await r.text(),contentType:r.headers.get('content-type')||'',retrievedAt:new Date().toISOString()}};
   return draftFromExportedProfile(profile,{readDefinition,url});
 }
 /** Build links: the local server reads them; the web edition reads Maxroll's planner API directly. */
@@ -1922,8 +1922,8 @@ async function importBuildLink(url,plannerUrl){
     if(!response.ok)throw new Error(result.error||'Import request failed');
     return result;
   }
-  const {retrieveMaxroll}=await import('./src/maxroll-retrieve.mjs');
-  const readPublic=async u=>{const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status+' from '+new URL(u).hostname);return {text:await r.text(),contentType:r.headers.get('content-type')||'',retrievedAt:new Date().toISOString()}};
+  const {retrieveMaxroll,freshGameDataUrl}=await import('./src/maxroll-retrieve.mjs');
+  const readPublic=async u=>{const r=await fetch(freshGameDataUrl(u));if(!r.ok)throw new Error('HTTP '+r.status+' from '+new URL(u).hostname);return {text:await r.text(),contentType:r.headers.get('content-type')||'',retrievedAt:new Date().toISOString()}};
   let href;try{href=new URL(url).href}catch{throw new Error('Paste a full https:// link.')}
   const result=await retrieveMaxroll(href,{readPublic,plannerUrl,guideUnavailable:'Maxroll doesn’t let other websites read its guide pages, so the web edition needs the build’s planner link: in the guide, tap the planner link (“Open in Planner”) and paste that address here or below. Planner links import every variant.'});
   if(!result)throw new Error('The web edition reads Maxroll links directly. For Icy Veins or Mobalytics, import a saved page; for other sites, paste the guide text below.');

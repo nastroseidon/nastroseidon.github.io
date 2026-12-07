@@ -1,8 +1,19 @@
 {
- "version": "0.28.0",
+ "version": "0.29.0",
  "date": "2026-12-07",
- "summary": "Scanned items say whether they are an upgrade over what the selected character has equipped, by potential for the active build",
+ "summary": "Season 16 item data (3.3.0) and Horadric legendaries recognised in scans; the daily refresh reads past Maxroll's cache",
  "entries": [
+  {
+   "version": "0.29.0",
+   "date": "2026-12-07",
+   "summary": "Season 16 item data (3.3.0) and Horadric legendaries recognised in scans; the daily refresh reads past Maxroll's cache",
+   "details": [
+    "Season 16 item data: the item catalog is now on game data 3.3.0.74415 (Season of Tyrael's Gambit) instead of the pre-season 3.2.1. That brings 91 changed unique powers (for example Banished Lord's Talisman, Blood Moon Breeches, Flamescar, Jacinth Shell), 22 changed Codex aspects and the new roll ranges. Season 16 adds no new Uniques or Legendary aspects; its new gear is Horadric legendaries.",
+    "Horadric legendaries: a Legendary can carry one Talisman set line, such as \"Sescheron's Fury: +7% Maximum Life\" (offensive lines on weapons, defensive lines on armor; jewelry has none). The catalog now has all 284 of these lines with their ranges, for 45 sets. Scans recognise them (also when the set name and the stat come out as two rows), they are no longer flagged \"not an affix this item type can roll\", the affix picker offers them for the item type, and bulk scans rate them by their stat.",
+    "Codex cleanup: Talisman seal lines, Season 16 item-quality bonuses and unreleased test powers were listed as Codex aspects (968 entries); the Codex list now has the 628 real aspects.",
+    "Why the refresh missed the season: Maxroll's CDN caches the plain game data address for a year, so the daily refresh kept reading the November copy and reported \"nothing to do\" every day since Dec 1. The refresh, build imports and the planner viewer now ask for a fresh copy, and the daily refresh fails (so GitHub emails about it) when a season has been live 3+ days but its patch isn't in the data it read."
+   ]
+  },
   {
    "version": "0.28.0",
    "date": "2026-12-07",
@@ -78,21 +89,6 @@
     "Browser extension files: Import Build Link has a new section, \"Load a file from the browser extension (.json or .md)\", with a file picker (on iPhone it opens the Files app) and a box to paste the file's contents. The intro mentions it, and when a Maxroll guide link can't be read the message points to it and opens it.",
     ".json exports carry the guide's whole planner, so every variant, skill allocation and Paragon board imports without the planner link (only Maxroll's game data is read). .md exports import through the planner link inside them. Pasting an export into \"Use pasted text\" works too.",
     "Fix, skill ranks: newer Maxroll planners list skill points in the order they're spent, one entry per point. The importer and the skill map counted each skill once (or not at all), so a 15-rank skill showed as rank 1. Ranks now add up to the points spent (89 for the Companion Druid's level 70 step)."
-   ]
-  },
-  {
-   "version": "0.21.0",
-   "date": "2026-12-06",
-   "summary": "Season-end merge review: rate stash items 10 at a time for every character and build",
-   "details": [
-    "Season-end merge review: from Season Rollover (\"Start merge review\", or Merge review on a season) or the stash page. Photograph up to 10 items at a time, check each one, and see what to keep in Eternal and what to salvage. With no \"this build\", every item is rated for every saved character and build (every variant), and kept items go to the Eternal stash. After each batch the app shows the running total (kept, salvaged) and \"Scan next batch\", until you tap Finish.",
-    "Items already recorded in the season's stash: a merge scan that matches one moves that record to Eternal (Keep) or marks it salvaged (Salvage) instead of saving a second copy.",
-    "10 photos per batch: every bulk scan now takes at most 10 photos. Extra photos are left out with a note, the camera shutter and photo buttons stop at 10, and the count shows \"7 of 10 photos\".",
-    "Strong stats are kept: an item with two or more well rolled, widely wanted stats (at least half their roll range, or a Greater Affix), for example high Intelligence with crit chance and crit damage, is kept for any build, unless every saved build that could wear it already has better copies kept or worn. It stays in the \"this build\" frame when this build can use it.",
-    "Every class's main stat: Strength (Barbarian, Paladin), Intelligence (Necromancer, Sorcerer), Willpower (Druid, Warlock) and Dexterity (Rogue, Spiritborn), from the game data. A main stat counts as widely wanted when one of your saved characters plays a class that uses it.",
-    "Why keep, on every card: standout stats show as chips (for example \"Intelligence 118 (top roll · main stat for Sorcerer)\"; main stats for your classes in blue, Greater Affixes in gold), reasons name the character and build an item fits, and keep reasons use full-contrast text.",
-    "Aspects: when a legendary's aspect is used by a saved build and isn't in your Codex of Power (or rolls higher than your Codex copy), the card says so and to extract it at the Occultist before salvaging.",
-    "Fix, Mac local edition: since 0.20.1 the local server didn't serve the new storage check module, so the app opened to a blank page there (the iPhone/web edition was fine). A test now checks that the server serves every module the app loads."
    ]
   }
  ]

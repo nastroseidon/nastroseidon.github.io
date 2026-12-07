@@ -54,11 +54,13 @@ const USEFUL=[/^armor$/,/^all resistance$/,/^lucky hit chance$/,/^vulnerable dam
 // Each class's main (damage) stat, from game data (classes[].damageAttribute in Maxroll's data.min.json)
 export const MAIN_STAT={strength:['barbarian','paladin'],intelligence:['necromancer','sorcerer'],willpower:['druid','warlock'],dexterity:['rogue','spiritborn']};
 /** The classes that use this affix as their main stat ([] when it isn't a main stat). */
-const statKey=name=>affixKey(name).replace(/^[\d.,]+\s+/,'');
+// Horadric lines ("Sescheron's Fury: Maximum Life") are rated by their stat
+const setless=name=>String(name||'').replace(/^[^:\d]{3,40}:\s+(?=[A-Za-z+])/,'');
+const statKey=name=>affixKey(setless(name)).replace(/^[\d.,]+\s+/,'');
 export function mainStatClasses(name){return MAIN_STAT[statKey(name)]||[]}
 /** How widely wanted an affix is (0-1), for any class. */
 export function affixWorth(name){
-  const k=affixKey(name);
+  const k=affixKey(setless(name));
   if(!k)return 0.2;
   if(PREMIUM.some(r=>r.test(k)))return 1;
   if(mainStatClasses(name).length)return 1;

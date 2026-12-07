@@ -16,7 +16,8 @@
   const LOCAL = typeof location !== 'undefined' && /^https?:$/.test(location.protocol) && location.pathname.startsWith('/viewer/');
   D4.LOCAL_SERVER = LOCAL;
   const PLANNER_API = LOCAL ? '/api/maxroll/planner/' : 'https://planners.maxroll.gg/profiles/load/d4/';
-  const GAME_DATA = (file) => (LOCAL ? `/api/maxroll/game/${file}` : `${D4.ASSET_BASE || 'https://assets-ng.maxroll.gg/d4-tools'}/game/${file}`);
+  // Maxroll's CDN caches the bare game data address for a year; a daily query reads the current season's data
+  const GAME_DATA = (file) => (LOCAL ? `/api/maxroll/game/${file}` : `${D4.ASSET_BASE || 'https://assets-ng.maxroll.gg/d4-tools'}/game/${file}?v=${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`);
 
   const IS_EXTENSION = typeof chrome !== 'undefined' && !!(chrome.runtime && chrome.runtime.id);
   D4.IS_EXTENSION = IS_EXTENSION;

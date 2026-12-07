@@ -59,12 +59,38 @@ export function typeByName(catalog,typeName,slot=null){
   return all.find(t=>slotFamily(t.slot)===slotFamily(slot))||all[0]||null;
 }
 
-/** Affix labels an item type can roll for a class (unique labels, sorted). */
-export function affixChoices(catalog,type,classIndex=null){
-  const keys=catalog?.pools?.[type]||[];
+/**
+ * Affix labels an item type can roll for a class (unique labels, sorted). Legendaries can also be Horadric
+ * (Season 16+): they carry one Talisman set line, labelled "<Set>: <stat>"; pass horadric:false to leave those out.
+ */
+export function affixChoices(catalog,type,classIndex=null,{horadric=true}={}){
+  const keys=[...(catalog?.pools?.[type]||[]),...(horadric?catalog?.horadricPools?.[type]||[]:[])];
   const labels=new Set();
   for(const k of keys){const a=catalog.affixes[k];if(a&&usable(a.cls,classIndex))labels.add(a.label)}
   return [...labels].sort((a,b)=>a.localeCompare(b));
+}
+
+/** The Talisman set names that Horadric lines belong to. */
+export function horadricSetNames(catalog){
+  return [...new Set(Object.values(catalog?.affixes||{}).filter(a=>a.horadric&&a.set).map(a=>a.set))];
+}
+
+/**
+ * A Horadric line is printed as "Sescheron's Fury:" over "+7% Maximum Life"; OCR can return that as two rows.
+ * Join a row that is only a set name onto the row after it, and tag rows that are Horadric lines with their set.
+ */
+export function joinHoradricLines(affixes,catalog){
+  const sets=horadricSetNames(catalog);if(!sets.length)return affixes||[];
+  const setOf=t=>{const n=norm(String(t||'').replace(/:\s*$/,''));if(!n)return null;let best=null;for(const s of sets){const v=similarity(n,s);if(v>=0.82&&(!best||v>best.v))best={s,v}}return best?.s||null};
+  const out=[];
+  for(let i=0;i<(affixes||[]).length;i++){
+    const a=affixes[i],next=affixes[i+1];
+    const lone=a&&a.kind!=='temper'&&a.value==null&&setOf(a.name);
+    if(lone&&next&&next.kind!=='temper'&&next.name&&!setOf(next.name.split(':')[0])){out.push({...next,name:lone+': '+next.name,horadric:lone});i++;continue}
+    const head=a?.name?.includes(':')?setOf(a.name.split(':')[0]):null;
+    out.push(head?{...a,name:head+': '+a.name.split(':').slice(1).join(':').trim(),horadric:head}:a);
+  }
+  return out;
 }
 
 /** Snap an OCR'd affix name to the closest legal label. */
@@ -125,7 +151,7 @@ export function applyCatalogItem(item,entry,catalog,{classIndex=null}={}){
   if(!out.slot||slotFamily(out.slot)!==slotFamily(entry.slot))out.slot=entry.slot;
   const fixedLabels=(entry.fixed||[]).map(k=>catalog.affixes[k]?.label).filter(Boolean);
   const implicitLabels=(entry.implicits||[]).map(k=>catalog.affixes[k]?.label).filter(Boolean);
-  const pool=affixChoices(catalog,entry.type,classIndex);
+  const pool=affixChoices(catalog,entry.type,classIndex,{horadric:false});
   let read=[...(out.affixes||[])];
   // A sentence matching the unique power is the power, not an affix
   if(entry.power){
@@ -185,7 +211,7 @@ export function fillCatalogRanges(item,catalog,keys){
 /** Every affix label a class can roll on any item type (for tempers and items with no type chosen). */
 export function allAffixChoices(catalog,classIndex=null){
   const labels=new Set();
-  for(const keys of Object.values(catalog?.pools||{}))for(const k of keys){const a=catalog.affixes[k];if(a&&usable(a.cls,classIndex))labels.add(a.label)}
+  for(const keys of [...Object.values(catalog?.pools||{}),...Object.values(catalog?.horadricPools||{})])for(const k of keys){const a=catalog.affixes[k];if(a&&usable(a.cls,classIndex))labels.add(a.label)}
   return [...labels].sort((a,b)=>a.localeCompare(b));
 }
 
@@ -222,15 +248,17 @@ export function snapToTypePool(item,catalog,{classIndex=null}={}){
   if(typeName)out.itemType=typeName;
   const type=typeName?typeByName(catalog,typeName,out.slot):null;
   const pool=type?affixChoices(catalog,type.type,classIndex):[];
-  out.affixes=(out.affixes||[]).map(a=>{
+  out.affixes=joinHoradricLines(out.affixes||[],catalog).map(a=>{
     if(a.kind==='temper'||a.fixed)return a;
     a=cleanRangeTail(a);
     const snapped=pool.length?snapAffixName(a.name,pool):null;
     if(snapped&&snapped!==a.name)a={...a,name:snapped,snappedFrom:a.snappedFrom||a.name};
+    if(!a.horadric&&a.name?.includes(': ')){const set=a.name.split(': ')[0];if(horadricSetNames(catalog).includes(set))a={...a,horadric:set}}
     // Quality upgrades push a value a little past its max (+31 Essence Regeneration +[30]), so only a big overshoot is suspicious
     const outOfRange=a.value!=null&&a.min!=null&&a.max!=null&&(a.value<a.min||a.value>a.max*1.25);
     const unknown=pool.length&&a.name&&!pool.includes(a.name);
     return outOfRange||unknown?{...a,check:outOfRange?'value outside its range':'not an affix this item type can roll'}:a;
   });
-  return type?fillCatalogRanges(out,catalog,catalog.pools?.[type.type]):out;
+  if(out.affixes.some(a=>a.horadric))out.horadric=true;
+  return type?fillCatalogRanges(out,catalog,[...(catalog.pools?.[type.type]||[]),...(catalog.horadricPools?.[type.type]||[])]):out;
 }

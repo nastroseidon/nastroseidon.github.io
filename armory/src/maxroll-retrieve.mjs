@@ -9,6 +9,17 @@ export const MAXROLL_GAME_DATA='https://assets-ng.maxroll.gg/d4-tools/game/data.
 export const MAXROLL_GAME_TEXT='https://assets-ng.maxroll.gg/d4-tools/game/data.enus.json';
 export const MAXROLL_PLANNER_API='https://planners.maxroll.gg/profiles/load/d4/';
 
+/**
+ * Maxroll's CDN serves its game data files with a one-year cache, so the bare address kept returning
+ * November's pre-season data (3.2.1) after Season 16 launched; Maxroll's own planner adds a version query.
+ * Add a query that changes every day (or every call with {unique:true}) so a fresh copy is read.
+ */
+export function freshGameDataUrl(url,{now=new Date(),unique=false}={}){
+  const u=String(url||'');
+  if(!/^https:\/\/assets-ng\.maxroll\.gg\/d4-tools\/game\/data\.[a-z]+(?:\.min)?\.json$/.test(u))return u;
+  return u+'?v='+(unique?now.getTime():now.toISOString().slice(0,10).replace(/-/g,''));
+}
+
 export function readJson(result){
   if(!/json/i.test(result.contentType||'')&&!/^[\s]*[\[{]/.test(result.text||''))throw new Error('Source did not return JSON.');
   return JSON.parse(result.text);
