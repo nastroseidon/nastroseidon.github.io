@@ -1,8 +1,19 @@
 {
- "version": "0.23.0",
+ "version": "0.24.0",
  "date": "2026-12-07",
- "summary": "Bulk scan uses the phone's own camera (with zoom) first; in-app camera gets zoom",
+ "summary": "Scan the in-game character sheet to update a character's stats; every class has card art (Druid avatar fix)",
  "entries": [
+  {
+   "version": "0.24.0",
+   "date": "2026-12-07",
+   "summary": "Scan the in-game character sheet to update a character's stats; every class has card art (Druid avatar fix)",
+   "details": [
+    "Scan the character sheet: a character's dashboard has a new Scan Stats button (also at the top of Edit Stats). Open the Character screen in game with the Materials & Stats side bar showing, then Take photo with camera (the phone's own camera, so you can zoom in on the TV) or Choose a screenshot. The app reads the level, Paragon, gold, the four attributes, Life, Armor, Toughness, weapon damage, crit chance and damage, attack speed, resource cost reduction and the five resistances.",
+    "Review before saving: each value is shown beside the saved one; changed values are ticked and can be corrected or unticked, values that match are greyed out. It warns when the sheet shows a different character's name, and offers to set the class when the sheet shows a different one. Other numbers on the side bar (for example Maximum Spirit, Lucky Hit Chance, Item Power) can be saved too and show under Character Stats as \"more from the character sheet\".",
+    "How it reads: with \"Read items with Claude\" set up (Scan Item), Claude reads the photo, which copes with TV photos from across the room. Otherwise the phone or Mac reads the text on the device. Not available in the portable single-file edition.",
+    "Class artwork: only the Necromancer had a card portrait, so Druid characters such as NerZhul (and every other class) showed a blank card with a faint symbol. Each class now has its own artwork: Druid (antlered wolf and world tree), Barbarian, Rogue, Sorcerer, Spiritborn, Paladin and Warlock. Class names are matched without regard to capital letters."
+   ]
+  },
   {
    "version": "0.23.0",
    "date": "2026-12-07",
@@ -82,19 +93,6 @@
     "How a match is decided: same slot (ring 1 and ring 2 count as one), the same unique name for uniques and mythics, at most one base affix different (an item can only be enchanted once), no affix value lower than before (upgrades only raise them), the same item power and Greater Affixes. 70% or more is \"You already have this item\"; 50–69% shows \"Is this an item you already have?\" with up to three candidates. Salvaged, ignored and season-withdrawal items are never matched.",
     "Re-scan after upgrading: the item view has a button that scans straight into an update of that item, or lets you edit its saved values instead (handy for a single temper or a masterwork rank). It warns when the new scan doesn't look like that item.",
     "Upgrade history: each update keeps the version before it (the last 5, photos not kept) under Upgrade history in the item view, with what changed and when, and Undo the last update. The history page logs updates, removals and restores."
-   ]
-  },
-  {
-   "version": "0.18.0",
-   "date": "2026-11-28",
-   "summary": "What changed alerts, data freshness, update banner, backup and sharing, farming guide and stash scan",
-   "details": [
-    "What changed (season change alerts): after each data refresh the character dashboard shows a \"What changed\" card when something touches that character: items and aspects removed, unique powers and aspects nerfed or buffed, affix ranges that moved, and the season's notes (for Season 16: the Blood Wave upgrade 30%→20% and Blood Orb healing are nerfs, Skirmisher Warriors and Shadow Mages are buffs). Each change says where it hits you: equipped slot, build target, skill, stash, Codex or your class. Your things are listed first (removed, then nerfed, changed, buffed), everything else is folded below. \"Got it\" hides the card until the next refresh; the season panel always has a \"What changed\" button.",
-    "Data freshness labels: the sidebar shows the game data version and when the item data and season facts were last refreshed, and the season panel and What changed view show the same. It says plainly when the next season isn't in the game data yet (Season 16 is 3.3.0; the data is still 3.2.1). Numbers from test-server (PTR) notes are marked \"Unconfirmed · test server\" until the season rules mark them confirmed against the live patch notes. Season notes in src/season-rules.mjs now record their effect, the names they touch and their source.",
-    "Update banner (home-screen app): the web edition checks for a new version when it opens and when you come back to it (at most every 30 minutes). When one is ready a banner says so, with What's new and Update now (which installs it and reloads; your data stays on the phone). After an update the app says which version you're on and what changed. The web build publishes version.json from this change log.",
-    "Backup and sharing: \"Backup & Share\" in the sidebar saves the whole armory to a file (on iPhone through the share sheet, so it can go to Files or iCloud Drive) and shows when you last backed up. \"Import File\" takes a full backup, a character file or a shared build file and asks before replacing anything. The new Share button on the character dashboard makes a link for the build (a Maxroll build becomes a short link that re-imports it from Maxroll; other builds travel compressed inside the link) and saves the character with its builds and items to a file. A character file can replace the saved character or be added as a copy. Opening a build link in the armory offers to add it to a character.",
-    "Farming guide: a new Farm tab on the character dashboard. \"Where to farm first\" groups the pieces you still need by where they drop, the place that covers the most pieces first (a boss's loot table, Set Charms, Mythics, Legendary bases…). Then each piece in priority order: the best way to get it, where it drops, which Torment tier drops it more often (from the game data's tier notes: Set Charms from Torment III, Unique Charms from Torment VIII, Temper Manuals from Torment II), and what makes the guide's version better (Greater Affixes on Ancestral items, tempers, masterwork). Pieces you already have the right item for say to improve it instead, and runewords say they aren't in this season.",
-    "Stash scan: the Needs tab lists \"Upgrades you already own\": items in the shared stash, your inventory or on another character in the same stash that score at least 3 points higher than what is equipped, biggest gain first, each with Compare. The Shared Stash page scores every stored item against every character in that stash and marks the upgrades ▲ with who it's for, which slot and the gain."
    ]
   }
  ]
