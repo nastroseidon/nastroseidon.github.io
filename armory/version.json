@@ -1,8 +1,20 @@
 {
- "version": "0.26.0",
+ "version": "0.27.0",
  "date": "2026-12-07",
- "summary": "Painted portraits for every class (female Druid for NerZhul), matching the Necromancer",
+ "summary": "Bulk scans and the season-end merge review rate items as gear in general, never against other characters' builds",
  "entries": [
+  {
+   "version": "0.27.0",
+   "date": "2026-12-07",
+   "summary": "Bulk scans and the season-end merge review rate items as gear in general, never against other characters' builds",
+   "details": [
+    "No more comparing against other characters: scanned items are no longer scored for every other saved character and build. Cards don't list \"Good for <character> · <build>\" lines any more, and an item isn't kept just because some other character's build could use it.",
+    "Keep · good gear (was \"Keep · any build\"): an item is kept when the gear itself is good: a Mythic, a high general value (70+, or 80+ after crafting), or two or more strong stats, for example a high main stat with crit chance and crit damage, each rolled in the top half of its range or a Greater Affix. Every main stat (Strength, Intelligence, Willpower, Dexterity) now counts as a widely wanted stat, whichever classes you have saved. Good gear is kept even if better copies are already stored.",
+    "Season-end merge review: rated on general value only: Keep or Salvage. The cards show the general value and the item's strong stats.",
+    "Normal bulk scan from a character: the character the scan is for still gets its own build score (\"Keep · this build\" for items that aren't special on their own but suit that build), and Equip and \"beats what's equipped\" work as before.",
+    "Aspects: the Codex advice no longer names other builds. It says to extract an aspect at the Occultist when it isn't in your Codex yet or rolls higher than your Codex copy."
+   ]
+  },
   {
    "version": "0.26.0",
    "date": "2026-12-07",
@@ -78,17 +90,6 @@
    "details": [
     "What went wrong: after the 0.20.0 wipe, the phone's next sync treated the empty armory as the user deleting everything and saved that to the sync repository too. The GitHub history kept every earlier version.",
     "Sync now stops first: when a sync would remove more than half of the characters, builds and items on GitHub (from at least 5), it asks. The recommended answer brings everything back to this device from GitHub; the other one deletes them from GitHub too."
-   ]
-  },
-  {
-   "version": "0.20.1",
-   "date": "2026-11-29",
-   "summary": "Fix: a failed database read could replace the saved armory with an empty one; recovery copy and smaller bulk photos",
-   "details": [
-    "What went wrong: when Safari failed to read the saved armory once (it can happen on iPhone after a big save, such as a bulk scan of many full-size photos, or when iOS frees memory), the app took it for a new install and saved the empty starter armory over the user's characters, builds and stash.",
-    "A failed read never writes anything now: the app retries the read, and if the database still doesn't answer it shows \"Your saved armory couldn’t be opened. Nothing has been changed or deleted\" with Try again, and refuses to save until the app is reopened. Sync doesn't run either, so an empty armory can't be pushed to the sync repository.",
-    "Recovery copy: the app keeps a second, photo-free copy of the armory on the device, updated a few seconds after each change. An empty armory never replaces a recovery copy that has data. If the armory opens empty while the recovery copy has data, the app offers Restore (with the date and how many characters, builds and items it holds).",
-    "Smaller bulk scan photos: kept items from a bulk scan store the full photo at most 1280 px on its long side (the item close-up is unchanged), so a scan of 10 or more items no longer makes one huge save. A failed save now says that change wasn't saved and that earlier data is still on the device."
    ]
   }
  ]
