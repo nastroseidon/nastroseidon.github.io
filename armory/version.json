@@ -1,8 +1,16 @@
 {
- "version": "0.36.1",
+ "version": "0.36.2",
  "date": "2026-12-08",
- "summary": "Gold buttons: darker text with a light halo so the label stands out from the hammered gold",
+ "summary": "Gold buttons back to the 0.36.0 look, label text a little darker",
  "entries": [
+  {
+   "version": "0.36.2",
+   "date": "2026-12-08",
+   "summary": "Gold buttons back to the 0.36.0 look, label text a little darker",
+   "details": [
+    "Gold buttons (Nick, 2026-12-08): the 0.36.1 glow and halo are removed; the label colour is a shade darker than 0.36.0 (#0e0905 instead of #160f08)."
+   ]
+  },
   {
    "version": "0.36.1",
    "date": "2026-12-08",
@@ -84,17 +92,6 @@
     "Locked, not missing: guide Charms past the Seal's slots show under Locked by your Seal in the Talisman tab, with what the next Seal opens. Which ones stay: highest priority first, then guide order; Unique Charms past the Seal's Unique limit are locked even with slots free.",
     "Everywhere: the build fit score (locked slots don't count against it), Needs list, completion %, variant progression, farm tab (a note says how many are left out), found-Charm compare and its slot picker, upgrade check, stash upgrades, equip choice in scans, and bulk scan keep counts (the Seal's slots plus one spare, instead of 7). The season-end merge review has no character, so it still assumes 6.",
     "New module src/talisman.mjs; tests in tests/talisman.test.mjs."
-   ]
-  },
-  {
-   "version": "0.31.0",
-   "date": "2026-12-08",
-   "summary": "Upgrade steps read as an ordered crafting plan: station and action, short bullets, keep or rework verdict",
-   "details": [
-    "In the order you do them: \"Improve this item\" (equipped item details and scans) now lists only what the item still needs, each step as Station — Action with one or two short lines: 1. Occultist — Enchant Item (which affix to select and what to reroll it into, with the guide's value), 2. Horadric Cube — Affix Value Reroll (the other affixes' current → target values), 3. Occultist — Imprint Aspect (Codex status or the ideal value), 4. Blacksmith — Tempering (manual and target value), 5. Blacksmith — Masterworking, 6. Jeweler (sockets to add, what to insert). The enchant comes before the Cube reroll because the reroll keeps the enchanted affix; tempering and masterworking come after so nothing undoes them.",
-    "Keep or rework: a verdict on top says Keep this item when every missing piece can be crafted (and not to Chaotic Reroll it again), or how many target affixes are out of reach when one enchant can't fix them all. What crafting can't reach is now a collapsed list under the steps.",
-    "Season crafting facts: the Season 16 Horadric Cube recipes (Affix Value Reroll, Chaotic Reroll, Focused Reroll: cost and what they keep) live in src/season-rules.mjs, so the Cube step only appears in a season that has the recipe. Runes in the guide's sockets show that runewords aren't in Season 16 and to socket gems for now.",
-    "The best-score estimate is unchanged: it still counts only the enchant, imprint and tempers at top rolls. Tests: tests/upgrade-plan.test.mjs uses Nick's two Runic Skullcap photos (after a Chaotic Reroll vs the Juggernaut's target)."
    ]
   }
  ]
