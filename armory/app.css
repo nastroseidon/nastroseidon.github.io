@@ -844,9 +844,8 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 
 /* 3-slice burnished-gold call-to-action buttons (Open crafting plan, Compare with equipped, ...) */
 .d4-btn-gold,.inspector .primary,.inspector button.gold{border:7px solid transparent;border-image:url("assets/ui/btn-gold-3slice.webp") 20 34 fill / 7px 13px stretch;
-  background:#b88b3d padding-box;color:#0a0503;font-family:var(--serif);font-weight:700;font-size:.86rem;letter-spacing:.04em;text-transform:uppercase;
-  /* light halo behind the dark letters lifts them off the hammered gold (contrast) */
-  text-shadow:0 0 2px rgba(255,240,200,.95),0 0 7px rgba(255,232,178,.85),0 0 14px rgba(255,226,160,.55);padding:8px 16px;line-height:1.25;white-space:normal;text-wrap:balance;max-width:100%;transition:filter .15s ease}
+  background:#b88b3d padding-box;color:#0e0905;font-family:var(--serif);font-weight:700;font-size:.86rem;letter-spacing:.04em;text-transform:uppercase;
+  text-shadow:0 1px 0 rgba(255,244,214,.35);padding:8px 16px;line-height:1.25;white-space:normal;text-wrap:balance;max-width:100%;transition:filter .15s ease}
 .d4-btn-gold:hover:not(:disabled),.inspector .primary:hover:not(:disabled),.inspector button.gold:hover:not(:disabled){filter:brightness(1.08)}
 
 /* Tabular numbers for crisp stat alignment */
@@ -863,7 +862,3 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
   pointer-events: none;
   z-index: 1;
 }
-/* Gold buttons: a soft light glow behind the label (above the plate, below the text) for contrast */
-.d4-btn-gold,.inspector .primary,.inspector button.gold{position:relative;isolation:isolate}
-.d4-btn-gold::before,.inspector .primary::before,.inspector button.gold::before{content:"";position:absolute;inset:4px 8%;z-index:-1;pointer-events:none;
-  background:radial-gradient(ellipse at center,rgba(255,238,196,.62) 0,rgba(255,232,180,.38) 45%,transparent 75%)}
