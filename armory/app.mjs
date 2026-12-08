@@ -2521,4 +2521,7 @@ function showRestoreOffer(copy){
   };
   $('restoreLater').onclick=()=>closeModal();
 }
+// A painted button whose label is cut off with "…" shows its full label as a tooltip
+function titleCutLabel(e){const b=e.target.closest?.('button.primary,button.gold,.d4-btn-gold');if(!b)return;if(b.scrollWidth>b.clientWidth+1){if(!b.title)b.title=b.textContent.trim()}else if(b.title===b.textContent.trim())b.removeAttribute('title')}
+document.addEventListener('pointerover',titleCutLabel);document.addEventListener('focusin',titleCutLabel);
 init().catch(error=>{$('main').innerHTML='<div class="page"><div class="notice">Could not load the armory: '+esc(error.message)+'</div></div>'});

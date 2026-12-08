@@ -867,3 +867,6 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .slotcard.locked small{color:var(--muted)}
 .sloticon.art{padding:0;overflow:hidden}.sloticon.art img{width:100%;height:100%;object-fit:contain;display:block}
 .handsbox{margin:0 0 8px}.inspector .handsbox{margin:12px 0}
+/* Painted buttons keep their label on one line inside the plate; a long label ends in "…"
+   (full text stays in the button for screen readers, and shows as a tooltip on hover/focus) */
+.primary,.d4-btn-gold,.inspector .primary,.inspector button.gold{max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-wrap:nowrap}
