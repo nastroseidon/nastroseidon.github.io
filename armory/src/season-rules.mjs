@@ -3,6 +3,7 @@
 // Each note: text, title, effect (nerf | buff | changed | added), mentions (names the app matches against
 // the player's items, aspects and skills), source (ptr = test-server notes, shown as unconfirmed;
 // livestream / announcement; patch-notes or confirmed:true once checked against the live patch notes), date.
+// crafting.cube: the season's Horadric Cube recipes that upgrade plans use (name, cost, what it keeps).
 export const SEASON_RULES={
  "updated": "2026-11-28",
  "seasons": [
@@ -15,6 +16,33 @@ export const SEASON_RULES={
     "seasonal"
    ],
    "status": "announced",
+   "crafting": {
+    "source": "https://d4guides.gg/en/guides/crafting-items/horadric-cube-recipes-in-season-16-every-cost-and-what-s-new",
+    "cube": [
+     {
+      "key": "affix-value-reroll",
+      "name": "Affix Value Reroll",
+      "cost": "1 Attuned + 100 Raw Primordial Dust",
+      "items": "Rare or better, not Mythic",
+      "keeps": "Greater, tempered and enchanted affixes and the aspect",
+      "text": "Rerolls the values of every base affix; the affix types stay."
+     },
+     {
+      "key": "chaotic-reroll",
+      "name": "Chaotic Reroll",
+      "cost": "1 Refined + 15 Raw Primordial Dust",
+      "items": "Magic, Rare or Legendary",
+      "text": "Swaps a random affix for one from another category."
+     },
+     {
+      "key": "focused-reroll",
+      "name": "Focused Reroll",
+      "cost": "1 Refined + 15 Raw Primordial Dust + a Tuning Prism",
+      "items": "Magic, Rare or Legendary",
+      "text": "Swaps a random affix for one from the prism's category."
+     }
+    ]
+   },
    "unavailable": [
     {
      "kind": "runeword",

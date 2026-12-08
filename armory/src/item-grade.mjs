@@ -2,6 +2,7 @@
 // a comparison with the equipped item, and an improvement plan per crafting station.
 // Pure functions (browser + Node). This is a build-fit checklist score, not a damage calculation.
 import {textSimilarity} from './item-ocr.mjs';
+import {SEASON_RULES} from './season-rules.mjs';
 
 // ---------------------------------------------------------------- affix name matching
 const SYNONYMS=[
@@ -46,7 +47,7 @@ export function affixQuality(affix,targetAffix){
 // ---------------------------------------------------------------- target helpers
 const primaryTargets=t=>(t?.affixes||[]).filter(a=>a.primary!==false&&a.alternative!==true);
 const alternativeTargets=t=>(t?.affixes||[]).filter(a=>a.primary===false||a.alternative===true);
-const temperTargets=t=>t?.tempers?.length?t.tempers.map(x=>({name:x.name,recipe:x.recipe||null})):t?.temper?String(t.temper).split('/').map(s=>({name:s.trim(),recipe:null})).filter(x=>x.name):[];
+const temperTargets=t=>t?.tempers?.length?t.tempers.map(x=>({name:x.name,recipe:x.recipe||null,value:x.idealValue??null})):t?.temper?String(t.temper).split('/').map(s=>({name:s.trim(),recipe:null})).filter(x=>x.name):[];
 const gaTargets=t=>t?.greaterAffixPriority?.length?t.greaterAffixPriority:t?.greaterAffixTargets||[];
 const uniqueTarget=t=>Boolean(t&&(t.identityRequired===true||/^(unique|mythic)$/i.test(t.rarity||'')));
 const sameItemName=(a,b)=>nameKey(a)===nameKey(b);
@@ -136,38 +137,59 @@ export function gradeItem(item,target){
 
 // ---------------------------------------------------------------- improvement plan
 
+const PLAIN=s=>String(s).replace(/\*\*/g,'');
+const fmtNum=(v,unit)=>{const n=parseNumber(v);if(n==null)return String(v??'');const s=n.toLocaleString('en-US',{maximumFractionDigits:1});return unit==='%'||/%/.test(String(v))?s+'%':s};
+const listText=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a.at(-1);
+/** The season's crafting facts: ctx.season when given (null = none), else the newest season that has started. */
+function seasonOf(ctx){
+  if(ctx.season!==undefined)return ctx.season;
+  const today=new Date(),list=[...(SEASON_RULES.seasons||[])].sort((a,b)=>a.season-b.season);
+  return list.filter(s=>!s.starts||new Date(s.starts+'T00:00:00')<=today).at(-1)||list.at(-1)||null;
+}
+const cubeRecipe=(season,key)=>(season?.crafting?.cube||[]).find(r=>r.key===key)||null;
+// Target value for an affix the guide wants: the guide's own value, else the top of the item's range
+const wantedValue=(t,a)=>parseNumber(t?.idealValue)!=null?t.idealValue:a?.max!=null?a.max:null;
+
 /**
- * The upgrade path for an item, in the order the player does it in game, and the best score that path can
- * reach. Order: (1) Occultist enchant, (2) Occultist imprint, (3) Blacksmith tempers, (4) recorded Horadric
- * Cube recipes, (5) Blacksmith masterwork (after tempering, so it boosts the tempered affixes too),
- * (6) Jeweler sockets (gems can be swapped any time, so they go last).
- * `potential` counts only what these steps can actually do, each at its best roll: an enchanted or tempered
- * affix at the top of its range, the imprinted aspect at full value. What crafting can't change (Greater
- * Affixes, the other affixes' rolls, a different unique) stays as it is and is listed in `notReachable`.
- * ctx: {codex:[{name,unlocked,actualRoll}], craftingRules:[{station,name,description}]}
- * @returns {steps:[{step,station,action,detail,scored}], potential, notReachable:[{what,why}]}
+ * The upgrade path for an item as an ordered crafting plan: only what this item still needs, in the order the
+ * work has to happen so a later step never undoes an earlier one.
+ *   1. Occultist, Enchant Item: swap the affix the guide doesn't use (or re-enchant a low enchanted roll).
+ *   2. Horadric Cube, Affix Value Reroll (when the season has it): rerolls the other base affixes' values and
+ *      keeps the enchanted affix, so it comes after the enchant and before tempering.
+ *   3. Recorded Horadric Cube recipes (the player's own crafting rules).
+ *   4. Occultist, Imprint Aspect.
+ *   5. Blacksmith, Tempering, then 6. Masterworking (after tempers so they are boosted too).
+ *   7. Jeweler: sockets, gems and runes last (they can be swapped any time).
+ * Each step: {step, station, action, bullets:[short lines, **bold** marks], detail (bullets as plain text), scored}.
+ * `potential` counts only the scored steps, each at its best roll: an enchanted or tempered affix at the top of
+ * its range, the imprinted aspect at full value. Random rerolls, masterwork and sockets aren't counted.
+ * `verdict`: {kind: keep | rework | replace | done, title, text}: whether this item is worth finishing.
+ * ctx: {codex:[{name,unlocked,actualRoll}], craftingRules:[{station,name,description}], season (season rules)}
  */
 export function improvementPlan(item,target,grade,ctx={}){
   const steps=[],notReachable=[];
-  if(!target||!grade||grade.score==null)return {steps,potential:null,notReachable};
+  if(!target||!grade||grade.score==null)return {steps,potential:null,notReachable,verdict:null};
+  const season=seasonOf(ctx);
   const sim=structuredClone(item);sim.affixes=[...(sim.affixes||[])];
-  const add=(station,action,detail,scored)=>steps.push({step:steps.length+1,station,action,detail,scored});
+  const add=(station,action,bullets,scored)=>{bullets=bullets.filter(Boolean);steps.push({step:steps.length+1,station,action,bullets,detail:bullets.map(PLAIN).join(' '),scored})};
   const wrongUnique=grade.identity&&!grade.identity.matched;
   if(wrongUnique){
-    add('Drops','Find '+target.name,'The guide uses '+target.name+' in this slot. Crafting can’t turn '+(item.name||'this item')+' into it, so upgrading this item isn’t worth materials for this build. It may suit another build or character (see below).',false);
-    return {steps,potential:grade.score,notReachable};
+    add('Drops','Find '+target.name,['The guide uses **'+target.name+'** here. Crafting can’t turn '+(item.name||'this item')+' into it.'],false);
+    return {steps,potential:grade.score,notReachable,verdict:{kind:'replace',title:'Replace this item',text:'It isn’t the guide’s '+target.name+', so don’t spend materials on it for this build.'}};
   }
-  const mythic=/mythic/i.test(item.rarity||'');
+  const rarity=item.rarity||'';
+  const mythic=/mythic/i.test(rarity),unique=/unique|mythic/i.test(rarity);
   // 1. Occultist: enchant one affix (an item keeps one enchanted affix; only that one can be changed again)
   const missing=grade.affixRows.filter(r=>r.status==='missing'&&!r.substitute).sort((a,b)=>(Number(b.target.weight)||1)-(Number(a.target.weight)||1));
   const enchanted=(item.affixes||[]).find(a=>a.enchanted);
+  let enchantedNow=enchanted||null;
   if(!mythic&&missing.length){
     const replace=enchanted||grade.extras.filter(a=>a.kind!=='temper')[0]||null;
     if(replace){
-      const want=missing[0].target;
+      const want=missing[0].target,goal=want.idealValue!=null?'+'+fmtNum(want.idealValue)+' '+want.name:want.name+' (a high roll)';
       const idx=sim.affixes.findIndex(a=>a.name===replace.name&&a.value===replace.value);
-      if(idx>=0)sim.affixes[idx]={name:want.name,value:null,kind:'base',enchanted:true,assumed:'best'};
-      add('Occultist','Enchant '+replace.name+' → '+want.name,(enchanted?'This item’s enchanted affix is '+enchanted.name+'; only it can be changed. ':'Replace the affix the guide doesn’t use. ')+'Do this first: if it rolls badly you can re-enchant before spending temper and masterwork materials. The best score assumes you re-enchant until it rolls near the top of its range.',true);
+      if(idx>=0){sim.affixes[idx]={name:want.name,value:null,kind:'base',enchanted:true,assumed:'best'};enchantedNow=sim.affixes[idx]}
+      add('Occultist','Enchant Item',['Select **'+replace.name+'**.'+(enchanted?' It’s already the enchanted affix, the only one you can change.':''),'Reroll until you get **'+goal+'**.'],true);
       for(const r of missing.slice(1))notReachable.push({what:r.target.name,why:'Only one affix per item can be enchanted, and it goes to '+want.name+'.'});
     }else{
       for(const r of missing)notReachable.push({what:r.target.name,why:'Every affix on this item is already one the guide uses, so enchanting would trade one target affix for another.'});
@@ -178,46 +200,67 @@ export function improvementPlan(item,target,grade,ctx={}){
     if(row&&row.quality?.roll!=null&&row.quality.roll<0.95){
       const idx=sim.affixes.indexOf(sim.affixes.find(a=>a.name===enchanted.name&&a.value===enchanted.value));
       if(idx>=0)sim.affixes[idx]={...sim.affixes[idx],assumed:'best'};
-      add('Occultist','Re-enchant '+enchanted.name+' for a higher roll','It is at '+Math.round(row.quality.roll*100)+'% of its range. Re-enchanting it as '+enchanted.name+' rerolls the value; the best score assumes a top roll.',true);
+      const goal=wantedValue(row.target,enchanted);
+      add('Occultist','Enchant Item',['Select **'+enchanted.name+'** (your enchanted affix).','Reroll it until it’s near **'+(goal!=null?fmtNum(goal,enchanted.unit):'the top of its range')+'** (now '+fmtNum(enchanted.value,enchanted.unit)+').'],true);
     }
   }else if(mythic&&missing.length){
     for(const r of missing)notReachable.push({what:r.target.name,why:'Mythic Uniques can’t be enchanted.'});
   }
-  // 2. Occultist: imprint the guide's aspect on a legendary
-  if(grade.aspect&&!grade.aspect.matched&&!/unique|mythic/i.test(item.rarity||'')){
+  // 2. Horadric Cube: Affix Value Reroll for low base rolls (keeps the enchanted, tempered and Greater affixes)
+  const avr=cubeRecipe(season,'affix-value-reroll');
+  if(avr&&!mythic&&!/common|magic/i.test(rarity)){
+    const low=grade.affixRows.filter(r=>r.status==='present'&&r.item&&r.item!==enchanted&&!r.item.enchanted&&!r.item.greaterAffix&&r.item.kind!=='temper'&&r.quality?.roll!=null&&r.quality.roll<0.9);
+    if(low.length){
+      const parts=low.map(r=>{const goal=wantedValue(r.target,r.item);return r.target.name+' '+fmtNum(r.item.value,r.item.unit)+(goal!=null?' → '+fmtNum(goal,r.item.unit):'')});
+      add('Horadric Cube',avr.name,['Rerolls the values: **'+listText(parts)+'**.',(enchantedNow?'Keeps your enchanted '+enchantedNow.name+'. ':'Keeps the affix types. ')+'Cost: '+avr.cost+' per roll.'],false);
+    }
+  }
+  // 3. Horadric Cube: recipes the player has recorded
+  const cube=(ctx.craftingRules||[]).filter(r=>/cube/i.test(r.station||''));
+  if(cube.length)add('Horadric Cube',cube.map(r=>r.name||r.description).join('; '),['From your recorded crafting rules; confirm it in game.'],false);
+  // 4. Occultist: imprint the guide's aspect on a legendary
+  if(grade.aspect&&!grade.aspect.matched&&!unique){
     const entry=(ctx.codex||[]).find(c=>sameItemName(c.name,target.aspect));
     const ready=entry?.unlocked;
     sim.power={name:target.aspect,description:target.aspectText||'',assumed:ready?'best':true};
-    add('Occultist','Imprint '+target.aspect,entry?(ready?'Unlocked in your Codex of Power'+(entry.actualRoll!=null?' (your best roll: '+entry.actualRoll+'%)':'')+'. The imprint uses your Codex value, so the best score counts it in full.':'Recorded in your Codex but not marked unlocked. Unlock it first.'):'Not recorded in your Codex of Power yet. Find it on a drop to unlock it first.',true);
+    const ideal=target.aspectValue??((target.aspectText||'').match(/\[\s*[\d.]+\s*[-–]\s*([\d.]+)\s*\]\s*%/)||[])[1];
+    add('Occultist','Imprint Aspect',['Select **'+target.aspect+'**.',!entry?'Not in your Codex of Power yet: find it on a drop first.':!ready?'Unlock it in your Codex of Power first.':entry.actualRoll!=null?'Your Codex has '+entry.actualRoll+'%'+(ideal?' (ideal '+ideal+'%)':'')+'.':ideal?'Ideal is '+ideal+'%.':null],true);
   }
-  // 3. Blacksmith: tempers the guide uses
+  // 5. Blacksmith: tempers the guide uses
   const tempers=temperTargets(target),haveTemper=(item.affixes||[]).filter(a=>a.kind==='temper');
   for(const t of tempers.filter(t=>!haveTemper.some(a=>affixNameMatch(a.name,t.name)))){
     sim.affixes.push({name:t.name,value:null,kind:'temper',assumed:'best'});
-    add('Blacksmith','Temper '+t.name,(t.recipe?'Recipe: '+t.recipe+'. ':'')+(haveTemper.length>=2?'This item already shows two tempers; check it still has temper charges. ':'')+'Temper before masterworking. Rolls are random within the recipe; rerolling to the top uses temper charges and isn’t guaranteed.',true);
+    add('Blacksmith','Tempering',[t.recipe?'Use the **'+t.recipe+'** manual.':'Use a manual that rolls '+t.name+'.','Aim for **'+(t.value!=null?'+'+fmtNum(t.value)+' ':'')+t.name+'**.'+(haveTemper.length>=2?' Check it still has temper charges.':'')],true);
   }
-  // 4. Horadric Cube: only recipes the user has recorded (the game data has none)
-  const cube=(ctx.craftingRules||[]).filter(r=>/cube/i.test(r.station||''));
-  if(cube.length)add('Horadric Cube',cube.map(r=>r.name||r.description).join('; '),'From your recorded crafting rules; confirm in the current client. Use it after tempering and before masterworking.',false);
-  // 5. Blacksmith: masterwork capstone (after tempers, so they are boosted too)
+  // 6. Blacksmith: masterwork capstone (after tempers, so they are boosted too)
   const mw=(target.masterworkPriority||[]).filter(n=>(sim.affixes||[]).some(a=>affixNameMatch(a.name,n)));
-  if(mw.length||target.masterworkPriority?.length){
-    const rule=(ctx.craftingRules||[]).find(r=>/blacksmith/i.test(r.station||'')&&/capstone|quality/i.test(r.description||''));
-    add('Blacksmith','Masterwork'+(mw.length?' and aim the capstone at '+mw.join(' / '):''),'Do this after the steps above so every affix, including tempers, gets the boost. '+(mw.length?'':'The guide’s masterwork affix ('+target.masterworkPriority.join(', ')+') isn’t on this item. ')+(rule?rule.description+' ':'')+'It raises values beyond the roll ranges, so it isn’t in the score.',false);
-  }
-  // 6. Jeweler: sockets, gems and runes from the guide
-  const want=(target.sockets||[]).map(s=>s.name).filter(Boolean),have=(item.sockets||[]);
+  if(target.masterworkPriority?.length)add('Blacksmith','Masterworking',[mw.length?'Aim the capstone at **'+mw.join(' / ')+'**.':'Upgrade it fully.','After tempering, so the tempers get the boost too.'],false);
+  // 7. Jeweler: sockets, gems and runes from the guide
+  const want=(target.sockets||[]).filter(s=>s.name),have=(item.sockets||[]);
   if(want.length){
-    const empty=have.filter(s=>s.empty).length;
-    add('Jeweler','Sockets: '+want.join(' + '),(have.length?have.length+' socket'+(have.length>1?'s':'')+' read on this item'+(empty?' ('+empty+' empty)':'')+'. ':'No sockets read on this item. ')+(have.length<want.length?'Add sockets if this item type allows it, then socket':'Socket')+' what the guide uses. Last, because gems can be swapped at any time.',false);
+    const filled=have.filter(s=>!s.empty&&s.name);
+    const todo=want.filter(w=>!filled.some(f=>sameItemName(f.name,w.name)));
+    const runes=todo.filter(s=>/rune/i.test(s.kind||''));
+    const noRunewords=runes.length&&(season?.unavailable||[]).find(u=>u.kind==='runeword');
+    const addN=Math.max(0,want.length-have.length);
+    if(addN||todo.length)add('Jeweler',addN?'Add Sockets':'Socket',[addN?'Add '+(addN===1?'a socket':addN+' sockets')+'.':null,
+      noRunewords?'The guide’s **'+runes.map(s=>s.name).join(' + ')+'** runeword isn’t in Season '+season.season+': socket gems for now.':null,
+      todo.length>(noRunewords?runes.length:0)?'Insert **'+listText(todo.filter(s=>!noRunewords||!runes.includes(s)).map(s=>s.name))+'**.':null],false);
   }
   // Greater Affixes only come on drops
   const gas=gaTargets(target).filter(n=>!(item.affixes||[]).some(a=>a.greaterAffix&&affixNameMatch(a.name,n)));
   for(const n of gas)notReachable.push({what:'Greater '+n,why:'Greater Affixes only roll on drops.'});
-  // Best reachable score: regrade with only the changes above, each at its best roll
+  // Best reachable score: regrade with only the scored changes, each at its best roll
   const regrade=gradeItem(sim,target);
   const potential=regrade?.score==null?null:Math.max(grade.score,regrade.score);
-  return {steps,potential,notReachable};
+  // Is it worth finishing? Close = every target affix it lacks can be crafted (the one enchant covers it).
+  const affixGaps=notReachable.filter(n=>!/^Greater /.test(n.what)).length;
+  const reroll=cubeRecipe(season,'chaotic-reroll');
+  let verdict;
+  if(!steps.length)verdict={kind:'done',title:'Finished',text:'Nothing left to craft on this item for this build.'};
+  else if(affixGaps)verdict={kind:'rework',title:affixGaps+' target affix'+(affixGaps>1?'es':'')+' out of reach',text:(reroll&&!unique?'Only a '+reroll.name+' (random) or a better base can add '+(affixGaps>1?'them':'it')+'. ':'A better base is the way to get '+(affixGaps>1?'them':'it')+'. ')+'The steps below still help in the meantime.'};
+  else verdict={kind:'keep',title:'Keep this item',text:'Every missing piece can be crafted'+(reroll&&!unique?', so don’t '+reroll.name+' it again':'')+'.'};
+  return {steps,potential,notReachable,verdict};
 }
 
 /** Compare a candidate with the equipped item for the same slot. */

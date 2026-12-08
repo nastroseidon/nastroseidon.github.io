@@ -699,14 +699,16 @@ function withdrawalDialog(id){
   $('saveWithdrawalReview').onclick=async()=>{try{state=reviewed();await save();closeModal();render()}catch(e){toast(e.message)}};
   form.onsubmit=async e=>{e.preventDefault();if($('transferWithdrawal').disabled)return;try{state=transferWithdrawal(reviewed(),id);await save();closeModal();render();toast('Item recorded in Eternal shared stash.')}catch(e){toast(e.message)}};
 }
-/** Upgrade steps in the order to do them, plus what crafting can't reach (not counted in the best score). */
+/** Upgrade steps in the order to do them: a keep / rework verdict, then "N. Station — Action" with one or two
+ *  short bullets each, then what crafting can't reach (not in the best score). */
 function upgradePlanHtml(plan,score,{intro=true}={}){
   const best=plan.potential!=null&&score!=null&&plan.potential>score;
-  const lead=(best?'Best reachable: <strong>'+plan.potential+'/100</strong> if each highlighted step lands a top roll. ':'')+((plan.steps||[]).length>1?'Do the steps in order.':'');
-  const head=intro&&lead?'<p class="muted">'+lead+'</p>':'';
-  const steps=(plan.steps||[]).length?'<ol class="planlist">'+plan.steps.map(st=>'<li class="step'+(st.scored?' scored':'')+'"><span class="stepno">'+st.step+'</span><div><strong>'+esc(st.station)+': '+esc(st.action)+'</strong><p>'+esc(st.detail)+'</p></div></li>').join('')+'</ol>':'';
-  const out=(plan.notReachable||[]).length?'<div class="unreachable"><strong>Not reachable by crafting (not in the best score)</strong><ul>'+plan.notReachable.map(n=>'<li>'+esc(n.what)+': '+esc(n.why)+'</li>').join('')+'</ul></div>':'';
-  return head+steps+out;
+  const bold=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+  const v=plan.verdict&&plan.verdict.kind!=='replace'?'<div class="planverdict '+plan.verdict.kind+'"><strong>'+esc(plan.verdict.title)+'.</strong> '+esc(plan.verdict.text)+'</div>':'';
+  const head=intro&&best?'<p class="muted small">Up to <strong>'+plan.potential+'/100</strong> if the green steps land top rolls.</p>':'';
+  const steps=(plan.steps||[]).length?'<ol class="planlist">'+plan.steps.map(st=>'<li class="step'+(st.scored?' scored':'')+'"><span class="stepno">'+st.step+'</span><div><strong class="steptitle">'+esc(st.station)+' — '+esc(st.action)+'</strong>'+((st.bullets||[]).length?'<ul class="stepbul">'+st.bullets.map(x=>'<li>'+bold(x)+'</li>').join('')+'</ul>':st.detail?'<p>'+esc(st.detail)+'</p>':'')+'</div></li>').join('')+'</ol>':'';
+  const out=(plan.notReachable||[]).length?'<details class="unreachable"><summary>Not reachable by crafting ('+plan.notReachable.length+')</summary><ul>'+plan.notReachable.map(n=>'<li>'+esc(n.what)+': '+esc(n.why)+'</li>').join('')+'</ul></details>':'';
+  return v+head+steps+out;
 }
 function versionsHtml(item){
   const v=item.versions||[];if(!v.length)return '';
@@ -723,7 +725,7 @@ function itemDetail(id,slot){
   const sourceImg=item?.source||item?.images?.find(x=>typeof x==='string'&&!x.startsWith('img:'));
   const craft='Occultist: '+(target?.aspect?'check '+target.aspect+' imprint/affix eligibility; ':'check enchant/imprint eligibility; ')+'Blacksmith: '+(target?.temper?'target '+target.temper+' temper and masterwork after base review; ':'temper/masterwork only if eligible; ')+'Jeweler: review sockets, gems and runes. Horadric Cube: verify exact recipe, item restrictions and material cost in the active patch before use.';
   const fit=item&&target?gradeItem(item,target):null;
-  const plan=fit?improvementPlan(item,target,fit,{codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c?.id),craftingRules:state.craftingRules||[]}):null;
+  const plan=fit?improvementPlan(item,target,fit,{codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c?.id),craftingRules:state.craftingRules||[],season:seasonFor(SEASON_RULES,c)}):null;
   const planHtml=plan?.steps?.length||plan?.notReachable?.length?upgradePlanHtml(plan,fit?.score):'<p>'+esc(craft)+'</p>';
   const body='<div class="modalgrid"><div class="modalblock"><h3>Current item</h3>'+(fit?.score!=null?'<p class="fitline">Build fit: <strong class="'+scoreBand(fit.score)+'">'+fit.score+'/100</strong> <small class="muted">for '+esc(target.name||slotNames[slot])+'</small></p>':'')+(item?'<p><strong>'+esc(item.name)+'</strong> · '+esc(item.rarity||'')+' · '+esc(item.itemPower||'?')+' IP</p><p>'+esc(item.power?.name||'No power captured')+(item.power?.value!=null?' · '+item.power.value+esc(item.power.unit||''):'')+'</p>'+(item.affixes||[]).map(a=>affixHtml(a,target)).join(''):'<p class="muted">No equipped item recorded.</p>')+'<h3>Target affixes</h3>'+targetHtml(target,item)+'</div><div class="modalblock"><h3>How to get it</h3>'+acquisitionHtml(c,b,slot,item)+'<p class="muted small">Source: game data item tables and the imported guide. Horadric Cube recipes and Codex unlock locations are not in the game data.</p><h3>Improve this item</h3>'+planHtml+'<h3>Other uses before salvage</h3>'+usesHtml(item||{})+'</div></div>'+(item?.previousPower?'<div class="sectionbox">Previous power: '+esc(item.previousPower.name)+'</div>':'')+(img?'<img class="preview" src="'+esc(img)+'" alt="Saved item photo">':sourceImg?'<p class="muted">Original image reference: '+esc(sourceImg)+' (image file not supplied)</p>':'')+'<div class="toolbar" style="margin-top:15px">'+(item?.location==='withdrawal'?button('Review / Transfer','review-withdrawal',item.id,'primary'):'')+(item?button('Compare','compare-item',item.id,'secondary')+button('Re-scan after upgrading','rescan-item',item.id,'secondary')+button('Edit Item','edit-item',item.id,'quiet')+button('Remove','remove-item',item.id,'quiet removebtn'):'')+'</div>'+(item?versionsHtml(item):'')+'<p class="muted" style="font-size:.74rem">Fit color reflects this build only. Pink marks a top-quartile numerical roll and does not change fit. Scoring is heuristic, not a damage simulation.</p>';
   openModal(item?.name||target?.name||slotNames[slot]||'Item',slotNames[slot]||'EQUIPMENT DETAIL',body);
@@ -1370,7 +1372,7 @@ function scanGrade(){
   if(opts&&!scan.ringLocked){slot=opts.bestSlot;it.slot=slot}
   const ringPicker=opts?slotPickerHtml(opts,slot,s=>'data-ring-pick="'+s+'"'):'';
   const {b,target}=scanTarget(slot),current=itemFor(c,slot);
-  const ctx={codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c?.id),craftingRules:state.craftingRules||[]};
+  const ctx={codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c?.id),craftingRules:state.craftingRules||[],season:seasonFor(SEASON_RULES,c)};
   const g=gradeItem(it,target),gc=current?gradeItem(current,target):null;
   const plan=improvementPlan(it,target,g,ctx),planCurrent=current&&gc?improvementPlan(current,target,gc,ctx):null;
   const rec=recommendation(g,gc);
@@ -1398,7 +1400,7 @@ function scanGrade(){
     +matchHtml+ringPicker+'<div class="scorecards">'+scoreCard('This item',it.name,g,plan.potential)+scoreCard(ringPicker?'Equipped · '+slotNames[slot]:'Equipped',current?.name,gc,planCurrent?.potential)+'</div>'
     +(upg?upgradeHtml(upg,{who:c?.name||''}):'<div class="recommend '+rec.verdict+'">'+esc(rec.text)+'</div>')+decisionBar
     +(target?'<details class="sectionbox" open><summary>How the score is built</summary><table class="gradetable"><thead><tr><th></th><th>This item</th><th>Equipped</th></tr></thead><tbody>'+compRows+'</tbody></table></details><details class="sectionbox" open><summary>Affixes vs the guide</summary><table class="gradetable"><thead><tr><th>Guide affix</th><th>Guide value</th><th>This item<small>'+esc(it.name||'')+'</small></th><th>Equipped<small>'+esc(current?.name||'nothing equipped')+'</small></th></tr></thead><tbody>'+affixRows+'</tbody></table>'+(extras?'<p class="muted">Not used by the guide:</p><ul class="compactlist">'+extras+'</ul>':'')+'</details>':'')
-    +(planHtml?'<section class="sectionbox"><h3>Improve this item'+(plan.potential!=null&&plan.potential>(g?.score??0)?' · up to '+plan.potential+'/100':'')+'</h3><p class="muted">Do the steps in order. The best score counts only the highlighted steps, each landing a top roll. Check costs and eligibility in game.</p>'+planHtml+'</section>':'')
+    +(planHtml?'<section class="sectionbox"><h3>Improve this item'+(plan.potential!=null&&plan.potential>(g?.score??0)?' · up to '+plan.potential+'/100':'')+'</h3>'+planHtml+'</section>':'')
     +(target?'<details class="sectionbox"'+(equippedMatches(it,target)?'':' open')+'><summary>'+(equippedMatches(it,target)?'This is the guide’s item · next steps':'How to get the guide’s item')+'</summary>'+acquisitionHtml(c,b,slot,equippedMatches(it,target)?it:current)+'</details>':'')
     +'<details class="sectionbox"><summary>Other uses before salvage</summary>'+usesHtml(it)+'</details>'
     +'<p class="muted small">The score measures fit to the guide’s item, affixes, aspect, tempers and Greater Affixes. It is not a damage calculation.</p>'
