@@ -1,8 +1,25 @@
 {
- "version": "0.37.1",
+ "version": "0.38.0",
  "date": "2026-12-08",
- "summary": "Long labels on painted buttons stay on one line and end in \"…\"",
+ "summary": "Scan Character: up to 4 photos of the Stats & Materials column, merged by stat, with what's captured and missing",
  "entries": [
+  {
+   "version": "0.38.0",
+   "date": "2026-12-08",
+   "summary": "Scan Character: up to 4 photos of the Stats & Materials column, merged by stat, with what's captured and missing",
+   "details": [
+    "Bulk scan keeps its scroll position after a decision; Scan Character's equipped gear is always set to Equip",
+    "Four photos (Nick, 2026-12-08): the Character screen's Stats & Materials column (the eye tab) needs every section expanded and four photos while scrolling to show everything. The stats step now guides that: Photo 1 Currency and Core Stats, Photo 2 Armor & Resistances and the start of Offensive, Photo 3 the rest of Offensive and the start of Defensive, Photo 4 the end of Defensive, Utility and PvP. Each photo can be taken, chosen from screenshots, retaken or skipped, and they can be read while you take the next one.",
+    "Merged by stat name: the photos overlap (the middle panel's Strength…Toughness is on every photo, All Damage, Armor and Life on Kill on two), so each stat is counted once. A later photo only fills gaps; when two photos disagree, the photo the stat belongs to wins and the disagreement is shown under \"Check\".",
+    "Captured and missing: a count per section (Core Stats 6/6, Offensive 8/14…) and the missing stats by name with the photo that shows them. Class-only stats (Essence) are only expected for that class; optional rows (Paragon, Damage with Holy/Core, Attack Speed) are never reported missing.",
+    "About 50 stats now kept: every resistance (as the ratings shown, e.g. Fire 8,840), Base Weapon Damage, Weapon Speed, Vulnerable, All Damage, Damage with each element, Core and vs Elites, Thorns, Potion Capacity, Healing Received/from Potions, Life on Kill, Life Regeneration, All Damage Reduction, Barrier Bonus, Dodge, the class resource (Maximum Spirit / Generation / On Kill, named after the resource), Movement Speed, Cooldown Reduction, Lucky Hit Chance Bonus, Experience Bonus and PvP Damage Reduction. They are saved with the character and listed under \"more from the character sheet\"; materials (Obols, Pale Marks…) too. Level up to 70 is read.",
+    "Review by section: the review table is grouped like the game's column, still with Saved vs On the sheet, untick or fix any value before saving.",
+    "Readers: Claude is told which of the four photos it is reading, the exact Gold from the bottom of the panel, and that Ø is zero. The on-device fallback joins wrapped labels (\"Damage with / Lightning\", \"Lucky Hit Chance / Bonus\").",
+    "Bulk scan keeps your place (Nick, 2026-12-08): tapping Keep / Equip / Salvage / Skip on a result card no longer jumps back to the top; the results are redrawn inside the open window instead of closing and reopening it, so you can carry on scrolling to the next item.",
+    "Equipped gear is always equipped (Nick, 2026-12-08): in Scan Character's step 2, every scanned item is set to Equip with no Keep / Salvage / Skip buttons, because those photos are what the character wears right now. An item already worn is still skipped (nothing to change), and the card says which slot it goes in and where the old piece goes.",
+    "Tests use Nick's four photos of Nerzhul (tests/samples/stats-materials-*.jpeg) with hand-read expectations."
+   ]
+  },
   {
    "version": "0.37.1",
    "date": "2026-12-08",
@@ -71,19 +88,6 @@
     "Current vs potential, apart: Crafting impact shows Current fit and Potential fit separately, and says what the potential assumes (top rolls on the marked steps; random rerolls, masterwork and sockets not counted).",
     "Affix comparison: the build's targets with your rolls and Matches / Missing / Alternative / Roll unread, as in the Armory inspector.",
     "Still reachable: Compare and Re-scan item at the top; Acquisition (sources and alternatives), Other build uses, Upgrade history (with undo), Full rolls and ranges, the saved photo, Edit item details and Remove under Item record. A slot with nothing recorded opens on How to get it. Closing the details returns to the same character and selected slot."
-   ]
-  },
-  {
-   "version": "0.34.0",
-   "date": "2026-12-08",
-   "summary": "Armory redesign, stage 2: decision-first drop comparison",
-   "details": [
-    "Verdict first: comparing a stash item (Compare, Already own tasks, Shared stash) and the scan result now open on the decision: Equip now, Upgrade after crafting, Sidegrade, Keep equipped, Can’t compare or Can’t use, with the reason and the build-fit change. It comes from the same upgrade check as before (potential vs potential; src/item-grade.mjs). Stash compares used the older affix-count score; they now use the same grading as scans.",
-    "Side by side: what's equipped and the candidate with their scores, then the actions and what each one does: Equip says where the replaced item goes (the stash, or salvage on a scan), and Keep in stash / Leave it says nothing else changes. An item worn by another character says they stop wearing it.",
-    "What changes: every build target affix with the equipped roll, this item's roll and the change: Required affix gained, +/− the roll difference, Target affix lost, Still missing, Roll unread, and affixes outside the build targets.",
-    "Why it wins (or doesn't): gains and trade-offs listed even when the verdict favours the new item, including target affixes it loses and defensive stats (Armor, resistances, Life) it gives up.",
-    "Incomplete scans: when values weren't read, fewer than 2 affixes were found or a Legendary has no aspect text, a note asks you to check the scan, the verdict is marked provisional and Edit scanned values becomes the main button. Unread values count as unknown, never as missing.",
-    "Scans show their steps (Read item, Compare, Equip or stash) and the photo beside the decision; \"already have this item\" matches and ring/charm pickers stay above it. Full rolls and ranges, the crafting plan, how to get the guide's item and other uses sit underneath."
    ]
   }
  ]

@@ -1008,68 +1008,112 @@ function characterScanDialog(id,{fresh=false,done=null,equipped=0,kept=0}={}){
   openModal(fresh?'Scan '+c.name+' now?':'Scan Character',c.name+' · SCAN CHARACTER',doneNote
     +(fresh?'<p>Fill in '+esc(c.name)+' from the game instead of typing: take photos of the TV or choose screenshots. You can do this any time later from <strong>Scan Character</strong> on the dashboard.</p>':'<p>Update '+esc(c.name)+' from the game whenever you like. Each step shows what was read before anything is saved.</p>')
     +'<div class="scanchoices">'
-    +card('stats','1 · Stats','A photo of the <b>Character</b> screen with the Materials &amp; Stats side bar.',statsWhen?'Last scanned '+esc(statsWhen):'Not scanned yet',done!=='stats'&&done!=='gear')
+    +card('stats','1 · Stats','Up to 4 photos of the <b>Character</b> screen’s <b>Stats &amp; Materials</b> column, every section expanded, scrolling down.',statsWhen?'Last scanned '+esc(statsWhen):'Not scanned yet',done!=='stats'&&done!=='gear')
     +card('gear','2 · Equipped gear','One photo per item: open each equipped item’s tooltip on the Character screen. Each is equipped in its slot.',worn+' item'+(worn===1?'':'s')+' recorded'+(gearWhen?' · last scanned '+esc(gearWhen):''),done==='stats')
     +'</div><p class="muted small">Tip: <b>Take photo with camera</b> opens your phone’s own camera, so you can zoom in on the TV.</p>'
     +'<div class="toolbar"><button type="button" class="quiet" id="charScanDone">'+(fresh?'Skip for now':'Done')+'</button></div>');
   document.querySelectorAll('[data-charscan]').forEach(b=>b.onclick=()=>b.dataset.charscan==='stats'?sheetScanDialog({fromHub:true}):gearScanDialog(c.id,{fromHub:true}));
   $('charScanDone').onclick=()=>{closeModal();render()};
 }
-// ----- Scan the character sheet (src/character-sheet.mjs): a photo of the Character screen and its stats side
-// bar updates the saved stats after a review. Claude reads it when set up, else on-device text recognition.
+// ----- Scan the character sheet (src/character-sheet.mjs): up to four photos of the Character screen's Stats &
+// Materials column (every section expanded, scrolled top to bottom) update the saved stats after a review. The
+// photos overlap; stats are merged by name. Claude reads each photo when set up, else on-device text recognition.
 let sheetScan=null;
+const SHEET_STEP_STATUS={empty:'Not taken',reading:'Reading…',read:'',skipped:'Skipped',failed:'Could not read'};
 function sheetScanDialog({fromHub=false}={}){
-  const c=char();if(!c)return;sheetScan={characterId:c.id,fromHub};
+  const c=char();if(!c)return;
   if(EDITION==='portable'){toast('Scanning the character sheet runs in the local server and web editions. Use Edit Stats here.');return}
-  openModal('Scan Character Sheet',c.name+' · STATS','<p>Open the <strong>Character</strong> screen in game with the stats side bar showing (Materials &amp; Stats), then take a photo of the TV or choose a screenshot. You can zoom in with your phone’s camera. Nothing is saved until you review it.</p>'
-    +'<div class="toolbar sheetpick"><label class="primary filebtn"><input id="sheetShot" type="file" accept="image/*" capture="environment">Take photo with camera</label><label class="secondary filebtn"><input id="sheetFile" type="file" accept="image/*">Choose a screenshot</label></div>'
-    +'<p class="muted small" id="sheetStatus"></p><div id="sheetReview"></div>');
-  claudeReady().then(on=>{if($('sheetStatus')&&!$('sheetStatus').textContent)$('sheetStatus').textContent=on?'Claude reads the photo (set up under Scan Item).':'Read on this device. Turn on “Read items with Claude” under Scan Item for much better results on TV photos.'});
-  for(const id of ['sheetShot','sheetFile'])$(id).onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(file)readSheetPhoto(file)};
+  sheetScan={characterId:c.id,fromHub,slots:[1,2,3,4].map(n=>({n,status:'empty',sheet:null,message:''})),reviewing:false,mod:null};
+  openModal('Scan Character Sheet',c.name+' · STATS','<div class="sheetguide"><p><strong>On the Character screen</strong>, open <b>Stats &amp; Materials</b> (the eye tab) and <b>expand every section</b>: Currency, Core Stats, Armor &amp; Resistances, Offensive, Defensive, Utility and PvP. The column is too long for one picture, so take <b>4 photos</b> while you scroll down. They can overlap: each stat is counted once.</p></div>'
+    +'<p class="muted small" id="sheetStatus"></p><div id="sheetSteps" class="sheetsteps"></div><div id="sheetCoverage"></div><div id="sheetReview"></div>');
+  claudeReady().then(on=>{if($('sheetStatus')&&!$('sheetStatus').textContent)$('sheetStatus').textContent=on?'Claude reads each photo (set up under Scan Item).':'Read on this device. Turn on “Read items with Claude” under Scan Item for much better results on TV photos.'});
+  import('./src/character-sheet.mjs').then(mod=>{sheetScan.mod=mod;renderSheetSteps()});
 }
-async function readSheet(file){
+function sheetMerged(){const {mod,slots}=sheetScan;return mod.mergeSheets(slots.map(s=>s.status==='read'?{...s.sheet,photo:s.n}:null))}
+function renderSheetSteps(){
+  if(!sheetScan?.mod||!$('sheetSteps'))return;
+  const {mod,slots}=sheetScan,c=state.characters.find(x=>x.id===sheetScan.characterId);if(!c)return;
+  const merged=sheetMerged(),cover=mod.sheetCoverage(merged,{classId:merged.classId||c.classId});
+  const next=slots.find(s=>s.status==='empty'||s.status==='failed');
+  $('sheetSteps').innerHTML=slots.map(slot=>{
+    const p=mod.SHEET_PHOTOS[slot.n-1],gaps=cover.byPhoto[slot.n-1].missing.length,read=slot.status==='read'?Object.keys(slot.sheet.values).filter(k=>k!=='resistances').length:0;
+    const status=slot.status==='read'?'✓ '+read+' stat'+(read===1?'':'s')+' read'+(gaps?' · '+gaps+' still missing':''):SHEET_STEP_STATUS[slot.status]+(slot.message?': '+slot.message:'');
+    const pick=(label,cls,cam)=>'<label class="'+cls+' filebtn"><input type="file" accept="image/*" data-sheetslot="'+slot.n+'"'+(cam?' capture="environment"':'')+'>'+label+'</label>';
+    const done=slot.status==='read'||slot.status==='skipped';
+    return '<div class="sheetstep s-'+slot.status+(slot===next?' next':'')+'"><div class="sheetstephead"><strong>Photo '+slot.n+' · '+esc(p.title)+'</strong><small class="sheetstepstatus">'+esc(status)+'</small></div>'
+      +'<p>'+esc(p.hint)+'</p>'
+      +(slot.status==='reading'?'':'<div class="toolbar">'+pick(done?'Retake photo':'Take photo',slot===next?'primary':'secondary',true)+pick(done?'Choose another':'Choose screenshot','quiet',false)
+        +(slot.status==='skipped'?'<button type="button" class="quiet" data-sheetunskip="'+slot.n+'">Undo skip</button>':slot.status!=='read'?'<button type="button" class="quiet" data-sheetskip="'+slot.n+'">Skip</button>':'')+'</div>')
+      +'</div>';
+  }).join('');
+  const label=k=>mod.sheetLabel(k,merged);
+  const anyRead=slots.some(s=>s.status==='read');
+  $('sheetCoverage').innerHTML=anyRead?'<div class="sheetcover"><div class="sheetcoverhead"><strong>'+(cover.complete?'✓ Every stat captured':cover.read+' stats captured · '+cover.missing.length+' still missing')+'</strong></div>'
+    +'<div class="sheetsections">'+cover.sections.map(x=>'<div class="sheetsection'+(x.missing.length?' gap':' full')+'"><span>'+esc(x.section)+'</span><b>'+x.read.length+'/'+(x.read.length+x.missing.length)+'</b></div>').join('')+'</div>'
+    +(cover.missing.length?'<p class="small sheetmissing">Still missing: '+cover.byPhoto.filter(p=>p.missing.length).map(p=>esc(p.missing.map(label).join(', '))+' <span class="muted">(photo '+p.n+')</span>').join('; ')+'</p>':'')
+    +(merged.unclear.length?'<p class="muted small">Check: '+esc(merged.unclear.join('; '))+'</p>':'')
+    +'<div class="toolbar"><button type="button" class="'+(slots.every(s=>s.status==='read'||s.status==='skipped')?'primary':'secondary')+'" id="sheetReviewBtn"'+(slots.some(s=>s.status==='reading')?' disabled':'')+'>Review '+cover.read+' stats</button></div></div>':'';
+  document.querySelectorAll('[data-sheetslot]').forEach(input=>input.onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(file)readSheetSlot(Number(input.dataset.sheetslot),file)});
+  document.querySelectorAll('[data-sheetskip]').forEach(b=>b.onclick=()=>{const s=slots[Number(b.dataset.sheetskip)-1];s.status='skipped';s.sheet=null;s.message='';sheetSlotsChanged()});
+  document.querySelectorAll('[data-sheetunskip]').forEach(b=>b.onclick=()=>{slots[Number(b.dataset.sheetunskip)-1].status='empty';sheetSlotsChanged()});
+  if($('sheetReviewBtn'))$('sheetReviewBtn').onclick=()=>{sheetScan.reviewing=true;showSheetReview()};
+}
+// After a photo is read, retaken or skipped: refresh the steps, and the review when it is open (or once all four are done).
+function sheetSlotsChanged(){
+  renderSheetSteps();
+  const all=sheetScan.slots.every(s=>s.status==='read'||s.status==='skipped'),any=sheetScan.slots.some(s=>s.status==='read');
+  if(any&&(sheetScan.reviewing||all)){sheetScan.reviewing=true;showSheetReview()}else if($('sheetReview'))$('sheetReview').innerHTML='';
+}
+async function readSheet(file,part=null){
   const mod=await import('./src/character-sheet.mjs');
   if(await claudeReady()){
     try{
       const reader=await import('./src/claude-reader.mjs'),image=await reader.prepareImage(file),c=claudeConfig(),model=c.model||reader.DEFAULT_MODEL;
       let reading;
-      if(ON_SERVER){const response=await fetch('api/claude/sheet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...image,model})}),result=await response.json();if(result?.usage)noteApiUsage(result.usage,result.model||model,'sheet');if(!response.ok)throw new Error(result.error);reading=result.reading}
-      else reading=(await reader.callClaude(mod.buildSheetRequest({...image,model}),{apiKey:c.apiKey,browser:true,onUsage:(u,m)=>noteApiUsage(u,m,'sheet')})).reading;
+      if(ON_SERVER){const response=await fetch('api/claude/sheet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...image,model,part})}),result=await response.json();if(result?.usage)noteApiUsage(result.usage,result.model||model,'sheet');if(!response.ok)throw new Error(result.error);reading=result.reading}
+      else reading=(await reader.callClaude(mod.buildSheetRequest({...image,model,part}),{apiKey:c.apiKey,browser:true,onUsage:(u,m)=>noteApiUsage(u,m,'sheet')})).reading;
       return {...mod.readingToSheet(reading),engine:'Claude ('+model+')'};
     }catch(error){toast(error.message+'. Using on-device text recognition instead.')}
   }
-  const r=await recognizeOnDevice(file,p=>{if($('sheetStatus')&&p?.status)$('sheetStatus').textContent='Reading on this device: '+p.status+(p.progress!=null?' '+Math.round(p.progress*100)+'%':'')});
+  const r=await recognizeOnDevice(file,p=>{if($('sheetStatus')&&p?.status)$('sheetStatus').textContent='Reading photo '+(part||'')+' on this device: '+p.status+(p.progress!=null?' '+Math.round(p.progress*100)+'%':'')});
   return {...mod.readingToSheet(mod.parseSheetText(mod.linesToRows(r.lines)||r.fullText||r.text)),engine:r.engine||'on-device text recognition'};
 }
-async function readSheetPhoto(file){
-  const c=state.characters.find(x=>x.id===sheetScan?.characterId);if(!c)return;
-  $('sheetStatus').textContent='Reading the character sheet…';$('sheetReview').innerHTML='';
-  let sheet;
-  try{sheet=await readSheet(file)}catch(error){$('sheetStatus').textContent='Could not read the photo: '+error.message;return}
-  if(!$('sheetReview'))return;
-  const {sheetChanges}=await import('./src/character-sheet.mjs');
-  sheetScan.sheet=sheet;
-  if(!sheet.isSheet||!Object.keys(sheet.values).length){$('sheetStatus').textContent='No character stats found in this photo. Open the Character screen with the stats side bar, fill the frame with it, and try again.';return}
+async function readSheetSlot(n,file){
+  const scan=sheetScan,slot=scan?.slots[n-1];if(!slot)return;
+  const token={};slot.token=token;slot.status='reading';slot.message='';renderSheetSteps();
+  let sheet=null,error=null;
+  try{sheet=await readSheet(file,n)}catch(e){error=e}
+  if(sheetScan!==scan||slot.token!==token)return; // dialog closed, or the photo was retaken meanwhile
+  if(error){slot.status='failed';slot.message=error.message}
+  else if(!sheet.isSheet||!Object.keys(sheet.values).length){slot.status='failed';slot.message='no stats found. Fill the frame with the Stats & Materials column and try again'}
+  else{slot.status='read';slot.sheet=sheet;if($('sheetStatus'))$('sheetStatus').textContent='Read with '+sheet.engine+'.'}
+  if($('sheetSteps'))sheetSlotsChanged();
+}
+function showSheetReview(){
+  const c=state.characters.find(x=>x.id===sheetScan?.characterId);if(!c||!$('sheetReview'))return;
+  const mod=sheetScan.mod,sheet=sheetMerged();sheetScan.sheet=sheet;
   const labels=Object.fromEntries(statEntries(c,build(c)));
-  const rows=sheetChanges(c,sheet,labels),changed=rows.filter(r=>r.changed).length;
+  const rows=mod.sheetChanges(c,sheet,labels),changed=rows.filter(r=>r.changed).length;
+  const order=[...mod.SHEET_SECTIONS,'Other'],grouped=order.map(sec=>[sec,rows.filter(r=>r.section===sec).sort((a,b)=>rows.indexOf(a)-rows.indexOf(b))]).filter(([,r])=>r.length);
   const warn=[];
   if(sheet.name&&c.name&&sheet.name.toLowerCase().replace(/[^a-z0-9]/g,'')!==c.name.toLowerCase().replace(/[^a-z0-9]/g,''))warn.push('The sheet shows <strong>'+esc(sheet.name)+'</strong>, not '+esc(c.name)+'. Check it is the right character.');
   const classDiffers=sheet.classId&&sheet.classId!==String(c.classId||'').toLowerCase();
-  $('sheetStatus').textContent='Read with '+sheet.engine+'. '+(changed?changed+' value'+(changed===1?'':'s')+' changed. Untick anything that was misread.':'Everything matches what is saved.');
-  $('sheetReview').innerHTML=(warn.length?'<div class="notice">'+warn.join('<br>')+'</div>':'')
-    +'<form id="sheetForm"><div class="tablewrap"><table class="sheettable"><thead><tr><th></th><th>Stat</th><th>Saved</th><th>On the sheet</th></tr></thead><tbody>'
-    +rows.map(r=>'<tr class="'+(r.changed?'changed':'same')+'"><td><input type="checkbox" name="keep" value="'+esc(r.key)+'"'+(r.changed?' checked':' disabled')+' aria-label="Update '+esc(r.label)+'"></td><td>'+esc(r.label)+'</td><td>'+esc(r.current==null?'—':fmt(r.current))+'</td><td><input class="sheetvalue" name="v_'+esc(r.key)+'" value="'+esc(r.value)+'" aria-label="'+esc(r.label)+' on the sheet"></td></tr>').join('')
-    +'</tbody></table></div>'
-    +(sheet.other.length?'<details class="sheetother"><summary>'+sheet.other.length+' more stats on the sheet</summary><div class="statgrid">'+sheet.other.map(o=>'<div class="statrow"><span>'+esc(o.label)+'</span><span>'+esc(o.value)+'</span></div>').join('')+'</div><label class="field inline"><input type="checkbox" name="keepOther" checked> Save these to the character too</label></details>':'')
+  const extras=[...sheet.materials,...sheet.other];
+  const row=r=>'<tr class="'+(r.changed?'changed':'same')+'"><td><input type="checkbox" name="keep" value="'+esc(r.key)+'"'+(r.changed?' checked':' disabled')+' aria-label="Update '+esc(r.label)+'"></td><td>'+esc(r.label)+'</td><td>'+esc(r.current==null?'—':r.key==='resistances'?String(r.current):mod.sheetValueText(r.key,r.current))+'</td><td><input class="sheetvalue" name="v_'+esc(r.key)+'" value="'+esc(r.value)+'" aria-label="'+esc(r.label)+' on the sheet"></td></tr>';
+  $('sheetReview').innerHTML='<h3 class="sheetreviewtitle">Review</h3><p class="muted small">'+(changed?changed+' value'+(changed===1?'':'s')+' changed. Untick anything that was misread, or fix the number.':'Everything matches what is saved.')+'</p>'
+    +(warn.length?'<div class="notice">'+warn.join('<br>')+'</div>':'')
+    +'<form id="sheetForm"><div class="tablewrap"><table class="sheettable"><thead><tr><th></th><th>Stat</th><th>Saved</th><th>On the sheet</th></tr></thead>'
+    +grouped.map(([sec,list])=>'<tbody><tr class="sheetsec"><th colspan="4">'+esc(sec)+'</th></tr>'+list.map(row).join('')+'</tbody>').join('')
+    +'</table></div>'
+    +(extras.length?'<details class="sheetother"><summary>'+extras.length+' materials and other rows</summary><div class="statgrid">'+extras.map(o=>'<div class="statrow"><span>'+esc(o.label)+'</span><span>'+esc(o.value)+'</span></div>').join('')+'</div><label class="field inline"><input type="checkbox" name="keepOther" checked> Save these to the character too</label></details>':'')
     +(classDiffers?'<label class="field inline"><input type="checkbox" name="setClass"> Change class from '+esc(c.classId||'unknown')+' to '+esc(sheet.classId)+'</label>':'')
-    +(sheet.unclear?.length?'<p class="muted small">Hard to read: '+esc(sheet.unclear.join('; '))+'</p>':'')
-    +'<div class="toolbar"><button class="primary" type="submit">Save stats</button><button type="button" class="quiet" data-action="scan-stats" data-id="'+esc(c.id)+'">Scan again</button></div></form>';
-  $('sheetStatus').scrollIntoView({block:'start',behavior:'smooth'});
+    +'<div class="toolbar"><button class="primary" type="submit">Save stats</button><button type="button" class="quiet" id="sheetRestart">Start over</button></div></form>';
+  $('sheetRestart').onclick=()=>sheetScanDialog({fromHub:sheetScan?.fromHub});
   $('sheetForm').onsubmit=async e=>{
-    e.preventDefault();const f=new FormData(e.target),{applySheet,sheetNumber}=await import('./src/character-sheet.mjs');
+    e.preventDefault();const f=new FormData(e.target);
     const keys=f.getAll('keep');if(!keys.length&&!f.has('setClass')&&!f.has('keepOther')){toast('Nothing ticked to save');return}
-    for(const k of keys){const raw=String(f.get('v_'+k)??'').trim();sheet.values[k]=k==='resistances'?raw:(sheetNumber(raw)??sheet.values[k])}
-    const next=applySheet(c,sheet,keys,{keepOther:f.has('keepOther'),setClass:f.has('setClass')});
+    for(const k of keys){const raw=String(f.get('v_'+k)??'').trim();sheet.values[k]=k==='resistances'?raw:(mod.sheetNumber(raw)??sheet.values[k])}
+    const next=mod.applySheet(c,sheet,keys,{keepOther:f.has('keepOther'),setClass:f.has('setClass')});
     Object.assign(c,next);await save();
     if(sheetScan?.fromHub){render();characterScanDialog(c.id,{done:'stats'});return}
     closeModal();render();toast('Stats updated from the character sheet');
@@ -1773,7 +1817,9 @@ let bulk=null;   // {entries:[{id,file,thumb,status,scan,decision}], tab, scope,
 //   merge: {season, batch, totals:{kept, salvaged, skipped}}
 let bulkCam=null;   // live camera stream while the camera panel is open
 const BULK_STEP={capture:1,check:2,results:3};
-function bulkStep(step,title,html){
+function bulkStep(step,title,html,{keepScroll=false}={}){
+  const m0=$('modal');
+  if(keepScroll&&m0.open){const top=m0.scrollTop;$('modalTitle').textContent=title;$('modalContent').innerHTML=html;m0.scrollTop=top;requestAnimationFrame(()=>{m0.scrollTop=top});return}
   openModal(title,'BULK SCAN'+(bulk?.gear?' · EQUIPPED GEAR':'')+(bulk?.merge?' · SEASON-END MERGE · BATCH '+bulk.merge.batch:'')+' · STEP '+step+' OF 3',html);
   const m=$('modal');m.classList.add('wide');m.scrollTop=0;
 }
@@ -1984,9 +2030,11 @@ function bulkTriage(){
     const e=confirmed[i];
     const dup=state.items.find(x=>e.scan.hash&&x.imageHash===e.scan.hash&&!seasonPool.includes(x))||findUpgradeMatches(r.item,state.items,{scope}).find(m=>m.confidence>=MATCH_STRONG)?.item||null;
     const existing=dup?null:seasonPool.find(x=>e.scan.hash&&x.imageHash===e.scan.hash)||seasonPool.map(x=>({x,c:upgradeConfidence(x,r.item).confidence})).filter(m=>m.c>=MATCH_STRONG).sort((a,b)=>b.c-a.c)[0]?.x||null;
-    const canEquip=!merge&&Boolean(c)&&(dup?compatibleCharacters(dup,[c]).length>0||isEquippedOn(c,dup.id):compatibleCharacters({...r.item,classIds:r.item.classIds||[]},[c]).length>0);
+    // Scan Character's equipped gear: these are what the character wears right now, so every one is equipped
+    const canEquip=!merge&&Boolean(c)&&(bulk.gear?true:dup?compatibleCharacters(dup,[c]).length>0||isEquippedOn(c,dup.id):compatibleCharacters({...r.item,classIds:r.item.classIds||[]},[c]).length>0);
     const worn=Boolean(dup&&c&&isEquippedOn(c,dup.id));
-    if(!e.decision)e.decision=bulk.gear&&canEquip&&!worn?'equip':dup?'skip':r.suggestion;
+    if(bulk.gear)e.decision=worn?'skip':'equip';
+    else if(!e.decision)e.decision=dup?'skip':r.suggestion;
     if(e.decision==='equip'&&!canEquip)e.decision=dup?'skip':r.suggestion;
     // The upgrade check is always for the selected character and its active build (never other characters)
     const upgrade=worn?{verdict:'worn',headline:(c?.name||'This character')+' already wears this item.',reasons:[]}:merge?(uc?upgradeCheck({item:{...r.item,id:dup?.id||r.item.id},character:uc,build:build(uc),items:state.items,ctx:upCtx,slotNames}):null):r.upgrade;
@@ -2009,9 +2057,9 @@ function triageCardHtml(r){
     +(r.worn?'<p class="matchnote small">Already equipped on '+esc(char()?.name||'this character')+'. Skipped.</p>':r.duplicate?'<p class="matchwarn">Already saved as '+esc(r.duplicate.name)+' ('+esc(itemWhere(r.duplicate))+'). '+(r.canEquip?'Equip uses that saved item; nothing is saved twice.':'Skipped so it isn’t saved twice.')+'</p>':'')
     +(r.existing?'<p class="matchnote small">Recorded as '+esc(r.existing.name)+' ('+esc(r.existing.location==='withdrawal'?'withdrawal storage':'Season '+(r.existing.season||r.existing.originSeason||'?')+' stash')+'). Keep moves that record to Eternal; Salvage marks it salvaged.</p>':'')
     +(r.general.standouts?.length?'<div class="tstats" aria-label="Standout stats">'+(r.strongStats?'<span class="tstatlabel">Strong stats</span>':'')+r.general.standouts.map(st=>'<span class="tstat'+(st.greaterAffix?' ga':'')+(st.played?.length?' main':'')+'">'+esc(describeStat(st))+'</span>').join('')+'</div>':'')
-    +'<ul class="tfits">'+fits+'</ul>'+(r.worn?'':upgradeHtml(r.upgrade,{compact:true,who:char()?.name||''}))+(r.reasons.filter(x=>!/^Strong stats:/.test(x)).length?'<ul class="treasons">'+r.reasons.filter(x=>!/^Strong stats:/.test(x)).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')
+    +'<ul class="tfits">'+fits+'</ul>'+(r.worn||bulk?.gear?'':upgradeHtml(r.upgrade,{compact:true,who:char()?.name||''}))+(!bulk?.gear&&r.reasons.filter(x=>!/^Strong stats:/.test(x)).length?'<ul class="treasons">'+r.reasons.filter(x=>!/^Strong stats:/.test(x)).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')
     +equipNoteHtml(r)
-    +'<div class="tdecide'+(r.canEquip?' four':'')+'" role="group" aria-label="Decision for '+esc(it.name)+'">'+[['keep','Keep'],...(r.canEquip?[['equip','Equip']]:[]),['salvage','Salvage'],['skip','Skip']].map(([k,l])=>'<button type="button" class="'+(d===k?'on ':'')+'td-'+k+'" data-bulk-decide="'+esc(r.entry.id)+'|'+k+'" aria-pressed="'+(d===k)+'">'+l+'</button>').join('')+'</div></article>';
+    +(bulk?.gear?'</article>':'<div class="tdecide'+(r.canEquip?' four':'')+'" role="group" aria-label="Decision for '+esc(it.name)+'">'+[['keep','Keep'],...(r.canEquip?[['equip','Equip']]:[]),['salvage','Salvage'],['skip','Skip']].map(([k,l])=>'<button type="button" class="'+(d===k?'on ':'')+'td-'+k+'" data-bulk-decide="'+esc(r.entry.id)+'|'+k+'" aria-pressed="'+(d===k)+'">'+l+'</button>').join('')+'</div></article>');
 }
 // Equip in a bulk scan: which slot each item picked to equip takes, and what it replaces
 let bulkEquip=new Map();
@@ -2026,7 +2074,7 @@ function equipNoteHtml(r){
   const old=a.replaces&&state.items.find(i=>i.id===a.replaces);
   return '<p class="equipnote small">Equips as <strong>'+esc(slotNames[a.slot]||a.slot)+'</strong> on '+esc(c?.name||'this character')+(old?' · '+esc(old.name)+' goes '+(bulk.prevTo==='salvaged'?'to salvage':'to the stash'):' · slot is empty')+'</p>';
 }
-function bulkResults(){
+function bulkResults({keepScroll=false}={}){
   const c=char(),b=build(c),scope=bulk.scope||selectedStash();
   const list=sortTriage(bulkTriage()),sum=triageSummary(list);
   planBulkEquip(list,c);
@@ -2040,8 +2088,8 @@ function bulkResults(){
   const equipBox=equipN||list.some(r=>r.canEquip)?'<div class="equipbox"><p><strong>'+equipN+'</strong> to equip on <strong>'+esc(c?.name||'')+'</strong>.'+(bulk.gear?'':' Tap <b>Equip</b> on a card to wear it instead of storing it.')+'</p>'+(replacing?'<label class="field inline"><span>'+replacing+' item'+(replacing===1?'':'s')+' taken off go'+(replacing===1?'es':'')+' to</span><select id="bulkPrevTo"><option value="stash">the stash</option><option value="salvaged"'+(bulk.prevTo==='salvaged'?' selected':'')+'>salvage (mark salvaged)</option></select></label>':'')+'</div>':'';
   if(bulk.gear){
     const order=[...list.filter(r=>r.entry.decision==='equip'),...list.filter(r=>r.entry.decision!=='equip')];
-    bulkStep(BULK_STEP.results,'Equip on '+(c?.name||'character'),equipBox+'<p class="muted">Each item goes in its slot on '+esc(c?.name||'this character')+'. Change a card to <b>Keep</b> to store it instead, or <b>Skip</b> to leave it out. Scores are for '+esc(b?.name||'any build')+' and any class.</p><div class="tcards">'+order.map(triageCardHtml).join('')+'</div>'
-      +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkBack">Back to items</button><button type="button" class="primary" id="bulkSave">'+esc('Save · equip '+equipN+(keep?' · keep '+keep:'')+(salv?' · salvage '+salv:''))+'</button></div>');
+    bulkStep(BULK_STEP.results,'Equip on '+(c?.name||'character'),equipBox+'<p class="muted">These are what '+esc(c?.name||'this character')+' wears right now, so each item is equipped in its slot. Scores are for '+esc(b?.name||'any build')+' and any class.</p><div class="tcards">'+order.map(triageCardHtml).join('')+'</div>'
+      +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkBack">Back to items</button><button type="button" class="primary" id="bulkSave">'+esc('Save · equip '+equipN+(keep?' · keep '+keep:'')+(salv?' · salvage '+salv:''))+'</button></div>',{keepScroll});
   }else bulkStep(BULK_STEP.results,'Keep or salvage',equipBox+(merge?'<p class="muted">'+sum.total+' items rated as <strong>gear in general</strong>: main stat, crit chance, crit damage and other widely wanted stats, how well they rolled, Greater Affixes, item power and rarity. <strong>Now</strong> is the item as it is; <strong>Potential</strong> is the best it can reach with crafting.</p>'
       +'<div class="tsummary two"><div class="tier-any"><b>'+sum.keep+'</b><small>Keep</small></div><div class="tier-salvage"><b>'+sum.salvage+'</b><small>Salvage</small></div></div>'
     :'<p class="muted">'+sum.total+' items rated as <strong>gear in general</strong> (stats, rolls, Greater Affixes, item power) and for <strong>'+esc(b?.name||'no build')+(b?.variantName?' · '+esc(b.variantName):'')+'</strong>. <strong>Now</strong> is the score as the item is; <strong>Potential</strong> is the best it can reach with crafting (enchant, imprint, tempers).</p>'
@@ -2050,12 +2098,12 @@ function bulkResults(){
     +group('any',merge?'Keep':'Keep · good gear','Strong stats, a high general value, or a Mythic. Each card says why.')
     +group('build','Keep for this build','Not special on its own, but good for '+(b?.name||'this build')+' now or after crafting.')
     +group('salvage','Salvage','Weak stats or rolls'+(merge?'':' and no use for this build')+'. Extract any aspect a card names first.')
-    +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkBack">Back to items</button><button type="button" class="primary" id="bulkSave">'+esc('Save · '+(equipN?'equip '+equipN+' · ':'')+'keep '+keep+' · salvage '+salv)+'</button></div>');
+    +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkBack">Back to items</button><button type="button" class="primary" id="bulkSave">'+esc('Save · '+(equipN?'equip '+equipN+' · ':'')+'keep '+keep+' · salvage '+salv)+'</button></div>',{keepScroll});
   document.querySelectorAll('[data-bulk-decide]').forEach(btn=>btn.onclick=()=>{
     const [id,k]=btn.dataset.bulkDecide.split('|'),e=bulk.entries.find(x=>x.id===id);if(!e)return;
-    e.decision=k;const top=$('modal').scrollTop;bulkResults();$('modal').scrollTop=top;
+    e.decision=k;bulkResults({keepScroll:true});
   });
-  if($('bulkPrevTo'))$('bulkPrevTo').onchange=()=>{bulk.prevTo=$('bulkPrevTo').value;const top=$('modal').scrollTop;bulkResults();$('modal').scrollTop=top};
+  if($('bulkPrevTo'))$('bulkPrevTo').onchange=()=>{bulk.prevTo=$('bulkPrevTo').value;bulkResults({keepScroll:true})};
   $('bulkBack').onclick=bulkCheck;
   $('bulkSave').onclick=()=>bulkSave(list,scope);
 }
