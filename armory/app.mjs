@@ -169,7 +169,9 @@ function fitPanel(c){
 const shortDate=iso=>{const d=new Date(iso+'T00:00:00');return isNaN(d)?iso:d.toLocaleDateString(undefined,{month:'short',day:'numeric'})};
 function seasonPanel(c){
   const impact=seasonImpact({rules:SEASON_RULES,character:c,build:build(c),items:state.items,catalog:itemCatalog});
-  if(!impact)return '';
+  // Once the season has started and nothing in the build is removed, there is nothing to warn about: no banner.
+  // It comes back by itself before the next season starts, or when a build item is affected.
+  if(!impact||(!impact.affected.length&&!(impact.upcoming&&impact.daysToStart>0)))return '';
   const when=impact.upcoming?(impact.daysToStart>0?'starts '+shortDate(impact.starts)+' · in '+impact.daysToStart+' day'+(impact.daysToStart===1?'':'s'):'started '+shortDate(impact.starts)):'your season';
   const n=impact.affected.length;
   const headline=n?n+' build item'+(n===1?'':'s')+' won’t be in Season '+impact.season:'Nothing in this build is removed in Season '+impact.season;
