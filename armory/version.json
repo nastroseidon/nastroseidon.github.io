@@ -1,8 +1,19 @@
 {
- "version": "0.30.0",
- "date": "2026-12-07",
- "summary": "Claude API credit tracker in the sidebar: what reading photos has cost and an estimate of what's left",
+ "version": "0.31.0",
+ "date": "2026-12-08",
+ "summary": "Upgrade steps read as an ordered crafting plan: station and action, short bullets, keep or rework verdict",
  "entries": [
+  {
+   "version": "0.31.0",
+   "date": "2026-12-08",
+   "summary": "Upgrade steps read as an ordered crafting plan: station and action, short bullets, keep or rework verdict",
+   "details": [
+    "In the order you do them: \"Improve this item\" (equipped item details and scans) now lists only what the item still needs, each step as Station — Action with one or two short lines: 1. Occultist — Enchant Item (which affix to select and what to reroll it into, with the guide's value), 2. Horadric Cube — Affix Value Reroll (the other affixes' current → target values), 3. Occultist — Imprint Aspect (Codex status or the ideal value), 4. Blacksmith — Tempering (manual and target value), 5. Blacksmith — Masterworking, 6. Jeweler (sockets to add, what to insert). The enchant comes before the Cube reroll because the reroll keeps the enchanted affix; tempering and masterworking come after so nothing undoes them.",
+    "Keep or rework: a verdict on top says Keep this item when every missing piece can be crafted (and not to Chaotic Reroll it again), or how many target affixes are out of reach when one enchant can't fix them all. What crafting can't reach is now a collapsed list under the steps.",
+    "Season crafting facts: the Season 16 Horadric Cube recipes (Affix Value Reroll, Chaotic Reroll, Focused Reroll: cost and what they keep) live in src/season-rules.mjs, so the Cube step only appears in a season that has the recipe. Runes in the guide's sockets show that runewords aren't in Season 16 and to socket gems for now.",
+    "The best-score estimate is unchanged: it still counts only the enchant, imprint and tempers at top rolls. Tests: tests/upgrade-plan.test.mjs uses Nick's two Runic Skullcap photos (after a Chaotic Reroll vs the Juggernaut's target)."
+   ]
+  },
   {
    "version": "0.30.0",
    "date": "2026-12-07",
@@ -79,19 +90,6 @@
    "details": [
     "Class portraits: every class now has a painted portrait on its character card in the same dark painted style as the Necromancer: Druid (a woman with antlers, furs and nature magic, for NerZhul), Barbarian, Rogue, Sorcerer, Spiritborn, Paladin and Warlock. They are the same size and framing as the Necromancer portrait (1024 × 1536), so any of them can be swapped for another.",
     "Fallback: the 0.24.0 drawn artwork is kept underneath each portrait, so a card still has art if a portrait can't load. The portraits are saved for offline use in the home-screen app and built into the portable file."
-   ]
-  },
-  {
-   "version": "0.25.0",
-   "date": "2026-12-07",
-   "summary": "Scan Character (stats and equipped gear), offered when a character is created; equip scanned items instead of storing them",
-   "details": [
-    "Scan Character: the dashboard's Scan Stats button is now Scan Character, with two steps: 1 · Stats (a photo of the Character screen with the Materials & Stats side bar, as in 0.24.0) and 2 · Equipped gear. Each step shows when it was last done. After saving the stats you come back to the same screen to do the gear, or tap Done. Use it any time during the build.",
-    "Offered when a character is created: after Create Character the app opens the dashboard and asks \"Scan <name> now?\" with both steps and Skip for now.",
-    "Equipped gear: the Character screen shows only item icons, so the gear step takes one photo per equipped item's tooltip (up to 10 at a time; Take photo with camera opens the phone's own camera so you can zoom in on the TV). You check each item as in a bulk scan, then every item is set to Equip in its slot. Rings and charms fill an empty ring or charm slot first. An item already saved in the stash is equipped from the stash instead of being saved twice; one already worn is skipped. The empty \"No equipped gear\" panel has a Scan equipped gear button too.",
-    "Equip instead of stash, in a bulk scan: each result card has a fourth choice, Equip, beside Keep, Salvage and Skip (shown when the item suits the selected character). The card says which slot it goes in and what it replaces. Two items for one slot: the first gets it and the second is kept in the stash. The top of the results says how many will be equipped and lets you choose where taken-off items go: the stash (first tab with room, or the tab you picked) or salvage.",
-    "Single scan: when Equip replaces an item, a \"goes to\" choice under the buttons sends the replaced item to the stash (now put in a tab with room) or marks it salvaged. Previously it always went to the stash with no tab and kept its old owner.",
-    "Data: equipItem takes where the replaced item goes; the history entry records it. New pure module src/equip-plan.mjs assigns slots (tests in tests/equip-plan.test.mjs)."
    ]
   }
  ]
