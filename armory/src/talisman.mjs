@@ -217,3 +217,73 @@ export function setAspectStatus(item,{character=null,items=[],catalog=null}={}){
     :'Inactive unless all '+needed+' '+setName+' Charms are equipped'+(tone==='grey'?' (grey in game: the set isn’t complete).':tone==='green'?' (green in game: the item hasn’t been equipped yet).':'.');
   return {active,worn,needed,known:worn!=null||tone!=null,tone,text,short:active===true?'Set aspect: active':'Set aspect: inactive, '+needed+' charms needed'+(worn!=null?' ('+worn+' worn)':'')};
 }
+
+// ----- Telling Charms and Seals apart (0.40.0)
+// Several scanned Charms can share a name (three "Fervor of Survival"), so wherever one is named in a suggestion or
+// comparison the app also shows its two base affixes with values, and a copy number (copy 1, copy 2…) that is saved on the
+// item so it stays the same when another copy is removed.
+
+/** Seal, Charm slot (charm1..6) or a "charms" target. */
+export const talIsTalismanSlot=s=>/^(seal|charm\d*|charms)$/i.test(String(s||''));
+const talKind=i=>/^seal$/i.test(String(i?.slot||''))?'seal':'charm';
+const talNameKey=i=>talKind(i)+'|'+String(i?.name||'').toLowerCase().replace(/\s+/g,' ').trim();
+const talGone=i=>['salvaged','ignored','removed'].includes(String(i?.location||''));
+
+/** "2,211", "14%", "16%[x]" */
+export function talValueText(a){
+  if(!a||a.value==null||a.value==='')return '?';
+  const n=Number(a.value);
+  const v=Number.isFinite(n)?(Math.abs(n)>=1000?Math.round(n).toLocaleString('en-US'):String(Math.round(n*100)/100)):String(a.value);
+  const u=a.unit&&a.unit!=='flat'?String(a.unit):'';
+  return v+u;
+}
+
+/** The affixes that tell copies apart: the base affixes (kind 'base'), else the first two plain affixes. */
+export function talBaseAffixes(item){
+  const all=(item?.affixes||[]).filter(a=>a&&a.name);
+  const base=all.filter(a=>a.kind==='base');
+  return (base.length?base:all.filter(a=>!a.kind||!/aspect|horadric|power|unique|implicit/i.test(a.kind))).slice(0,3);
+}
+
+/** "Lightning Resistance 2,211 · Movement Speed 14%" for a Charm or Seal; '' for other items. */
+export function talIdentityText(item){
+  if(!item||!talIsTalismanSlot(item.slot))return '';
+  const parts=talBaseAffixes(item).map(a=>a.name+' '+talValueText(a));
+  if(/^seal$/i.test(item.slot)&&item.slotsUnlocked!=null)parts.push(item.slotsUnlocked+' Charm slot'+(Number(item.slotsUnlocked)===1?'':'s'));
+  return parts.join(' · ');
+}
+
+/**
+ * Give every saved Charm and Seal a copy number within its name (first saved = 1). Numbers already saved are kept,
+ * so copy 2 stays copy 2 after copy 1 is salvaged. Changes items in place; returns how many were numbered.
+ */
+export function talAssignCopyNumbers(items=[]){
+  const used=new Map();let changed=0;
+  const fresh=[];
+  // Keep saved numbers; a number already taken by an earlier copy (a cloned record, a renamed item) is given anew
+  for(const i of items){
+    if(!i||!talIsTalismanSlot(i.slot)||!i.name)continue;
+    const k=talNameKey(i);if(!used.has(k))used.set(k,new Set());
+    if(Number.isInteger(i.copyNo)&&i.copyNo>0&&!used.get(k).has(i.copyNo))used.get(k).add(i.copyNo);else fresh.push(i);
+  }
+  for(const i of fresh){
+    const set=used.get(talNameKey(i));let n=1;while(set.has(n))n++;
+    i.copyNo=n;set.add(n);changed++;
+  }
+  return changed;
+}
+
+/** Saved Charms/Seals (not salvaged or ignored) with the same name as this one, itself excluded. */
+export function talSameName(item,items=[]){
+  if(!item||!talIsTalismanSlot(item.slot)||!item.name)return [];
+  const k=talNameKey(item);
+  return items.filter(i=>i&&i!==item&&i.id!==item.id&&!talGone(i)&&talIsTalismanSlot(i.slot)&&talNameKey(i)===k);
+}
+
+/** "Fervor of Survival · copy 2" when another saved copy shares the name; otherwise just the name. Unsaved scans: "· new copy". */
+export function talLabel(item,items=[]){
+  const name=String(item?.name||'');
+  if(!item||!talIsTalismanSlot(item.slot)||!talSameName(item,items).length)return name;
+  const saved=item.id&&items.some(i=>i&&i.id===item.id);
+  return saved&&Number.isInteger(item.copyNo)?name+' · copy '+item.copyNo:saved?name:name+' · new copy';
+}

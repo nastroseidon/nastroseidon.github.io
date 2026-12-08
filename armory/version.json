@@ -1,8 +1,18 @@
 {
- "version": "0.39.1",
+ "version": "0.40.0",
  "date": "2026-12-08",
- "summary": "Season banner hidden once the season has started and nothing in the build is removed",
+ "summary": "Charms and Seals show their base affixes and a copy number wherever they're named, so copies with the same name can be told apart",
  "entries": [
+  {
+   "version": "0.40.0",
+   "date": "2026-12-08",
+   "summary": "Charms and Seals show their base affixes and a copy number wherever they're named, so copies with the same name can be told apart",
+   "details": [
+    "Which Fer of Survival? (Nick, 2026-12-08): with two or three scanned Charms of the same name you couldn't tell which one a suggestion meant. Every Charm and Seal now shows its base affixes with values under its name (\"Lightning Resistance 2,211 · Movement Speed 14%\"; Seals also their Charm slots), and when you have more than one with that name, a copy number (\"Fer of Survival · copy 2\"). The number is saved on the item the first time it's seen, so copy 2 stays copy 2 after copy 1 is salvaged; an unsaved scan of a name you already have reads \"new copy\".",
+    "Where: bulk-scan and merge-review cards (plus \"Already saved as …\", \"Recorded as …\" and \"Equips as Charm 2 · Fer of Survival · copy 1 (…) goes to the stash\"), the bulk check list, the single-scan compare (title, Equipped vs Scanned, \"… goes to the stash\", \"keeps …\"), Compare from the stash, the \"Replace which charm?\" picker, \"Upgrades you already own\", stash rows (stash Charms say \"Charm\", not \"Charm 2\"), Recently removed, the Talisman and Gear tabs, the Talisman inspector and the item view.",
+    "Same name as your saved copies: a scanned Charm or Seal whose name you already have lists those copies with their affixes and where they are (equipped on Nastro, in the Season 15 stash), so it's clear the scan is a different one."
+   ]
+  },
   {
    "version": "0.39.1",
    "date": "2026-12-08",
@@ -75,18 +85,6 @@
    "summary": "Gold buttons: darker text with a light halo so the label stands out from the hammered gold",
    "details": [
     "Gold button contrast (Nick, 2026-12-08): the label is darker, with a light halo and a soft glow on the plate behind it, so \"Compare with equipped\" and \"Open crafting plan\" read clearly on the hammered gold."
-   ]
-  },
-  {
-   "version": "0.36.0",
-   "date": "2026-12-08",
-   "summary": "Painted iron frame, crimson and gold buttons, slate background and embers (Nick's UI art), frame drawn over the portrait",
-   "details": [
-    "Your UI art (Nick, 2026-12-08): Cinzel headings, the painted iron frame, crimson and gold buttons, the slate background and floating embers on the Equipment view.",
-    "Frame over the portrait: the frame is drawn on top of the character art and the slot cards, so the portrait runs under it, and the corners are no longer stretched across the panel behind text. The inspector's text sits inside the frame instead of on the corner ornaments.",
-    "Gold button text fits: \"Open crafting plan →\" stays inside the gold plate.",
-    "Lighter images: the sprites ship as WebP (about 135 KB together instead of 8 MB); full-size originals are kept in assets/ui/source and not shipped.",
-    "Embers and sprites reach every edition: the local server, the web/iPhone app and the portable file now include embers.mjs and the assets/ui images."
    ]
   }
  ]
