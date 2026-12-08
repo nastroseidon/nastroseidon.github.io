@@ -402,6 +402,10 @@ async function afterUpdateNotice(){
   $('ubClose').onclick=()=>el.remove();
 }
 function button(label,action,id='',cls='secondary'){return '<button class="'+cls+'" data-action="'+action+'" data-id="'+esc(id)+'">'+esc(label)+'</button>'}
+// Flame delete (0.42.0): the Diablo-styled delete on saved items (item view, Armory inspector, stash rows).
+// Scan results (bulk scan, single scan, merge review) keep their own Salvage / Mark salvaged buttons.
+const FLAME_SVG='<svg class="flameicon" viewBox="0 0 24 26" aria-hidden="true" focusable="false"><path class="flameout" d="M12.6 1c.7 3.9-1.2 6-2.9 8.1-.4-1.3-1.2-2.3-2.3-3 .3 2.2-.8 3.6-1.9 5.2C4.4 13 3.5 14.8 3.5 17.2 3.5 22 7.3 25 12 25s8.5-3 8.5-7.6c0-3.4-1.7-5.6-3.4-7.6.2 1.7-.3 3.1-1.3 4 .1-5.1-1.2-9.6-3.2-12.8z"/><path class="flamein" d="M12 25c-2.2 0-3.7-1.5-3.7-3.5 0-2.1 1.6-3.4 2.6-5.2.6 1.4 1.2 2.1 2 2.6.3-.8.4-1.6.3-2.5 1.4 1.5 2.4 3 2.4 5 0 2.1-1.5 3.6-3.6 3.6z"/></svg>';
+function flameButton(id,{label='Delete',compact=false,name=''}={}){return '<button type="button" class="flamebtn'+(compact?' compact':'')+'" data-action="remove-item" data-id="'+esc(id)+'" aria-label="Delete '+esc(name||'item')+'" title="Delete '+esc(name||'this item')+' (Undo on the next message)">'+FLAME_SVG+'<span>'+esc(label)+'</span></button>'}
 function field(label,name,value='',type='text'){return '<label class="field"><span class="fieldlabel">'+esc(label)+'</span><input name="'+esc(name)+'" type="'+type+'" value="'+esc(value??'')+'"></label>'}
 function select(label,name,options,value){return '<label class="field"><span class="fieldlabel">'+esc(label)+'</span><select name="'+esc(name)+'">'+options.map(o=>{const v=typeof o==='object'?o.value:o,l=typeof o==='object'?o.label:o;return '<option value="'+esc(v)+'" '+(String(v)===String(value)?'selected':'')+'>'+esc(l)+'</option>'}).join('')+'</select></label>'}
 function panel(title,subtitle,body,tab=''){return '<section class="panel'+(tab?' dashtab'+(tab===dashTab?' on':'')+'" data-tab="'+tab:'')+'"><div class="panelhead"><div class="eyebrow">SANCTUARY RECORD</div><h2>'+esc(title)+'</h2><p>'+esc(subtitle)+'</p></div><div class="panelbody">'+body+'</div></section>'}
@@ -597,7 +601,7 @@ function targetTableHtml(item,target,fit){
 function inspectorHtml(c,b,sel){
   if(sel.slot==='talisman'){
     const n=Object.keys(c.equipment||{}).filter(s=>/^charm\d$/.test(s)&&c.equipment[s]).length;
-    return '<div class="insmeta">TALISMAN</div><h2 class="institle">'+esc(itemFor(c,'seal')?tname(itemFor(c,'seal')):'Seal & Charms')+'</h2>'+tid(itemFor(c,'seal'))+sealBoxHtml(c,b)
+    return '<div class="insmeta">TALISMAN</div><h2 class="institle">'+esc(itemFor(c,'seal')?tname(itemFor(c,'seal')):'Seal & Charms')+'</h2>'+tid(itemFor(c,'seal'))+sealBoxHtml(c,b)+(itemFor(c,'seal')?'<div class="insdelete"><span>Seal gone in game?</span>'+flameButton(itemFor(c,'seal').id,{name:itemFor(c,'seal').name})+'</div>':'')
       +'<div class="insaction"><div class="eyebrow">Next</div><strong>Review your Charms</strong><p>'+n+' Charm'+(n===1?'':'s')+' recorded'+(b?.lockedSlots?.length?', '+b.lockedSlots.length+' of the guide’s locked until your Seal has room':'')+'.</p><button type="button" class="primary" data-action="dash-tab" data-id="talisman">Open Talisman →</button></div>';
   }
   if(sel.slot==='offhand'&&b?.offhandLock){
@@ -625,6 +629,7 @@ function inspectorHtml(c,b,sel){
     +(score!=null?'<div class="insfit"><div class="insfitrow"><span>Fit to '+bname+'</span><strong class="'+scoreBand(score)+'">'+score+'<small>/ 100</small></strong></div><div class="fitbar" role="img" aria-label="Build fit '+score+' out of 100"><span style="width:'+score+'%"></span></div></div>':'')
     +'<div class="insaction"><div class="eyebrow">Recommended action</div><strong>'+esc(action[0])+'</strong><p>'+esc(action[1])+'</p>'+action[2]+'</div>'
     +targetTableHtml(item,target,fit)
+    +(item&&!own?'<div class="insdelete"><span>Gone from your gear in game?</span>'+flameButton(item.id,{name:item.name})+'</div>':'')
     +'<div class="inslinks">'+(own?'<button type="button" class="linkish" data-action="item-detail" data-id="'+esc(itemFor(c,slot)?.id||slot)+'" data-slot="'+esc(slot)+'">Equipped item details →</button>':'')+'<button type="button" class="linkish" data-action="open-stash" data-id="">Open shared stash →</button><button type="button" class="linkish" data-action="item-detail" data-id="'+esc(item&&!own?item.id:slot)+'" data-slot="'+esc(slot)+'">Acquisition, other builds &amp; history →</button></div>';
 }
 function renderDashboard(){
@@ -662,13 +667,13 @@ function renderDashboard(){
 }
 // ----- Removing items: one at a time (Remove on each row and in the item view), or several with Select.
 // Nothing is lost by accident: Undo on the toast puts them back exactly (photos too), and the last
-// removed items stay under "Recently removed" on the stash page to restore later (without photos).
+// removed items stay under "Recently deleted" on the stash page to restore later (without photos).
 let stashSelect=null;   // Set of item ids while choosing items to remove
 function stashRowHtml(i,uses){
   const tab=Number(i.stashTab)||null,tri=i.triage?.tier;
   const info='<div><strong>'+esc(tname(i))+'</strong>'+tid(i)+'<small>'+esc(/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(tab?'Tab '+tab:'No tab')+'</small>'+(tri?'<span class="rowtier tier-'+tri+'">'+esc(TIER_TAG[tri])+' · '+(i.triage.current??'—')+' → '+(i.triage.potential??'—')+'</span>':'')+bestUseHtml(uses.get(i.id))+'</div>';
   if(stashSelect)return '<label class="row selrow'+(stashSelect.has(i.id)?' on':'')+'"><input type="checkbox" data-stash-pick="'+esc(i.id)+'"'+(stashSelect.has(i.id)?' checked':'')+' aria-label="Select '+esc(tname(i))+'">'+info+'</label>';
-  return '<div class="row'+(tri?' rowtier-'+tri:'')+'">'+info+'<div class="rowactions">'+button('Inspect','item-detail',i.id,'quiet')+button('Compare','compare-item',i.id,'secondary')+button('Remove','remove-item',i.id,'quiet removebtn')+'</div></div>';
+  return '<div class="row'+(tri?' rowtier-'+tri:'')+'"><button type="button" class="rowopen" data-action="item-detail" data-id="'+esc(i.id)+'" aria-label="Open '+esc(tname(i))+'"></button>'+info.replace('<div>','<div class="rowinfo">')+'<div class="rowactions">'+button('Compare','compare-item',i.id,'secondary')+flameButton(i.id,{name:i.name})+'</div></div>';
 }
 function selectBarHtml(items){
   const n=stashSelect.size;
@@ -678,7 +683,7 @@ function removedHtml(){
   const list=state.removedItems||[];
   if(!list.length)return '';
   const when=at=>{const d=new Date(at);return isNaN(d)?'':d.toLocaleDateString(undefined,{month:'short',day:'numeric'})};
-  return '<details class="sectionbox removedbox"><summary>Recently removed <span>'+list.length+'</span></summary><p class="muted small">Restore puts an item back in the stash, or on the character that wore it if that slot is still empty. Photos aren’t kept here.</p><div class="list">'+list.map(r=>'<div class="row"><div><strong>'+esc(tname(r.item))+'</strong>'+tid(r.item)+'<small>'+esc(slotNames[r.item.slot]||r.item.slot)+' · removed '+esc(when(r.removedAt))+(r.equippedBy?.length?' · was equipped':'')+'</small></div><div class="rowactions">'+button('Restore','restore-removed',r.item.id,'secondary')+'</div></div>').join('')+'</div><div class="toolbar">'+button('Clear this list','purge-removed','','quiet')+'</div></details>';
+  return '<details class="sectionbox removedbox"><summary>Recently deleted <span>'+list.length+'</span></summary><p class="muted small">Restore puts an item back in the stash, or on the character that wore it if that slot is still empty. Photos aren’t kept here.</p><div class="list">'+list.map(r=>'<div class="row"><div><strong>'+esc(tname(r.item))+'</strong>'+tid(r.item)+'<small>'+esc(slotNames[r.item.slot]||r.item.slot)+' · removed '+esc(when(r.removedAt))+(r.equippedBy?.length?' · was equipped':'')+'</small></div><div class="rowactions">'+button('Restore','restore-removed',r.item.id,'secondary')+'</div></div>').join('')+'</div><div class="toolbar">'+button('Clear this list','purge-removed','','quiet')+'</div></details>';
 }
 function updateSelectBar(){
   const bar=document.querySelector('.selectbar');if(!bar||!stashSelect)return;
@@ -698,7 +703,8 @@ async function removeWithUndo(ids){
   const r=removeItems(state,ids);if(!r.removed.length)return;
   state=r.state;stashSelect=null;await save();if($('modal').open)closeModal();render();
   const names=r.removed.map(x=>x.item.name),one=names.length===1;
-  toast((one?'Removed '+names[0]:'Removed '+names.length+' items')+'.',{label:'Undo',run:async()=>{state=restoreItems(state,r.removed);await save();render();toast(one?names[0]+' is back.':names.length+' items are back.')}});
+  const was=r.removed.filter(x=>x.equippedBy?.length).length;
+  toast((one?'Deleted '+names[0]:'Deleted '+names.length+' items')+(was?(one?' and cleared its slot':' and cleared '+was+' equipped slot'+(was===1?'':'s')):'')+'.',{label:'Undo',run:async()=>{state=restoreItems(state,r.removed);await save();render();toast(one?names[0]+' is back.':names.length+' items are back.')}});
 }
 // ----- Stash space: 7 tabs × 50 items per shared stash (src/stash-triage.mjs). The inventory isn't counted.
 let stashTabFilter=null;   // show one tab on the stash page (null = all, 0 = items with no tab)
@@ -933,7 +939,7 @@ function itemDetail(id,slot){
   const where=!item?'Not recorded':wornBy?'Equipped on '+wornBy.name:item.location==='stash'?'In the '+poolLabel(item)+' stash':item.location==='withdrawal'?'Season withdrawal':item.location||'Saved';
   const ctxLine=(item?.rarity?'<span class="rar">'+esc(item.rarity)+'</span> · ':'')+esc(where)+(talIdentityText(item)?' · '+esc(talIdentityText(item)):'')+(b?' · '+esc(b.name)+(b.stage?' / '+esc(b.stage):''):'');
   const actions=(item?.location==='withdrawal'?button('Review / Transfer','review-withdrawal',item.id,'primary'):'')
-    +(item?button('Compare','compare-item',item.id,'secondary')+'<button type="button" class="oxbtn" data-action="rescan-item" data-id="'+esc(item.id)+'">Re-scan item</button>':'');
+    +(item?button('Compare','compare-item',item.id,'secondary')+'<button type="button" class="oxbtn" data-action="rescan-item" data-id="'+esc(item.id)+'">Re-scan item</button>'+flameButton(item.id,{name:item.name}):'');
   // Crafting plan
   const v=plan?.verdict,vt={keep:['good','✓ Keep and improve'],done:['match','✓ Finished'],rework:['craft','Rework or replace'],replace:['bad','Replace this item']}[v?.kind]||null;
   const steps=plan?.steps||[];
@@ -951,7 +957,7 @@ function itemDetail(id,slot){
     +(item?.versions?.length?versionsHtml(item).replace('class="sectionbox versionsbox"','class="inlinedetails versionsbox"'):'')
     +(item?'<details class="inlinedetails"><summary>Full rolls and ranges</summary><p><strong>'+esc(item.name)+'</strong> · '+esc(item.rarity||'')+' · '+esc(item.itemPower||'?')+' IP</p><p>'+esc(item.power?.name||'No power captured')+(item.power?.value!=null?' · '+item.power.value+esc(item.power.unit||''):'')+'</p>'+(item.affixes||[]).map(a=>affixHtml(a,target)).join('')+(target?'<h4 class="minihead">Guide targets</h4>'+targetHtml(target,item):'')+'</details>':'')
     +(img?'<details class="inlinedetails"><summary>Saved item photo</summary><img class="preview" src="'+esc(img)+'" alt="Saved item photo"></details>':sourceImg?'<p class="muted small">Original image reference: '+esc(sourceImg)+' (image file not supplied)</p>':'')
-    +(item?'<div class="toolbar">'+button('Edit item details','edit-item',item.id,'quiet')+button('Remove','remove-item',item.id,'quiet removebtn')+'</div>':'')
+    +(item?'<div class="toolbar">'+button('Edit item details','edit-item',item.id,'quiet')+'</div>':'')
     +(item?.previousPower?'<p class="muted small">Previous power: '+esc(item.previousPower.name)+'</p>':'')
     +'</div></section>';
   const setCard=item?.setAspect?'<section class="dcard"><header class="dcardhead"><h3>Horadric aspects</h3><small>2 aspects</small></header><div class="dcardbody">'+setAspectHtml(item,wornBy||c)+'<p class="small"><span class="sastar">★</span> <strong>Legendary aspect:</strong> '+esc(item.power?.name||item.power?.description||'not recorded')+'</p></div></section>':'';
