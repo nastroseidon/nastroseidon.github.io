@@ -358,6 +358,8 @@ export function upgradeCheck({item,character,build,items=[],ctx={},slotNames={}}
   if(item.classIds?.length&&character.classId&&!item.classIds.includes(character.classId))return {verdict:'unusable',headline:who+'’s class can’t use this item.',reasons:[]};
   if(!build?.slots)return {verdict:'unknown',headline:'Pick an active build for '+who+' to see if this is an upgrade.',reasons:[]};
   const s=String(item.slot||'');
+  // Offhand under a two-handed weapon (src/weapon-hands.mjs limitOffhand): locked, not an upgrade
+  if(s==='offhand'&&build.offhandLock)return {verdict:'unusable',headline:who+' wields a two-handed weapon, so an offhand can’t be equipped.',reasons:[build.offhandLock.reason]};
   const eq=character.equipment||{},worn=slot=>items.find(i=>i.id===eq[slot])||null;
   const charmSlots=build.talismanLimits?.slots?.length?build.talismanLimits.slots:UPGRADE_CHARMS;   // the Seal's open Charm slots
   let slots=/^ring\d?$/.test(s)?['ring1','ring2']:/^charms?\d*$/.test(s)?charmSlots:s?[s]:[];

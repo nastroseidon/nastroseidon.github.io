@@ -16,6 +16,7 @@ import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,
 import {findUpgradeMatches,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
 import {assignEquipSlots,isEquippedOn} from './src/equip-plan.mjs';
 import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES} from './src/talisman.mjs';
+import {weaponHands,limitHands,handsSummary,HAND_CHOICES,HAND_SLOT_ART} from './src/weapon-hands.mjs';
 import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
 import {compareVersions,updateInfo} from './src/updates.mjs';
 import {importSavedGuide} from './src/importers/guide-pages.mjs';
@@ -141,7 +142,8 @@ function statEntries(c,b){
 }
 // The active variant, with Charm targets past the equipped Seal's slots moved to lockedSlots (src/talisman.mjs)
 function talLimits(c){return c?talismanLimits(c,state.items):null}
-function build(c=char()){const b=effectiveBuild(savedBuild(c));return b&&c?limitTalisman(b,talLimits(c)):b}
+// …and the offhand target locked while the character wields a two-handed weapon (src/weapon-hands.mjs)
+function build(c=char()){const b=effectiveBuild(savedBuild(c));return b&&c?limitHands(limitTalisman(b,talLimits(c)),c,state.items,itemCatalog):b}
 function poolLabel(record){return record?.realm==='eternal'?'Eternal':record?.realm==='seasonal'?'Seasonal · Season '+(record.season||'unassigned'):'Character type unassigned'}
 function selectedStash(){
   const key=stashPool||stashKey(char())||'eternal';
@@ -243,7 +245,7 @@ function farmHtml(c,b){
   const routes=g.routes.length?'<h3 class="listgroup">Where to farm first</h3><div class="farmroutes">'+g.routes.map(r=>'<div class="farmroute"><div class="routehead"><strong>'+esc(r.label)+'</strong><b>'+r.pieces.length+' piece'+(r.pieces.length===1?'':'s')+'</b></div><p>'+esc(r.best)+'</p><div class="routechips">'+r.pieces.map(p=>'<span>'+esc(slotNames[p.slot]||p.slot)+': '+esc(p.name)+'</span>').join('')+'</div></div>').join('')+'</div>':'';
   const farm=g.pieces.filter(p=>!p.source.unavailable&&!p.source.improve);
   const lockedN=b?.lockedSlots?.length||0,sealHint=lockedN?nextSealHint(b.talismanLimits,lockedN):null;
-  return '<p class="muted small farmintro">Where each piece you still need drops, from the game data’s loot tables and Torment tier notes. Boss summoning costs aren’t in the game data, so they aren’t listed.</p>'+(lockedN?'<p class="muted small farmintro">🔒 '+lockedN+' of the guide’s Charm'+(lockedN===1?' is':'s are')+' left out until your Seal has room.'+(sealHint?' '+esc(sealHint):'')+'</p>':'')+routes
+  return '<p class="muted small farmintro">Where each piece you still need drops, from the game data’s loot tables and Torment tier notes. Boss summoning costs aren’t in the game data, so they aren’t listed.</p>'+(b?.offhandLock?'<p class="muted small farmintro">🔒 The guide’s offhand is left out: '+esc(b.offhandLock.reason.replace(/^Locked: /,''))+'</p>':'')+(lockedN?'<p class="muted small farmintro">🔒 '+lockedN+' of the guide’s Charm'+(lockedN===1?' is':'s are')+' left out until your Seal has room.'+(sealHint?' '+esc(sealHint):'')+'</p>':'')+routes
     +(farm.length?'<h3 class="listgroup">Each piece, highest impact first <span>'+farm.length+'</span></h3>'+farm.map(piece).join(''):'')
     +(g.improve.length?'<h3 class="listgroup">Improve what you have <span>'+g.improve.length+'</span></h3>'+g.improve.map(piece).join(''):'')
     +(g.unavailable.length?'<h3 class="listgroup">Not this season <span>'+g.unavailable.length+'</span></h3>'+g.unavailable.map(piece).join(''):'');
@@ -433,6 +435,22 @@ function lockedCharmsHtml(b){
   const hint=nextSealHint(b.talismanLimits,locked.length);
   return '<div class="lockedcharms"><h3 class="listgroup">Locked by your Seal <span>'+locked.length+'</span></h3><p class="muted small">Not counted as missing and not counted against your build fit.'+(hint?' '+esc(hint):'')+'</p>'+locked.map(l=>'<div class="entry locked"><div class="entrytop"><span>'+esc(slotNames[l.slot]||l.slot)+'</span><span>🔒</span></div><strong>'+esc(l.target?.name||'Charm')+'</strong><p>'+esc(String(l.reason).replace(/^./,ch=>ch.toUpperCase()))+'</p></div>').join('')+'</div>';
 }
+// Weapon hands (0.37.0): a two-handed weapon locks the offhand, like the Seal locks Charm slots (src/weapon-hands.mjs)
+function handsOfChar(c,b){return b?.weaponHands||weaponHands(c,state.items,b,itemCatalog)}
+function handsBoxHtml(c,b){
+  if(!c)return '';
+  const h=handsOfChar(c,b);
+  const title=h.noOffhandClass?'No offhand for this class':!h.hands?'Which weapon do you wield?':h.hands==='2h'?'Two-handed weapon':'One-handed weapon + offhand';
+  return '<div class="sealbox handsbox'+(!h.hands&&!h.noOffhandClass?' unknown':'')+'"><div><strong>'+esc(title)+'</strong><small>'+esc(handsSummary(h))+'</small></div>'+(h.noOffhandClass?'':'<button type="button" class="quiet small" data-action="set-hands" data-id="'+esc(c.id)+'">'+(h.source==='unknown'?'Set weapon':'Change')+'</button>')+'</div>';
+}
+function offhandLockedHtml(b){
+  const l=b?.offhandLock;if(!l)return '';
+  return '<div class="lockedcharms"><h3 class="listgroup">Locked by your weapon <span>1</span></h3><p class="muted small">Not counted as missing and not counted against your build fit.</p><div class="entry locked"><div class="entrytop"><span>Offhand</span><span>🔒</span></div><strong>'+esc(l.target?.name||'Offhand')+'</strong><p>'+esc(l.reason)+'</p></div></div>';
+}
+function offhandLockedVerdict(c,b){const l=b.offhandLock;return {verdict:'unusable',headline:b.weaponHands?.noOffhandClass||(c?.name||'This character')+' wields a two-handed weapon, so an offhand can’t be equipped.',reasons:[l.reason]}}
+// Nick's painted 1h-weapon / 2h-weapon slot art: used once the file loads, else the drawn icon stays
+const slotArtOk={};
+function loadSlotArt(){for(const [k,u] of Object.entries(HAND_SLOT_ART)){const im=new Image();im.onload=()=>{slotArtOk[k]=u;if(state)render()};im.src=u}}
 function entryHtml(item,slot,b,rank,kind){
   const target=b?.slots?.[targetSlot(b,slot)];
   const score=item?scoreItem({...item,slot:targetSlot(b,slot)},b):null;
@@ -480,7 +498,9 @@ const SLOT_ICON={
   ring:'<circle cx="12" cy="14" r="6"/><path d="M10 4h4l1 3H9z"/>',
   talisman:'<path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/>'
 };
-function slotIcon(slot){const k=/^ring/.test(slot)?'ring':/^(seal|charm|talisman)/.test(slot)?'talisman':slot;return '<span class="sloticon" aria-hidden="true"><svg viewBox="0 0 24 24">'+(SLOT_ICON[k]||SLOT_ICON.talisman)+'</svg></span>'}
+function slotIcon(slot,hands=null){
+  if(slot==='weapon'&&hands&&slotArtOk[hands])return '<span class="sloticon art" aria-hidden="true"><img src="'+esc(slotArtOk[hands])+'" alt=""></span>';
+  const k=/^ring/.test(slot)?'ring':/^(seal|charm|talisman)/.test(slot)?'talisman':slot;return '<span class="sloticon" aria-hidden="true"><svg viewBox="0 0 24 24">'+(SLOT_ICON[k]||SLOT_ICON.talisman)+'</svg></span>'}
 const slotShort=slot=>slot==='chest'?'Chest':slotNames[slot]||slot;
 function planCtx(c){return {codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c?.id),craftingRules:state.craftingRules||[],season:seasonFor(SEASON_RULES,c)}}
 const boldOf=step=>{for(const line of [...(step?.bullets||[])].reverse()){const m=String(line).match(/\*\*(.+?)\*\*/);if(m)return m[1]}return ''};
@@ -541,13 +561,14 @@ function railHtml(){
   return switcherHtml(c)+'<div class="railqueue">'+queueHtml(c,b,tasks,armSelection(c,b,tasks))+'</div>';
 }
 function slotCardHtml(c,b,slot,tasks,sel){
-  const target=b?.slots?.[targetSlot(b,slot)],item=itemFor(c,slot);
-  if(slot==='offhand'&&!target&&!item)return '';
+  const target=b?.slots?.[targetSlot(b,slot)],item=itemFor(c,slot),lock=slot==='offhand'?b?.offhandLock:null,hands=b?.weaponHands?.hands||null;
+  if(slot==='offhand'&&!target&&!item&&!lock)return '';
+  if(lock){const on=sel.slot===slot;return '<button type="button" class="slotcard locked'+(on?' on':'')+'" data-action="arm-select" data-id="slot:offhand" aria-pressed="'+on+'" title="'+esc(lock.reason)+'">'+slotIcon(slot)+'<span class="slotbody"><strong>Offhand</strong><small>🔒 '+(b.weaponHands?.noOffhandClass?'Not for this class':'Locked · 2H')+'</small></span></button>'}
   const t=[...tasks.own,...tasks.craft,...tasks.farm].find(x=>x.slot===slot);
   const fit=item&&target?gradeItem(item,target)?.score:null;
   const [label,cls]=t?.kind==='own'?['Upgrade in stash','st-gain']:!item?[target?'Not recorded':'No target set','st-miss']:!target?['Equipped · no target','']:t?.kind==='craft'?['Craft next','st-craft']:t?.kind==='farm'?['Missing target','st-miss']:['On target','st-match'];
   const on=sel.slot===slot;
-  return '<button type="button" class="slotcard'+(on?' on':'')+'" data-action="arm-select" data-id="slot:'+esc(slot)+'" aria-pressed="'+on+'" title="'+esc(item?.name||target?.name||'')+'">'+slotIcon(slot)+'<span class="slotbody"><strong>'+esc(slotShort(slot))+'</strong><small class="'+cls+'">'+label+'</small></span>'+(fit!=null?'<b class="slotfit '+scoreBand(fit)+'" title="Build fit '+fit+' / 100">'+fit+'</b>':'')+'</button>';
+  return '<button type="button" class="slotcard'+(on?' on':'')+'" data-action="arm-select" data-id="slot:'+esc(slot)+'" aria-pressed="'+on+'" title="'+esc((item?.name||target?.name||'')+(slot==='weapon'&&hands?' · '+(hands==='2h'?'two-handed':'one-handed'):''))+'">'+slotIcon(slot,hands)+'<span class="slotbody"><strong>'+esc(slotShort(slot))+'</strong><small class="'+cls+'">'+label+'</small></span>'+(fit!=null?'<b class="slotfit '+scoreBand(fit)+'" title="Build fit '+fit+' / 100">'+fit+'</b>':'')+'</button>';
 }
 function talismanCardHtml(c,b,sel){
   const charms=Object.keys(c.equipment||{}).filter(s=>/^charm\d$/.test(s)&&c.equipment[s]).length,seal=itemFor(c,'seal');
@@ -572,6 +593,11 @@ function inspectorHtml(c,b,sel){
     return '<div class="insmeta">TALISMAN</div><h2 class="institle">'+esc(itemFor(c,'seal')?.name||'Seal & Charms')+'</h2>'+sealBoxHtml(c,b)
       +'<div class="insaction"><div class="eyebrow">Next</div><strong>Review your Charms</strong><p>'+n+' Charm'+(n===1?'':'s')+' recorded'+(b?.lockedSlots?.length?', '+b.lockedSlots.length+' of the guide’s locked until your Seal has room':'')+'.</p><button type="button" class="primary" data-action="dash-tab" data-id="talisman">Open Talisman →</button></div>';
   }
+  if(sel.slot==='offhand'&&b?.offhandLock){
+    const it=itemFor(c,'offhand'),l=b.offhandLock;
+    return '<div class="insmeta">OFFHAND · LOCKED</div><h2 class="institle">'+esc(it?.name||l.target?.name||'Offhand')+'</h2>'+handsBoxHtml(c,b)
+      +'<div class="insaction"><div class="eyebrow">Locked by your weapon</div><strong>Not counted</strong><p>'+esc(l.reason)+' The build’s offhand ('+esc(l.target?.name||'target')+') isn’t listed as missing, isn’t farmed or suggested from the stash, and doesn’t lower your build fit. Switch to a one-handed weapon to count it again.</p></div>';
+  }
   if(sel.picked?.kind==='goal'){const g=sel.picked;return '<div class="insmeta">GOAL</div><h2 class="institle">'+esc(g.title)+'</h2><div class="insaction"><p>'+esc(g.sub)+'</p><button type="button" class="primary" data-action="queue-detail" data-id="'+esc(g.id)+'">Open goal →</button></div>'}
   const slot=sel.slot,t=sel.task,target=b?.slots?.[targetSlot(b,slot)],own=t?.kind==='own'?t.u:null;
   const item=own?own.item:itemFor(c,slot);
@@ -588,7 +614,7 @@ function inspectorHtml(c,b,sel){
   else if(!item)action=['Record this slot','Nothing is recorded here yet. Scan the item you wear to grade it.',btn('Item details','item-detail',slot,slot)];
   else action=['On target','Every target affix is on this item. Re-scan it after crafting to keep the record current.',btn('Item details','item-detail',item.id,slot)];
   const bname=b?.name?esc(b.name.replace(/\s+(Necromancer|Barbarian|Druid|Rogue|Sorcerer|Sorceress|Spiritborn|Paladin|Warlock)$/i,'')):'the build';
-  return '<div class="insmeta">'+esc(slotShort(slot).toUpperCase())+' · '+esc(where.toUpperCase())+'</div><h2 class="institle">'+esc(item?.name||target?.name||slotShort(slot))+'</h2>'+(sub?'<p class="inssub">'+sub+'</p>':'')
+  return '<div class="insmeta">'+esc(slotShort(slot).toUpperCase())+' · '+esc(where.toUpperCase())+'</div><h2 class="institle">'+esc(item?.name||target?.name||slotShort(slot))+'</h2>'+(sub?'<p class="inssub">'+sub+'</p>':'')+(slot==='weapon'||slot==='offhand'?handsBoxHtml(c,b):'')
     +(score!=null?'<div class="insfit"><div class="insfitrow"><span>Fit to '+bname+'</span><strong class="'+scoreBand(score)+'">'+score+'<small>/ 100</small></strong></div><div class="fitbar" role="img" aria-label="Build fit '+score+' out of 100"><span style="width:'+score+'%"></span></div></div>':'')
     +'<div class="insaction"><div class="eyebrow">Recommended action</div><strong>'+esc(action[0])+'</strong><p>'+esc(action[1])+'</p>'+action[2]+'</div>'
     +targetTableHtml(item,target,fit)
@@ -625,7 +651,7 @@ function renderDashboard(){
     +'<div class="armgrid"><div class="armcenter">'+frame+'</div><aside class="inspector" id="armInspector" aria-label="Selected slot">'+inspectorHtml(c,b,sel)+'</aside></div>'
     +'<div class="phonequeue">'+queueHtml(c,b,tasks,sel)+'</div>'
     +(alerts?'<div class="armalerts">'+alerts+'</div>':'')
-    +tabs+'<div class="four">'+panel('Missing & Upgrades','Highest impact first',stashUpgradesHtml(c,b)+(q.length?needFiltersHtml(counts):'')+(queueBody||'<div class="empty">'+(Object.keys(b?.slots||{}).length?'No open targets.':'Equipment targets have not been imported for this variant.')+'</div>'),'needs')+panel('Character Stats','Snapshot and progression',stats+'<p class="muted" style="font-size:.73rem">Stats snapshot: '+esc(c.statsSnapshot||'not recorded')+'</p>','stats')+panel('Equipped Gear','Equipment and jewelry in priority order',gear.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'gear')).join('')||'<div class="empty">No equipped gear.'+(EDITION==='portable'?'':' '+button('Scan equipped gear','scan-gear',c.id,'quiet small'))+'</div>','gear')+panel('Talisman','Seal and Charms in priority order',sealBoxHtml(c,b)+(talisman.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'talisman')).join('')||'<div class="empty">No Talisman recorded.</div>')+lockedCharmsHtml(b),'talisman')+'</div><section class="dashtab dashfarm sectionbox'+(dashTab==='farm'?' on':'')+'" data-tab="farm"><div class="eyebrow">FARMING GUIDE</div><h2>Where to find what you need</h2>'+farmHtml(c,b)+'</section><div class="dashtab dashbuild'+(dashTab==='build'?' on':'')+'" data-tab="build">'+fitPanel(c)+notice+'<section class="sectionbox"><h2>Build source & state</h2><p>'+esc(b?.sourceStatus||'No build source recorded')+'</p><div class="toolbar">'+button('Switch build','switch-build',c.id,'secondary')+button('Edit Build Targets','edit-build',b?.id||'','secondary')+button('Refresh Build','refresh-build',b?.id||'','quiet')+'</div></section>'+progressionSummary(c)+dashboardExtras(c,b)+'</div></div>';
+    +tabs+'<div class="four">'+panel('Missing & Upgrades','Highest impact first',stashUpgradesHtml(c,b)+(q.length?needFiltersHtml(counts):'')+(queueBody||'<div class="empty">'+(Object.keys(b?.slots||{}).length?'No open targets.':'Equipment targets have not been imported for this variant.')+'</div>')+offhandLockedHtml(b),'needs')+panel('Character Stats','Snapshot and progression',stats+'<p class="muted" style="font-size:.73rem">Stats snapshot: '+esc(c.statsSnapshot||'not recorded')+'</p>','stats')+panel('Equipped Gear','Equipment and jewelry in priority order',handsBoxHtml(c,b)+gear.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'gear')).join('')||'<div class="empty">No equipped gear.'+(EDITION==='portable'?'':' '+button('Scan equipped gear','scan-gear',c.id,'quiet small'))+'</div>','gear')+panel('Talisman','Seal and Charms in priority order',sealBoxHtml(c,b)+(talisman.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'talisman')).join('')||'<div class="empty">No Talisman recorded.</div>')+lockedCharmsHtml(b),'talisman')+'</div><section class="dashtab dashfarm sectionbox'+(dashTab==='farm'?' on':'')+'" data-tab="farm"><div class="eyebrow">FARMING GUIDE</div><h2>Where to find what you need</h2>'+farmHtml(c,b)+'</section><div class="dashtab dashbuild'+(dashTab==='build'?' on':'')+'" data-tab="build">'+fitPanel(c)+notice+'<section class="sectionbox"><h2>Build source & state</h2><p>'+esc(b?.sourceStatus||'No build source recorded')+'</p><div class="toolbar">'+button('Switch build','switch-build',c.id,'secondary')+button('Edit Build Targets','edit-build',b?.id||'','secondary')+button('Refresh Build','refresh-build',b?.id||'','quiet')+'</div></section>'+progressionSummary(c)+dashboardExtras(c,b)+'</div></div>';
 }
 // ----- Removing items: one at a time (Remove on each row and in the item view), or several with Select.
 // Nothing is lost by accident: Undo on the toast puts them back exactly (photos too), and the last
@@ -937,11 +963,11 @@ function queueDetail(id){
 }
 function characterForm(id=null){
   const c=state.characters.find(x=>x.id===id);
-  const body='<form id="characterForm" class="modalgrid">'+field('Character name','name',c?.name||'')+select('Class','classId',Object.keys(glyphs),c?.classId||'necromancer')+field('Level','level',c?.level??'','number')+field('Paragon','paragon',c?.paragon??'','number')+select('Character type','realm',[{value:'seasonal',label:'Seasonal'},{value:'eternal',label:'Eternal'}],c?.realm||'seasonal')+field('Season (Seasonal characters only)','season',c?.season||'')+field('Patch','patch',c?.patch||'')+field('Last updated','updatedAt',c?.updatedAt?.slice(0,10)||new Date().toISOString().slice(0,10),'date')+'<div class="toolbar" style="grid-column:1/-1"><button class="primary" type="submit">'+(c?'Save Character':'Create Character')+'</button></div></form>';
+  const body='<form id="characterForm" class="modalgrid">'+field('Character name','name',c?.name||'')+select('Class','classId',Object.keys(glyphs),c?.classId||'necromancer')+field('Level','level',c?.level??'','number')+field('Paragon','paragon',c?.paragon??'','number')+select('Character type','realm',[{value:'seasonal',label:'Seasonal'},{value:'eternal',label:'Eternal'}],c?.realm||'seasonal')+field('Season (Seasonal characters only)','season',c?.season||'')+field('Patch','patch',c?.patch||'')+select('Weapon','weaponHands',[{value:'',label:'Automatic (from the equipped weapon)'},...HAND_CHOICES.map(x=>({value:x.key,label:x.label}))],c?.weaponHands||'')+field('Last updated','updatedAt',c?.updatedAt?.slice(0,10)||new Date().toISOString().slice(0,10),'date')+'<div class="toolbar" style="grid-column:1/-1"><button class="primary" type="submit">'+(c?'Save Character':'Create Character')+'</button></div></form>';
   openModal(c?'Edit '+c.name:'Create Character','HERO RECORD',body+'<p class="muted">Character name and current build are separate. Character type determines shared stash access. Choosing Eternal for a Seasonal character opens the season rollover review. Stash withdrawals remain manual.</p>');
   const form=$('characterForm'),toggleSeason=()=>{form.elements.season.disabled=form.elements.realm.value==='eternal'};form.elements.realm.onchange=toggleSeason;toggleSeason();
   $('characterForm').onsubmit=async e=>{
-    e.preventDefault();const f=new FormData(e.target),fields=Object.fromEntries(f);fields.level=fields.level===''?null:Number(fields.level);fields.paragon=fields.paragon===''?null:Number(fields.paragon);
+    e.preventDefault();const f=new FormData(e.target),fields=Object.fromEntries(f);fields.level=fields.level===''?null:Number(fields.level);fields.paragon=fields.paragon===''?null:Number(fields.paragon);fields.weaponHands=fields.weaponHands||null;
     try{if(c?.realm==='seasonal'&&fields.realm==='eternal'){rolloverDialog(c.season);return}if(c){state=editCharacter(state,c.id,fields)}else{state=createCharacter(state,fields);selectedId=state.characters.at(-1).id}await save();closeModal();if(!c)view='dashboard';render();if(!c&&EDITION!=='portable')characterScanDialog(selectedId,{fresh:true})}catch(error){toast(error.message)}
   };
 }
@@ -954,6 +980,15 @@ function sealForm(id){
   const opts=[{value:'auto',label:auto},...SEAL_CHOICES.map(x=>({value:x.key,label:x.label+' · '+x.charms+' Charm slots'+(x.uniqueCharms>1?', '+x.uniqueCharms+' Unique':'')}))];
   openModal('Equipped Seal',c.name+' · TALISMAN','<p>The Seal decides how many Charms you can wear. The build only expects Charms for the slots your Seal opens; the rest show as locked and don’t lower your build fit.</p><p class="muted small">Magic 3 · Rare 4 · Legendary 5 · Ancestral Legendary, Unique and Mythic 6 (Severed Finger 5). One Unique Charm unless the Seal says otherwise. Scanning your Seal with Scan New Drop and equipping it sets this too.</p><form id="sealForm">'+select('Seal','seal',opts,current)+'<div class="toolbar" style="margin-top:12px"><button class="primary" type="submit">Save Seal</button></div></form>');
   $('sealForm').onsubmit=async e=>{e.preventDefault();const key=new FormData(e.target).get('seal');const before=c.talismanSeal||null;c.talismanSeal=key==='auto'?null:{key};c.updatedAt=new Date().toISOString();state.history.push({id:crypto.randomUUID(),at:c.updatedAt,type:'seal_set',characterId:c.id,before,after:c.talismanSeal});await save();closeModal();render();const l=talLimits(c);toast(l.charms+' Charm slot'+(l.charms===1?'':'s')+' open'+(build(c)?.lockedSlots?.length?' · '+build(c).lockedSlots.length+' locked':''))};
+}
+// Which weapon the character wields: a two-handed weapon locks the build's offhand (src/weapon-hands.mjs)
+function handsForm(id){
+  const c=state.characters.find(x=>x.id===id)||char();if(!c)return;
+  const auto=weaponHands({...c,weaponHands:null},state.items,build(c),itemCatalog);
+  const autoLabel='Automatic'+(auto.hands?' · '+auto.hands.toUpperCase()+' from '+(auto.source==='equipped'?'equipped weapon':'build’s weapon'):' · not known (offhand counts)');
+  const opts=[{value:'auto',label:autoLabel},...HAND_CHOICES.map(x=>({value:x.key,label:x.label}))];
+  openModal('Weapon',c.name+' · WEAPON & OFFHAND','<p>Two-handed weapons (Polearm, Staff, Bow, Crossbow, Glaive, Quarterstaff and every Two-Handed Axe, Mace, Scythe and Sword) leave no hand for an offhand. With a one-handed weapon the offhand (Shield, Focus or Totem) counts.</p><p class="muted small">Automatic reads the equipped weapon’s type, then the build’s planned weapon. Pick one here if the app guesses wrong. A locked offhand isn’t listed as missing and doesn’t lower your build fit.</p><form id="handsForm">'+select('Weapon','hands',opts,c.weaponHands||'auto')+'<div class="toolbar" style="margin-top:12px"><button class="primary" type="submit">Save weapon</button></div></form>');
+  $('handsForm').onsubmit=async e=>{e.preventDefault();const key=new FormData(e.target).get('hands');const before=c.weaponHands||null;c.weaponHands=key==='auto'?null:key;c.updatedAt=new Date().toISOString();state.history.push({id:crypto.randomUUID(),at:c.updatedAt,type:'weapon_hands_set',characterId:c.id,before,after:c.weaponHands});await save();closeModal();render();const b=build(c);toast(b?.weaponHands?.hands==='2h'?'Two-handed: offhand locked':'Offhand counts')};
 }
 function statsForm(){
   const c=char();if(!c)return;
@@ -1191,7 +1226,7 @@ function compareSavedItem(id,ringSlot){
   const g=target?gradeItem(item,target):null,gc=current&&target&&current.id!==item.id?gradeItem(current,target):null;
   const wornBy=state.characters.find(x=>Object.values(x.equipment||{}).includes(item.id));
   const usable=!c||compatibleCharacters(item,[c]).length>0;
-  const upg=!c?null:current?.id===item.id?{verdict:'worn',headline:c.name+' already wears this item.',reasons:[]}:!usable?{verdict:'unusable',headline:'Can’t equip on '+c.name+': class, season or Eternal/Seasonal doesn’t match.',reasons:[]}:upgradeVerdict(item,current,target,ctx,{slotLabel:slotNames[slot]||slot});
+  const upg=!c?null:current?.id===item.id?{verdict:'worn',headline:c.name+' already wears this item.',reasons:[]}:!usable?{verdict:'unusable',headline:'Can’t equip on '+c.name+': class, season or Eternal/Seasonal doesn’t match.',reasons:[]}:slot==='offhand'&&b?.offhandLock?offhandLockedVerdict(c,b):upgradeVerdict(item,current,target,ctx,{slotLabel:slotNames[slot]||slot});
   const where=wornBy?'Worn by '+wornBy.name:item.location==='stash'?'In the '+poolLabel(item)+' stash':item.location==='withdrawal'?'Season withdrawal':item.location?'Saved · '+item.location:'Saved item';
   const equipOK=c&&usable&&current?.id!==item.id;
   const good=upg&&upg.verdict==='upgrade';
@@ -1666,7 +1701,7 @@ function scanGrade(){
   const g=gradeItem(it,target),gc=current?gradeItem(current,target):null;
   const plan=improvementPlan(it,target,g,ctx),planCurrent=current&&gc?improvementPlan(current,target,gc,ctx):null;
   const rec=recommendation(g,gc);
-  const upg=c&&it.classIds?.length&&c.classId&&!it.classIds.includes(c.classId)?{verdict:'unusable',headline:(c.name||'This character')+'’s class can’t use this item.',reasons:[]}:c?upgradeVerdict(it,current,target,ctx,{slotLabel:slotNames[slot]||slot}):null;
+  const upg=c&&it.classIds?.length&&c.classId&&!it.classIds.includes(c.classId)?{verdict:'unusable',headline:(c.name||'This character')+'’s class can’t use this item.',reasons:[]}:c&&slot==='offhand'&&b?.offhandLock?offhandLockedVerdict(c,b):c?upgradeVerdict(it,current,target,ctx,{slotLabel:slotNames[slot]||slot}):null;
   const scope=view==='inventory'?selectedStash():c;
   it.season=scope?.realm==='eternal'?null:scope?.season||null;it.realm=scope?.realm||null;it.classIds=it.classIds||[];
   // Is this an item already saved, upgraded in game? (src/item-match.mjs)
@@ -2329,6 +2364,7 @@ document.addEventListener('click',async event=>{
     else if(action==='delete-character'){const c=state.characters.find(x=>x.id===id);if(confirm('Delete '+c.name+'? A backup is recommended first.')){state=deleteCharacter(state,id);if(selectedId===id)selectedId=state.characters[0]?.id||null;await save();render()}}
     else if(action==='edit-stats')statsForm();
     else if(action==='set-seal')sealForm(id);
+    else if(action==='set-hands')handsForm(id);
     else if(action==='scan-stats')sheetScanDialog();
     else if(action==='scan-character'){if(EDITION==='portable')toast('Scanning the character runs in the local server and web editions. Use Edit Stats here.');else characterScanDialog(id)}
     else if(action==='scan-gear')gearScanDialog(id);
@@ -2407,7 +2443,7 @@ async function showVersion(){
   }catch{el.classList.add('mismatch');el.textContent='Version '+APP_VERSION+' · server version unknown (restart the server from this folder)'}
 }
 async function init(){
-  showVersion();loadCatalog();
+  showVersion();loadCatalog();loadSlotArt();
   // A failed read must never look like a new install: retry, and if it still fails, write nothing.
   const read=await retryRead(()=>dbGet());
   const recovery=read.ok?await retryRead(()=>dbGet(RECOVERY_KEY)).then(r=>r.ok?r.value||null:null):null;

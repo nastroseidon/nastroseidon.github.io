@@ -1,4 +1,5 @@
 import {talismanLimits,limitTalisman} from './talisman.mjs';
+import {limitHands} from './weapon-hands.mjs';
 const now = () => new Date().toISOString();
 const id = () => globalThis.crypto?.randomUUID?.() || 'id-'+Date.now()+'-'+Math.random().toString(36).slice(2);
 const copy = state => structuredClone(state);
@@ -277,8 +278,8 @@ export function assessProgression(build,character,items=[]){
       if(!['reviewed','verified'].includes(coverage))add(section,'Review '+({gear:'equipment',skills:'skill',paragon:'Paragon',mercenaries:'mercenary',warplans:'War Plans',primeEvilPowers:'Prime Evil Power'}[section])+' requirements against the variant source','unknown',{priority:1});
       const expected=variant[section]||{},recorded=actual[section]||{};
       if(section==='gear'){
-        // Charm targets past the Seal's slots are locked, not missing (src/talisman.mjs)
-        const slots=limitTalisman({slots:variant.slots||{}},talismanLimits(character,items)).slots;
+        // Charm targets past the Seal's slots, and the offhand under a two-handed weapon, are locked, not missing
+        const slots=limitHands(limitTalisman({slots:variant.slots||{}},talismanLimits(character,items)),character,items).slots;
         if(!Object.keys(slots).length){add(section,'Import or enter equipment targets','unknown');continue}
         for(const [slot,target] of Object.entries(slots)){
           if(slot==='charms'){
