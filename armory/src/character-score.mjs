@@ -4,6 +4,7 @@
 // Pure functions (browser + Node). A build-fit checklist score, not a damage calculation.
 import {gradeItem} from './item-grade.mjs';
 import {assessProgression,effectiveBuild} from './core.mjs';
+import {talismanLimits,limitTalisman} from './talisman.mjs';
 
 const CHARM=/^charm\d*$/;
 // Charms are small pieces and a variant lists up to six of them; half weight keeps the Talisman from
@@ -11,16 +12,18 @@ const CHARM=/^charm\d*$/;
 const slotWeight=slot=>CHARM.test(slot)?0.5:1;
 const fitNum=v=>{const n=Number(v);return Number.isFinite(n)?n:null};
 
-function variantBuild(build,variantId){
+// The variant's targets, held to the Charm slots the character's Seal opens (locked ones don't count)
+function variantBuild(build,variantId,character=null,items=[]){
   if(!build)return null;
-  if(!variantId||!build.variants?.some(v=>v.id===variantId))return effectiveBuild(build);
-  return effectiveBuild({...build,activeVariantId:variantId});
+  const eff=!variantId||!build.variants?.some(v=>v.id===variantId)?effectiveBuild(build):effectiveBuild({...build,activeVariantId:variantId});
+  return character&&eff?limitTalisman(eff,talismanLimits(character,items)):eff;
 }
 function targetFor(slots,slot){return slots[slot]||(CHARM.test(slot)?slots.charms:null)||null}
 function charmSlots(slots,character){
   // Older builds keep one shared "charms" target with a count instead of charm1..charmN
   const t=slots.charms;if(!t)return [];
   const n=Number.isInteger(t.count)&&t.count>0?t.count:Object.keys(character?.equipment||{}).filter(s=>CHARM.test(s)).length;
+  // limitTalisman caps count at the Seal's slots
   return Array.from({length:n},(_,i)=>'charm'+(i+1));
 }
 
@@ -31,7 +34,7 @@ function charmSlots(slots,character){
  *   left out and the score is scaled over the rest, so an empty skill record doesn't count as zero.
  */
 export function characterScore(build,character,items=[],variantId=null){
-  const b=variantBuild(build,variantId);
+  const b=variantBuild(build,variantId,character,items);
   if(!b||!character)return null;
   const slots=b.slots||{},comps=[];
   const slotNames=[...Object.keys(slots).filter(s=>s!=='charms'),...charmSlots(slots,character)];
@@ -48,7 +51,7 @@ export function characterScore(build,character,items=[],variantId=null){
   }
   if(weight){
     const equipped=rows.filter(r=>!r.missing).length;
-    comps.push({key:'gear',label:'Gear fit',max:70,points:70*earned/weight/100,detail:equipped+' of '+rows.length+' slots equipped · average item fit '+Math.round(earned/weight)+'/100'});
+    comps.push({key:'gear',label:'Gear fit',max:70,points:70*earned/weight/100,detail:equipped+' of '+rows.length+' slots equipped · average item fit '+Math.round(earned/weight)+'/100'+(b.lockedSlots?.length?' · '+b.lockedSlots.length+' Charm slot'+(b.lockedSlots.length===1?'':'s')+' locked by the Seal (not counted)':'')});
   }
   // Paragon: points the character has against the points this variant spends
   const expected=fitNum(b.paragon?.points);
@@ -62,7 +65,7 @@ export function characterScore(build,character,items=[],variantId=null){
   if(skillChecks)comps.push({key:'skills',label:'Skills',max:15,points:15*skillChecks.met/skillChecks.total,detail:skillChecks.met+' of '+skillChecks.total+' skill ranks match'});
   const max=comps.reduce((s,c)=>s+c.max,0),pts=comps.reduce((s,c)=>s+c.points,0);
   const score=max?Math.max(1,Math.round(100*pts/max)):null;
-  return {score,band:band(score),components:comps.map(c=>({...c,points:Math.round(c.points*10)/10})),slots:rows,variant:b.variantId?{id:b.variantId,name:b.variantName}:null};
+  return {score,band:band(score),components:comps.map(c=>({...c,points:Math.round(c.points*10)/10})),slots:rows,locked:b.lockedSlots||[],variant:b.variantId?{id:b.variantId,name:b.variantName}:null};
 }
 function skillProgress(build,character,items,variantId){
   if(!build?.variants?.length||!character?.setup?.skills?.entries?.length)return null;

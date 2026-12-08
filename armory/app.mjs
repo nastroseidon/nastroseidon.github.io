@@ -15,6 +15,7 @@ import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDeci
 import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
 import {findUpgradeMatches,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
 import {assignEquipSlots,isEquippedOn} from './src/equip-plan.mjs';
+import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES} from './src/talisman.mjs';
 import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
 import {compareVersions,updateInfo} from './src/updates.mjs';
 import {importSavedGuide} from './src/importers/guide-pages.mjs';
@@ -138,7 +139,9 @@ function statEntries(c,b){
   if(custom)return Object.entries({...statNames,...custom}).filter(([key])=>key==='bloodWaveRank'?Boolean(b?.trackedStats?.includes(key)):!['maxEssence','essencePerSecond'].includes(key)||key in custom);
   return Object.entries(statNames).filter(([key])=>key==='bloodWaveRank'?Boolean(b?.trackedStats?.includes(key)):['maxEssence','essencePerSecond'].includes(key)?c.classId==='necromancer':true);
 }
-function build(c=char()){return effectiveBuild(savedBuild(c))}
+// The active variant, with Charm targets past the equipped Seal's slots moved to lockedSlots (src/talisman.mjs)
+function talLimits(c){return c?talismanLimits(c,state.items):null}
+function build(c=char()){const b=effectiveBuild(savedBuild(c));return b&&c?limitTalisman(b,talLimits(c)):b}
 function poolLabel(record){return record?.realm==='eternal'?'Eternal':record?.realm==='seasonal'?'Seasonal · Season '+(record.season||'unassigned'):'Character type unassigned'}
 function selectedStash(){
   const key=stashPool||stashKey(char())||'eternal';
@@ -239,7 +242,8 @@ function farmHtml(c,b){
   const piece=p=>'<article class="farmpiece'+(p.source.unavailable?' blocked':'')+'"><div class="farmtop"><span>'+esc(slotNames[p.slot]||p.slot)+'</span><span class="pill '+(p.status==='missing'?'bad':'prov')+'">'+(p.status==='missing'?'Missing':'Upgrade')+'</span></div><strong>'+esc(p.name)+(p.aspect?' <small>with '+esc(p.aspect)+'</small>':'')+'</strong><p class="farmbest">'+esc(p.source.best)+'</p><p class="farmwhere">'+esc(p.source.where)+'</p>'+(p.source.extras.length?acqLines(p.source.extras):'')+(owned.get(p.slot)?'<button type="button" class="ownednote" data-action="stash-compare" data-id="'+esc(owned.get(p.slot).item.id+'|'+p.slot)+'">✓ You already own '+esc(owned.get(p.slot).item.name)+' (+'+owned.get(p.slot).delta+' for this slot, '+esc(stashFrom(owned.get(p.slot),c))+'). Compare ›</button>':'')+'<button type="button" class="linkish" data-action="item-detail" data-id="'+esc(p.slot)+'" data-slot="'+esc(p.slot)+'">Item details ›</button></article>';
   const routes=g.routes.length?'<h3 class="listgroup">Where to farm first</h3><div class="farmroutes">'+g.routes.map(r=>'<div class="farmroute"><div class="routehead"><strong>'+esc(r.label)+'</strong><b>'+r.pieces.length+' piece'+(r.pieces.length===1?'':'s')+'</b></div><p>'+esc(r.best)+'</p><div class="routechips">'+r.pieces.map(p=>'<span>'+esc(slotNames[p.slot]||p.slot)+': '+esc(p.name)+'</span>').join('')+'</div></div>').join('')+'</div>':'';
   const farm=g.pieces.filter(p=>!p.source.unavailable&&!p.source.improve);
-  return '<p class="muted small farmintro">Where each piece you still need drops, from the game data’s loot tables and Torment tier notes. Boss summoning costs aren’t in the game data, so they aren’t listed.</p>'+routes
+  const lockedN=b?.lockedSlots?.length||0,sealHint=lockedN?nextSealHint(b.talismanLimits,lockedN):null;
+  return '<p class="muted small farmintro">Where each piece you still need drops, from the game data’s loot tables and Torment tier notes. Boss summoning costs aren’t in the game data, so they aren’t listed.</p>'+(lockedN?'<p class="muted small farmintro">🔒 '+lockedN+' of the guide’s Charm'+(lockedN===1?' is':'s are')+' left out until your Seal has room.'+(sealHint?' '+esc(sealHint):'')+'</p>':'')+routes
     +(farm.length?'<h3 class="listgroup">Each piece, highest impact first <span>'+farm.length+'</span></h3>'+farm.map(piece).join(''):'')
     +(g.improve.length?'<h3 class="listgroup">Improve what you have <span>'+g.improve.length+'</span></h3>'+g.improve.map(piece).join(''):'')
     +(g.unavailable.length?'<h3 class="listgroup">Not this season <span>'+g.unavailable.length+'</span></h3>'+g.unavailable.map(piece).join(''):'');
@@ -413,6 +417,16 @@ function getQueue(c,b){
   const extras=(b?.priorityQueue||[]).filter(x=>x.status!=='completed').map(x=>({...x,slot:null,priority:Number(x.priority)||99}));
   return [...computed,...extras.map(x=>({...x,urgency:100/x.priority+15}))].sort((a,b)=>b.urgency-a.urgency||String(a.name).localeCompare(String(b.name)));
 }
+// Talisman tab: what the Seal allows, and the guide's Charms it can't hold yet (locked, not missing)
+function sealBoxHtml(c,b){
+  const l=b?.talismanLimits;if(!l)return '';
+  return '<div class="sealbox'+(l.source==='unknown'?' unknown':'')+'"><div><strong>'+esc(l.source==='unknown'?'Which Seal is equipped?':l.label||'Seal')+'</strong><small>'+esc(l.label?talismanSummary(l).replace(l.label+': ',''):talismanSummary(l))+'</small>'+(l.note?'<small>'+esc(l.note)+'</small>':'')+'</div><button type="button" class="quiet small" data-action="set-seal" data-id="'+esc(c.id)+'">'+(l.source==='unknown'?'Set Seal':'Change')+'</button></div>';
+}
+function lockedCharmsHtml(b){
+  const locked=b?.lockedSlots||[];if(!locked.length)return '';
+  const hint=nextSealHint(b.talismanLimits,locked.length);
+  return '<div class="lockedcharms"><h3 class="listgroup">Locked by your Seal <span>'+locked.length+'</span></h3><p class="muted small">Not counted as missing and not counted against your build fit.'+(hint?' '+esc(hint):'')+'</p>'+locked.map(l=>'<div class="entry locked"><div class="entrytop"><span>'+esc(slotNames[l.slot]||l.slot)+'</span><span>🔒</span></div><strong>'+esc(l.target?.name||'Charm')+'</strong><p>'+esc(String(l.reason).replace(/^./,ch=>ch.toUpperCase()))+'</p></div>').join('')+'</div>';
+}
 function entryHtml(item,slot,b,rank,kind){
   const target=b?.slots?.[targetSlot(b,slot)];
   const score=item?scoreItem({...item,slot:targetSlot(b,slot)},b):null;
@@ -464,7 +478,7 @@ function renderDashboard(){
   const queueBody=q.length?needGroups.map(([label,test])=>{const list=indexedNeeds.filter(({x})=>test(x));if(!list.length)return '';const kinds=[...new Set(list.map(({x})=>kindOf(x)))];return '<section class="needgroup '+kinds.map(k=>'has-'+k).join(' ')+'"><h3 class="listgroup">'+esc(label)+' <span>'+list.length+'</span></h3>'+list.map(({x,i})=>needHtml(x,i)).join('')+'</section>'}).join(''):'';
   const notice='<div class="notice dashnotice">'+(c.buildReviewRequired?'Season rollover recorded: review seasonal powers, skills and saved build requirements for Eternal. ':'')+'Build targets and farming routes follow this saved profile. Check its source status and game version before investing materials.</div>';
   const tabs=dashTabsHtml([['needs','Needs',q.length],['farm','Farm',null],['gear','Gear',gear.length],['talisman','Talisman',talisman.length],['stats','Stats',null],['build','Build',null]]);
-  return '<div class="page dash dash-filter-'+needFilter+'"><div class="eyebrow">'+esc(c.classId)+' · '+esc(poolLabel(c))+' · '+esc(b?.stage||'No stage')+'</div><div class="heading"><div><h1>'+esc(c.name)+'</h1><p class="lead">Current build: <strong>'+esc(b?.name||'None')+'</strong> · Shared stash: '+esc(poolLabel(c))+'</p><p class="lead">Level '+fmt(c.level)+' · Paragon '+fmt(c.paragon)+' · '+esc(c.patch||'Patch unverified')+' · '+completion(c)+'% target slots ready</p></div><div class="headingcontrols">'+button('Scan Character','scan-character',c.id,'secondary')+button('Edit Stats','edit-stats',c.id,'quiet')+button('Switch Build','switch-build',c.id,'secondary')+button('Share','share-character',c.id,'quiet')+button('Scan New Drop','scan-item',c.id,'primary')+'</div></div>'+changesStrip(c)+seasonPanel(c)+fitPanel(c)+notice+tabs+'<div class="four">'+panel('Missing & Upgrades','Highest impact first',stashUpgradesHtml(c,b)+(q.length?needFiltersHtml(counts):'')+(queueBody||'<div class="empty">'+(Object.keys(b?.slots||{}).length?'No open targets.':'Equipment targets have not been imported for this variant.')+'</div>'),'needs')+panel('Character Stats','Snapshot and progression',stats+'<p class="muted" style="font-size:.73rem">Stats snapshot: '+esc(c.statsSnapshot||'not recorded')+'</p>','stats')+panel('Equipped Gear','Equipment and jewelry in priority order',gear.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'gear')).join('')||'<div class="empty">No equipped gear.'+(EDITION==='portable'?'':' '+button('Scan equipped gear','scan-gear',c.id,'quiet small'))+'</div>','gear')+panel('Talisman','Seal and Charms in priority order',talisman.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'talisman')).join('')||'<div class="empty">No Talisman recorded.</div>','talisman')+'</div><section class="dashtab dashfarm sectionbox'+(dashTab==='farm'?' on':'')+'" data-tab="farm"><div class="eyebrow">FARMING GUIDE</div><h2>Where to find what you need</h2>'+farmHtml(c,b)+'</section><div class="dashtab dashbuild'+(dashTab==='build'?' on':'')+'" data-tab="build">'+notice.replace('notice dashnotice','notice buildnotice')+'<section class="sectionbox"><h2>Build source & state</h2><p>'+esc(b?.sourceStatus||'No build source recorded')+'</p><div class="toolbar">'+button('Edit Build Targets','edit-build',b?.id||'','secondary')+button('Refresh Build','refresh-build',b?.id||'','quiet')+'</div></section>'+progressionSummary(c)+dashboardExtras(c,b)+'</div></div>';
+  return '<div class="page dash dash-filter-'+needFilter+'"><div class="eyebrow">'+esc(c.classId)+' · '+esc(poolLabel(c))+' · '+esc(b?.stage||'No stage')+'</div><div class="heading"><div><h1>'+esc(c.name)+'</h1><p class="lead">Current build: <strong>'+esc(b?.name||'None')+'</strong> · Shared stash: '+esc(poolLabel(c))+'</p><p class="lead">Level '+fmt(c.level)+' · Paragon '+fmt(c.paragon)+' · '+esc(c.patch||'Patch unverified')+' · '+completion(c)+'% target slots ready</p></div><div class="headingcontrols">'+button('Scan Character','scan-character',c.id,'secondary')+button('Edit Stats','edit-stats',c.id,'quiet')+button('Switch Build','switch-build',c.id,'secondary')+button('Share','share-character',c.id,'quiet')+button('Scan New Drop','scan-item',c.id,'primary')+'</div></div>'+changesStrip(c)+seasonPanel(c)+fitPanel(c)+notice+tabs+'<div class="four">'+panel('Missing & Upgrades','Highest impact first',stashUpgradesHtml(c,b)+(q.length?needFiltersHtml(counts):'')+(queueBody||'<div class="empty">'+(Object.keys(b?.slots||{}).length?'No open targets.':'Equipment targets have not been imported for this variant.')+'</div>'),'needs')+panel('Character Stats','Snapshot and progression',stats+'<p class="muted" style="font-size:.73rem">Stats snapshot: '+esc(c.statsSnapshot||'not recorded')+'</p>','stats')+panel('Equipped Gear','Equipment and jewelry in priority order',gear.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'gear')).join('')||'<div class="empty">No equipped gear.'+(EDITION==='portable'?'':' '+button('Scan equipped gear','scan-gear',c.id,'quiet small'))+'</div>','gear')+panel('Talisman','Seal and Charms in priority order',sealBoxHtml(c,b)+(talisman.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'talisman')).join('')||'<div class="empty">No Talisman recorded.</div>')+lockedCharmsHtml(b),'talisman')+'</div><section class="dashtab dashfarm sectionbox'+(dashTab==='farm'?' on':'')+'" data-tab="farm"><div class="eyebrow">FARMING GUIDE</div><h2>Where to find what you need</h2>'+farmHtml(c,b)+'</section><div class="dashtab dashbuild'+(dashTab==='build'?' on':'')+'" data-tab="build">'+notice.replace('notice dashnotice','notice buildnotice')+'<section class="sectionbox"><h2>Build source & state</h2><p>'+esc(b?.sourceStatus||'No build source recorded')+'</p><div class="toolbar">'+button('Edit Build Targets','edit-build',b?.id||'','secondary')+button('Refresh Build','refresh-build',b?.id||'','quiet')+'</div></section>'+progressionSummary(c)+dashboardExtras(c,b)+'</div></div>';
 }
 // ----- Removing items: one at a time (Remove on each row and in the item view), or several with Select.
 // Nothing is lost by accident: Undo on the toast puts them back exactly (photos too), and the last
@@ -604,7 +618,7 @@ function alpha(list,get){return [...list].sort(byName(get))}
 function codexGroup(title,list){return list.length?'<h3 class="listgroup">'+esc(title)+' <span>'+list.length+'</span></h3><div class="codexgrid">'+list.map(a=>'<label><input type="checkbox" data-codex="'+esc(a.name)+'" '+(a.unlocked?'checked':'')+'> '+esc(a.name)+(a.actualRoll!=null?' · '+a.actualRoll+'%':'')+'</label>').join('')+'</div>':''}
 function dashboardExtras(c,b){
   const counts={};for(const slot of Object.keys(c.equipment||{})){const i=itemFor(c,slot);if(slot.startsWith('charm')&&i?.setName)counts[i.setName]=(counts[i.setName]||0)+1}
-  const sets=alpha(Object.entries(counts),([name])=>name).map(([name,count])=>'<div class="row"><div><strong>'+esc(name)+' · '+count+' pieces</strong><small>'+esc(Object.entries(b?.talisman?.setBonuses?.[name]||{}).filter(([k])=>/^\d+$/.test(k)&&Number(k)<=count).map(([,v])=>v).join('; ')||'Set effect unverified')+'</small></div></div>').join('');
+  const sets=alpha(Object.entries(counts),([name])=>name).map(([name,count])=>'<div class="row"><div><strong>'+esc(name)+' · '+count+' pieces</strong><small>'+esc(Object.entries(b?.talisman?.setBonuses?.[name]||{}).filter(([k])=>/^\d+$/.test(k)&&sealSetTier(k,b?.talismanLimits)<=count).map(([,v])=>v).join('; ')||'Set effect unverified')+'</small></div></div>').join('');
   const codex=(state.codex||[]).filter(a=>!a.characterId||a.characterId===c.id);
   return (sets?'<section class="sectionbox"><h2>Active Talisman Sets</h2>'+sets+'</section>':'')+(codex.length?'<section class="sectionbox"><h2>Codex of Power</h2><p class="muted">'+codex.filter(a=>a.unlocked).length+' of '+codex.length+' recorded aspects unlocked</p>'+codexGroup('Still needed',alpha(codex.filter(a=>!a.unlocked)))+codexGroup('Unlocked',alpha(codex.filter(a=>a.unlocked)))+'</section>':'');
 }
@@ -746,6 +760,16 @@ function characterForm(id=null){
     try{if(c?.realm==='seasonal'&&fields.realm==='eternal'){rolloverDialog(c.season);return}if(c){state=editCharacter(state,c.id,fields)}else{state=createCharacter(state,fields);selectedId=state.characters.at(-1).id}await save();closeModal();if(!c)view='dashboard';render();if(!c&&EDITION!=='portable')characterScanDialog(selectedId,{fresh:true})}catch(error){toast(error.message)}
   };
 }
+// Which Seal the character wears: sets how many Charm slots (and Unique Charms) the build is held to
+function sealForm(id){
+  const c=state.characters.find(x=>x.id===id)||char();if(!c)return;
+  const seal=itemFor(c,'seal'),fromItem=talismanLimits({...c,talismanSeal:null},state.items);
+  const auto=seal?'From the equipped '+(seal.name||'Seal')+(fromItem.source==='seal'?' ('+fromItem.charms+' Charm slots)':''):'From the equipped Seal (none recorded yet)';
+  const current=c.talismanSeal?.key||'auto';
+  const opts=[{value:'auto',label:auto},...SEAL_CHOICES.map(x=>({value:x.key,label:x.label+' · '+x.charms+' Charm slots'+(x.uniqueCharms>1?', '+x.uniqueCharms+' Unique':'')}))];
+  openModal('Equipped Seal',c.name+' · TALISMAN','<p>The Seal decides how many Charms you can wear. The build only expects Charms for the slots your Seal opens; the rest show as locked and don’t lower your build fit.</p><p class="muted small">Magic 3 · Rare 4 · Legendary 5 · Ancestral Legendary, Unique and Mythic 6 (Severed Finger 5). One Unique Charm unless the Seal says otherwise. Scanning your Seal with Scan New Drop and equipping it sets this too.</p><form id="sealForm">'+select('Seal','seal',opts,current)+'<div class="toolbar" style="margin-top:12px"><button class="primary" type="submit">Save Seal</button></div></form>');
+  $('sealForm').onsubmit=async e=>{e.preventDefault();const key=new FormData(e.target).get('seal');const before=c.talismanSeal||null;c.talismanSeal=key==='auto'?null:{key};c.updatedAt=new Date().toISOString();state.history.push({id:crypto.randomUUID(),at:c.updatedAt,type:'seal_set',characterId:c.id,before,after:c.talismanSeal});await save();closeModal();render();const l=talLimits(c);toast(l.charms+' Charm slot'+(l.charms===1?'':'s')+' open'+(build(c)?.lockedSlots?.length?' · '+build(c).lockedSlots.length+' locked':''))};
+}
 function statsForm(){
   const c=char();if(!c)return;
   const body='<form id="statsForm" class="modalgrid">'+statEntries(c,build(c)).map(([key,label])=>field(label,key,c.stats?.[key]??c[key]??'')).join('')+'<div class="toolbar" style="grid-column:1/-1"><button class="primary" type="submit">Save Stats</button></div></form>';
@@ -877,7 +901,7 @@ function setSwapNotes(c,b,candidate,slot){
   const after={...counts},out=itemFor(c,slot);
   if(out?.setName&&out.id!==candidate.id)after[out.setName]--;
   if(candidate.setName)after[candidate.setName]=(after[candidate.setName]||0)+1;
-  const tiers=name=>Object.keys(b?.talisman?.setBonuses?.[name]||{}).filter(k=>/^\d+$/.test(k)).map(Number);
+  const tiers=name=>Object.keys(b?.talisman?.setBonuses?.[name]||{}).filter(k=>/^\d+$/.test(k)).map(k=>sealSetTier(k,b?.talismanLimits));
   const notes=[];
   for(const name of new Set([...Object.keys(counts),...Object.keys(after)])){
     const was=counts[name]||0,now=after[name]||0;
@@ -892,7 +916,7 @@ function setSwapNotes(c,b,candidate,slot){
 function slotOptions(candidate,c,b=build(c)){
   // Charms: every filled slot plus the first open one (open slots are interchangeable)
   let group=slotGroup(candidate.slot)||[];
-  if(group===CHARM_SLOTS){const open=group.filter(s=>!itemFor(c,s)||itemFor(c,s).id===candidate.id);group=group.filter(s=>!open.includes(s)||s===open[0])}
+  if(group===CHARM_SLOTS){group=charmSlotsFor(talLimits(c));const open=group.filter(s=>!itemFor(c,s)||itemFor(c,s).id===candidate.id);group=group.filter(s=>!open.includes(s)||s===open[0])}
   const opts=group.map(s=>{const t=b?.slots?.[targetSlot(b,s)]||null,cur=itemFor(c,s),own=cur?.id===candidate.id,p=t?gradeItem(candidate,t)?.score:null,e=cur&&!own&&t?gradeItem(cur,t)?.score??null:null;return {s,current:own?null:cur,currentScore:e,delta:p!=null?p-(e??0):null,notes:setSwapNotes(c,b,candidate,s)}});
   // Breaking a set bonus counts against a slot when picking the best swap
   const rank=o=>(o.delta??-999)-o.notes.filter(n=>n.bad).reduce((t,n)=>t+(n.soft?8:25),0)+10*o.notes.filter(n=>!n.bad).length;
@@ -1689,7 +1713,7 @@ function triageCardHtml(r){
 let bulkEquip=new Map();
 function planBulkEquip(list,c){
   const picks=list.filter(r=>r.entry.decision==='equip').map(r=>({key:r.entry.id,slot:(r.duplicate||r.item).slot,itemId:r.duplicate?.id||null}));
-  bulkEquip=new Map(assignEquipSlots(c,picks).map(a=>[a.key,a]));
+  bulkEquip=new Map(assignEquipSlots(c,picks,{charmSlots:charmSlotsFor(talLimits(c))}).map(a=>[a.key,a]));
 }
 function equipNoteHtml(r){
   if(r.entry.decision!=='equip')return '';
@@ -2026,6 +2050,7 @@ document.addEventListener('click',async event=>{
     else if(action==='archive-character'){const c=state.characters.find(x=>x.id===id);state=archiveCharacter(state,id,!c.archived);await save();render()}
     else if(action==='delete-character'){const c=state.characters.find(x=>x.id===id);if(confirm('Delete '+c.name+'? A backup is recommended first.')){state=deleteCharacter(state,id);if(selectedId===id)selectedId=state.characters[0]?.id||null;await save();render()}}
     else if(action==='edit-stats')statsForm();
+    else if(action==='set-seal')sealForm(id);
     else if(action==='scan-stats')sheetScanDialog();
     else if(action==='scan-character'){if(EDITION==='portable')toast('Scanning the character runs in the local server and web editions. Use Edit Stats here.');else characterScanDialog(id)}
     else if(action==='scan-gear')gearScanDialog(id);
