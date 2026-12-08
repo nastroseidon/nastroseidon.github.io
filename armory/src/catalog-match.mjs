@@ -1,7 +1,7 @@
 // Item catalog lookups for scanning and manual entry: find a game item by (possibly misread) name,
 // fill in what the game fixes for that item, and list the affixes an item type can roll for a class.
 
-import {readValue,textSimilarity} from './item-ocr.mjs';
+import {readValue,textSimilarity,setAspectOf} from './item-ocr.mjs';
 
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[’`]/g,"'").replace(/[^a-z0-9' ]+/g,' ').replace(/\s+/g,' ').trim();
 
@@ -100,13 +100,21 @@ export function typeByName(catalog,typeName,slot=null){
 }
 
 /**
- * Affix labels an item type can roll for a class (unique labels, sorted). Legendaries can also be Horadric
- * (Season 16+): they carry one Talisman set line, labelled "<Set>: <stat>"; pass horadric:false to leave those out.
+ * Affix labels an item type can roll for a class (unique labels, sorted). Horadric Talisman set lines
+ * ("<Set>: <stat>") are aspects, not affixes, so they are left out unless horadric:true (see setAspectChoices).
  */
-export function affixChoices(catalog,type,classIndex=null,{horadric=true}={}){
+export function affixChoices(catalog,type,classIndex=null,{horadric=false}={}){
   const keys=[...(catalog?.pools?.[type]||[]),...(horadric?catalog?.horadricPools?.[type]||[]:[])];
   const labels=new Set();
   for(const k of keys){const a=catalog.affixes[k];if(a&&usable(a.cls,classIndex))labels.add(a.label)}
+  return [...labels].sort((a,b)=>a.localeCompare(b));
+}
+
+/** The Talisman set aspects ("<Set>: <stat>") a Horadric item of this type can carry, for a class. */
+export function setAspectChoices(catalog,type,classIndex=null){
+  const keys=type?catalog?.horadricPools?.[type]||[]:Object.keys(catalog?.affixes||{}).filter(k=>catalog.affixes[k].horadric);
+  const labels=new Set();
+  for(const k of keys){const a=catalog.affixes[k];if(a?.horadric&&usable(a.cls,classIndex))labels.add(a.label)}
   return [...labels].sort((a,b)=>a.localeCompare(b));
 }
 
@@ -121,14 +129,99 @@ export function horadricSetNames(catalog){
  */
 export function joinHoradricLines(affixes,catalog){
   const sets=horadricSetNames(catalog);if(!sets.length)return affixes||[];
-  const setOf=t=>{const n=norm(String(t||'').replace(/:\s*$/,''));if(!n)return null;let best=null;for(const s of sets){const v=similarity(n,s);if(v>=0.82&&(!best||v>best.v))best={s,v}}return best?.s||null};
+  const setOf=t=>setNameOf(sets,t);
   const out=[];
   for(let i=0;i<(affixes||[]).length;i++){
     const a=affixes[i],next=affixes[i+1];
     const lone=a&&a.kind!=='temper'&&a.value==null&&setOf(a.name);
-    if(lone&&next&&next.kind!=='temper'&&next.name&&!setOf(next.name.split(':')[0])){out.push({...next,name:lone+': '+next.name,horadric:lone,kind:'horadric'});i++;continue}
+    if(lone&&next&&next.kind!=='temper'&&next.name&&!setOf(next.name.split(':')[0])){out.push({...next,name:lone+': '+next.name,horadric:lone,kind:'horadric',sourceText:lone+': '+(next.sourceText||next.name)});i++;continue}
     const head=a?.name?.includes(':')?setOf(a.name.split(':')[0]):null;
     out.push(head?{...a,name:head+': '+a.name.split(':').slice(1).join(':').trim(),horadric:head,kind:'horadric'}:a);
+  }
+  return out;
+}
+const setNameOf=(sets,t)=>{const n=norm(String(t||'').replace(/^[^A-Za-z]+/,'').replace(/:\s*$/,''));if(!n)return null;let best=null;for(const s of sets){const v=similarity(n,s);if(v>=0.82&&(!best||v>best.v))best={s,v}}return best?.s||null};
+
+/**
+ * Horadric items (Season 16+) carry two aspects: the Talisman set aspect and the Legendary aspect. Whatever
+ * reader produced the item, and in records saved before 0.39 (set line kept as an affix of kind "horadric"),
+ * move the set line out of the affixes and the power text into item.setAspect, match it to the game data's
+ * Horadric lines (fills key, set, range) and keep exactly one Legendary aspect as item.power.
+ * Returns a new item; the input is not changed.
+ */
+export function normalizeSetAspect(item,catalog,{classIndex=null}={}){
+  const out=structuredClone(item||{});
+  const sets=horadricSetNames(catalog);
+  const found=[];
+  // 1. Set lines in the affix list (older readings, hand entry, Claude marking kind "horadric")
+  const affixes=sets.length?joinHoradricLines(out.affixes||[],catalog):(out.affixes||[]);
+  out.affixes=affixes.filter(a=>{
+    if(a.kind==='horadric'||a.horadric){
+      const set=a.horadric||setNameOf(sets,String(a.name||'').split(':')[0])||String(a.name||'').split(':')[0].trim();
+      const stat=String(a.name||'').includes(':')?String(a.name).split(':').slice(1).join(':').trim():a.name;
+      found.push({set,stat:stat||'',name:set+': '+(stat||''),value:a.value??null,unit:a.unit||null,min:a.min??null,max:a.max??null,description:a.sourceText||(set+': '+(stat||'')),tone:a.tone||null});
+      return false;
+    }
+    return true;
+  });
+  // 2. Set lines read as an aspect ("Sescheron's Fury: +7% Maximum Life")
+  const setLine=p=>{const m=String(p?.description||'').match(/^([^:\d]{3,40}):\s*(.+)$/);if(!m||/^lucky hit$/i.test(m[1].trim()))return null;const set=setNameOf(sets,m[1]);return set?{set,stat:m[2]}:null};
+  const powers=[out.power,...(out.extraPowers||[])].filter(p=>p&&(p.description||p.name));
+  const rest=[];
+  for(const p of powers){const hit=setLine(p);if(hit)found.push({...setAspectOf(hit.set,hit.stat,p.tone||null),description:p.description});else rest.push(p)}
+  if(out.setAspect)found.unshift(out.setAspect);
+  if(found.length){
+    out.setAspect=matchSetAspect(found[0],catalog,out,{classIndex});
+    out.horadric=true;
+    // More than one set line can't be right: keep the others visible as extra powers for the user to check
+    for(const extra of found.slice(1))if(norm(extra.description)!==norm(out.setAspect.description))rest.push({name:null,description:extra.description,value:extra.value,unit:extra.unit,min:extra.min,max:extra.max});
+  }
+  if(rest.length||powers.length){
+    out.power=rest[0]?{...rest[0],name:rest[0].name??null}:null;
+    if(rest.length>1)out.extraPowers=rest.slice(1);else delete out.extraPowers;
+  }
+  // The set bonus swallowed the Legendary aspect (no star or colour read): split it at the game data's bonus text
+  if(out.setAspect&&!out.power?.description&&out.setAspect.key){
+    const tail=splitAfterStat(out.setAspect.description,catalog.affixes[out.setAspect.key]?.stat);
+    if(tail){out.setAspect={...out.setAspect,description:tail.head};const v=readValue(tail.rest);out.power={name:null,description:tail.rest,value:v.value,unit:v.unit,min:v.min,max:v.max}}
+  }
+  if(out.horadric&&out.itemType)out.itemType=String(out.itemType).replace(/\bhoradric\s+(?!seal\b)/i,'').trim();
+  return out;
+}
+/** Text after the set bonus's own words is the Legendary aspect that was read into the same row. */
+function splitAfterStat(description,stat){
+  const words=norm(stat).split(' ').filter(w=>w&&!/^\d/.test(w));if(words.length<2)return null;
+  const last=words.at(-1),text=String(description||'');
+  const re=new RegExp('\\b'+last.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b[.!]?','i');
+  const m=text.match(re);if(!m)return null;
+  const cut=m.index+m[0].length,rest=text.slice(cut).trim();
+  return rest.split(/\s+/).length>=4?{head:text.slice(0,cut).trim(),rest}:null;
+}
+/** Match a set aspect to the game data's Horadric line: key, canonical name, set and range. */
+export function matchSetAspect(sa,catalog,item={},{classIndex=null}={}){
+  if(!catalog?.affixes||!sa)return sa;
+  const typeName=resolveTypeName(catalog,item.itemType);
+  const type=typeName?typeByName(catalog,typeName,item.slot):null;
+  let keys=Object.keys(catalog.affixes).filter(k=>catalog.affixes[k].horadric&&usable(catalog.affixes[k].cls,classIndex));
+  const typed=type?(catalog.horadricPools?.[type.type]||[]).filter(k=>keys.includes(k)):[];
+  if(typed.length)keys=typed;
+  const set=setNameOf(horadricSetNames(catalog),sa.set)||sa.set;
+  // Numbers aside ("Enemies are Petrified for +0.0 seconds." vs "... for # seconds."); a reading that ran on into
+  // the Legendary aspect still starts with the bonus
+  const bare=t=>norm(String(t||'').replace(/[+#]|\[[^\]]*\]|\b[x×]?\d[\d.,]*%?(?:\[x\])?/g,' '));
+  const statRead=bare(sa.stat);
+  let best=null;
+  for(const k of keys){
+    const a=catalog.affixes[k],want=bare(a.stat);
+    const close=!want?0:statRead===want?1:statRead.startsWith(want+' ')?0.9+0.09*want.length/statRead.length:Math.max(similarity(want,statRead),textSimilarity(a.stat,sa.stat));
+    const v=(a.set===set?0.5:0)+0.5*close;
+    if(!best||v>best.v)best={k,a,v};
+  }
+  const out={...sa,set};
+  if(best&&best.v>=0.85){
+    out.key=best.k;out.set=best.a.set;out.stat=best.a.stat;out.name=best.a.label;
+    // Catalog ranges are quoted at the top item power (see fillCatalogRanges)
+    if(out.min==null&&best.a.min!=null&&best.a.max>best.a.min&&Number(item.itemPower)>=Number(catalog.rangePower||Infinity)){out.min=best.a.min;out.max=best.a.max;out.rangeSource='game data'}
   }
   return out;
 }
@@ -161,19 +254,6 @@ export function separateAspects(item,catalog){
     if(!out.power?.description)out.power={...(out.power||{}),...moved.shift(),name:out.power?.name||null};
     if(moved.length)out.extraPowers=[...(out.extraPowers||[]),...moved];
   }
-  // Talisman set lines that came out as aspects
-  const sets=horadricSetNames(catalog);
-  const setLine=p=>{const m=String(p?.description||'').match(/^([^:\d]{3,40}):\s*(.+)$/);if(!m)return null;const set=sets.find(s=>similarity(m[1],s)>=0.82);return set?{set,stat:m[2]}:null};
-  const extra=[];
-  for(const p of [out.power,...(out.extraPowers||[])]){
-    const hit=p&&setLine(p);
-    if(!hit){if(p&&p!==out.power)extra.push(p);continue}
-    const v=readValue(hit.stat);
-    out.affixes.push({name:hit.set+': '+v.name,value:v.value,unit:v.unit,min:v.min,max:v.max,kind:'horadric',horadric:hit.set,greaterAffix:false,sourceText:p.description});
-    if(p===out.power)out.power=null;
-  }
-  if(!out.power&&extra.length)out.power={name:null,...extra.shift()};
-  if(extra.length)out.extraPowers=extra;else delete out.extraPowers;
   return out;
 }
 
@@ -273,7 +353,7 @@ export function applyCatalogItem(item,entry,catalog,{classIndex=null}={}){
     return snapped&&snapped!==a.name?{...a,name:snapped,snappedFrom:a.snappedFrom||a.name}:a;
   });
   out.affixes=[...implicits,...fixed,...rest];
-  const free=Math.max(0,entry.affixCount-fixed.length),rolled=rest.filter(a=>a.kind!=='temper'&&a.kind!=='implicit'&&a.kind!=='horadric').length;
+  const free=Math.max(0,entry.affixCount-fixed.length),rolled=rest.filter(a=>a.kind!=='temper'&&a.kind!=='implicit').length;
   for(let i=rolled;i<free;i++)out.affixes.push({name:'',value:null,unit:'flat',kind:'base'});
   if(entry.power){
     out.power={...(out.power||{}),name:entry.rarity==='Unique'||entry.rarity==='Mythic'?entry.name:out.power?.name||null};
@@ -305,7 +385,7 @@ export function fillCatalogRanges(item,catalog,keys){
 /** Every affix label a class can roll on any item type (for tempers and items with no type chosen). */
 export function allAffixChoices(catalog,classIndex=null){
   const labels=new Set();
-  for(const keys of [...Object.values(catalog?.pools||{}),...Object.values(catalog?.horadricPools||{})])for(const k of keys){const a=catalog.affixes[k];if(a&&usable(a.cls,classIndex))labels.add(a.label)}
+  for(const keys of Object.values(catalog?.pools||{}))for(const k of keys){const a=catalog.affixes[k];if(a&&usable(a.cls,classIndex))labels.add(a.label)}
   return [...labels].sort((a,b)=>a.localeCompare(b));
 }
 
@@ -337,7 +417,7 @@ export function canonicalChoice(value,choices,threshold=0.8){
  * flag values outside their own [min - max] range, so the verify form can point at rows to check.
  */
 export function snapToTypePool(item,catalog,{classIndex=null}={}){
-  const out=separateAspects(item,catalog);
+  const out=normalizeSetAspect(separateAspects(item,catalog),catalog,{classIndex});
   const typeName=resolveTypeName(catalog,out.itemType);
   if(typeName)out.itemType=typeName;
   const type=typeName?typeByName(catalog,typeName,out.slot):null;
@@ -351,17 +431,15 @@ export function snapToTypePool(item,catalog,{classIndex=null}={}){
     for(const i of catalog.items||[])if(i.type===type.type)for(const k of [...(i.fixed||[]),...(i.implicits||[])]){const l=catalog.affixes?.[k]?.label;if(l)extra.add(l)}
     for(const l of extra)if(!pool.includes(l))pool.push(l);
   }
-  out.affixes=joinHoradricLines(out.affixes||[],catalog).map(a=>{
+  out.affixes=(out.affixes||[]).map(a=>{
     if(a.kind==='temper'||a.fixed)return a;
     a=cleanRangeTail(a);
     const snapped=pool.length?snapAffixName(a.name,pool):null;
     if(snapped&&snapped!==a.name)a={...a,name:snapped,snappedFrom:a.snappedFrom||a.name};
-    if(!a.horadric&&a.name?.includes(': ')){const set=a.name.split(': ')[0];if(horadricSetNames(catalog).includes(set))a={...a,horadric:set,kind:'horadric'}}
     // Quality upgrades push a value a little past its max (+31 Essence Regeneration +[30]), so only a big overshoot is suspicious
     const outOfRange=a.value!=null&&a.min!=null&&a.max!=null&&(a.value<a.min||a.value>a.max*1.25);
     const unknown=!unique&&pool.length&&a.name&&!pool.includes(a.name);
     return outOfRange||unknown?{...a,check:outOfRange?'value outside its range':'not an affix this item type can roll'}:a;
   });
-  if(out.affixes.some(a=>a.horadric))out.horadric=true;
-  return type?fillCatalogRanges(out,catalog,[...(catalog.pools?.[type.type]||[]),...(catalog.horadricPools?.[type.type]||[])]):out;
+  return type?fillCatalogRanges(out,catalog,catalog.pools?.[type.type]||[]):out;
 }

@@ -33,8 +33,10 @@ export const ITEM_SCHEMA=obj({
   affixes:{type:'array',items:obj({
     text:{type:'string'},name:{type:'string'},value:num,
     unit:{type:'string',enum:['flat','%','%[x]']},min:num,max:num,
-    kind:{type:'string',enum:['implicit','base','temper','horadric']},greater_affix:{type:'boolean'},
+    kind:{type:'string',enum:['implicit','base','temper']},greater_affix:{type:'boolean'},
   })},
+  set_aspect:{anyOf:[obj({set_name:{type:'string'},stat:{type:'string'},text:{type:'string'},value:num,unit:{type:'string',enum:['flat','%','%[x]']},min:num,max:num,
+    color:{type:'string',enum:['grey','green','gold','unknown']}}),{type:'null'}]},
   aspect:{anyOf:[obj({description:{type:'string'},imprinted:{type:'boolean'},value:num,unit:{type:'string',enum:['flat','%','%[x]']},min:num,max:num}),{type:'null'}]},
   sockets:{type:'array',items:obj({text:{type:'string'},kind:{type:'string',enum:['empty','gem','rune','other']}})},
   unclear:{type:'array',items:{type:'string'}},
@@ -51,8 +53,11 @@ Inside the tooltip, from top to bottom:
 - label: a short line of joined rune names under the separator, such as "RalTirTalSol" or "TalEth", else null.
 - stats: armor, damage per second, damage per hit range and attacks per second from the base stat lines. These are not affixes.
 - affixes: every bulleted stat line, in order. text is the line exactly as shown, joined when it wraps. name is the stat without numbers ("Maximum Life", "Critical Strike Damage Multiplier"); when one of the KNOWN AFFIX NAMES below matches, use it exactly. value is the rolled number; unit is "%[x]" for multiplicative lines that start with "x", "%" for other percentages, else "flat". min and max come from the bracket after it ("[168 - 281]": 168 and 281; a single fixed value "[30]": min and max both 30); null when there is no bracket. A value may sit slightly above its bracket because of Quality upgrades: copy what is shown, do not correct it. kind is "temper" for tempered affixes: they come after the normal ◆ affixes and have a different, larger bullet icon (crossed tools, a shield or a flask shape) instead of the small ◆. "implicit" is for lines above the separator line, else "base". Any non-◆ bullet after the ◆ rows is a temper, not a greater affix. greater_affix is true only for a ◆-position line whose bullet is clearly the greater affix star; when unsure, false.
-- Affixes are written in white (or light grey) text. A line that starts with a gold star and is written in gold lettering is the Legendary ASPECT, never an affix, even when it starts with a number or has a bracket ("You deal 102%[x] [80 - 110]% increased Non-Physical damage to enemies that are Hindered or Weakened."). The same goes for aspect text in purple (Mythic), cream (Ancestral), orange (Horadric) and green (a Horadric Talisman set line). Put every line of that coloured sentence, joined, in aspect, and none of it in affixes.
-- Horadric items (Season 16+) carry a Talisman set line besides their aspect: the set name in its own colour followed by a stat, such as "Sescheron's Fury:" over "+7% Maximum Life". Read it as one entry in affixes with kind "horadric" and name "<set name>: <stat>" ("Sescheron's Fury: Maximum Life"), matching the KNOWN AFFIX NAMES when one fits. It starts in green lettering on an item that isn't equipped yet and in grey on an item that is equipped; either way it is this line, never a normal affix.
+- Affixes are written in white text after a small ◆ bullet. A line that starts with a gold star (★) is an ASPECT, never an affix, whatever colour its text is and even when it starts with a number or has a bracket ("You deal 102%[x] [80 - 110]% increased Non-Physical damage to enemies that are Hindered or Weakened."). Aspect text can be gold (Legendary), purple (Mythic), cream (Ancestral), orange, green or grey. Put every line of a star sentence, joined, in aspect or set_aspect, and none of it in affixes.
+- Horadric items: the type line says "Horadric Legendary <type>" (for example "Horadric Legendary Pants"). They ALWAYS have exactly two star lines after the ◆ affixes:
+  1. set_aspect, the Talisman set aspect: a set name and a colon, then its bonus, such as "Song of the Old Mountain:" over "+10%[x] [7 - 10]% Damage to Crowd Controlled enemies". set_name is the name before the colon, stat the bonus without numbers ("Damage to Crowd Controlled enemies"), text the whole line joined, value/unit/min/max from its numbers. color is its text colour: green when the item was never equipped, grey once it has been equipped, gold only when the full Charm set is worn.
+  2. aspect, the Legendary aspect: gold text, often with blue or underlined keywords inside ("Gain up to 40% Damage Reduction based on how Injured you are.").
+  A Horadric item's ◆ affixes are only the white ◆ lines; the grey or green set line is never an affix. set_aspect is null for every other item.
 - aspect: the legendary aspect or unique power sentence (may start with "Imprinted:"), joined into one description, with its first number and bracket; null when there is none.
 - sockets: "Empty Socket" lines (kind empty), socketed gems (gem), runes such as "x20% Physical Damage Multiplier" with a rune icon or "Que (Missing Rune of Ritual)" (rune).
 Stop before flavour text, "Requires Level", "Account Bound" and sell value.
@@ -135,6 +140,12 @@ export function readingToItem(r,{slot=null}={}){
     sockets:(r.sockets||[]).map(s=>s.kind==='empty'?{name:'Empty socket',empty:true}:{name:s.text,kind:s.kind}),stats,power:null,rawText:readingText(r)};
   if(r.label)item.label=r.label;
   if(r.quality_level!=null)item.quality=r.quality_level;
+  const sa=r.set_aspect;
+  if(sa&&(sa.set_name||sa.text)){
+    const set=String(sa.set_name||String(sa.text).split(':')[0]).replace(/:\s*$/,'').trim(),stat=String(sa.stat||String(sa.text||'').split(':').slice(1).join(':')).trim();
+    item.setAspect={set,stat,name:set+': '+stat,value:sa.value??null,unit:sa.unit||null,min:sa.min??null,max:sa.max??null,description:String(sa.text||set+': '+stat).replace(/\s+/g,' ').trim(),tone:['grey','green','gold'].includes(sa.color)?sa.color:null};
+  }
+  if(sa||/\bhoradric\b/i.test(itemType||'')&&!/\bseal\b/i.test(itemType||'')){item.horadric=true;if(item.itemType)item.itemType=item.itemType.replace(/\b(?:horadric|ancestral|legendary)\s+/gi,'').trim()}
   if(r.aspect?.description)item.power={name:rarity==='Unique'||rarity==='Mythic'?item.name:null,description:r.aspect.description.replace(/^imprinted:\s*/i,''),imprinted:!!r.aspect.imprinted,value:r.aspect.value,unit:r.aspect.unit,min:r.aspect.min,max:r.aspect.max};
   if(r.unclear?.length)item.unclear=r.unclear;
   return item;
@@ -143,7 +154,7 @@ export function readingToItem(r,{slot=null}={}){
 /** A plain-text view of the reading (stored as the scan's text, and shown under "what was read"). */
 export function readingText(r){
   return [r.name,[r.ancestral?'Ancestral':'',r.rarity,r.item_type].filter(Boolean).join(' '),r.item_power!=null?r.item_power+' Item Power':'',r.label||'',
-    ...(r.affixes||[]).map(a=>(a.kind==='temper'?'✦ ':'◆ ')+a.text),r.aspect?.description||'',...(r.sockets||[]).map(s=>s.text)].filter(Boolean).join('\n');
+    ...(r.affixes||[]).map(a=>(a.kind==='temper'?'✦ ':'◆ ')+a.text),r.set_aspect?.text?'★ '+r.set_aspect.text:'',r.aspect?.description?(r.set_aspect?'★ ':'')+r.aspect.description:'',...(r.sockets||[]).map(s=>s.text)].filter(Boolean).join('\n');
 }
 
 /** Tooltip box (fractions, top-left origin) in the same shape extractTooltip gives, for cropping the preview. */

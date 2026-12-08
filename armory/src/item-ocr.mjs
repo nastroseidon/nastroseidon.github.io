@@ -57,6 +57,9 @@ export function cleanLine(text){
     if(JUNK_TOKEN.test(first)||/^[\dIl]?[|¦]$/.test(first)){if(/[✦✧★☆*]/.test(first))star=true;t=rest.join(' ');continue}
     if(/^[A-Za-z]{1,2}$/.test(first)&&first.toLowerCase()!=='x'&&(/^[+x×-]?\d/.test(next)||!/[a-z]/.test(next)&&(next.match(/[A-Z]/g)||[]).length>=3||JUNK_TOKEN.test(next))){t=rest.join(' ');continue}
     if(first==='+'&&/^[+x×-]?\d/.test(next)){t=rest.join(' ');continue}   // bullet read as a lone "+" before "+90"
+    // The gold aspect star read as a lone "x" before a word ("x Song of the Old Mountain:"). A multiplier
+    // always has its number next to the x ("x23%", "x 23%").
+    if(/^[xX×]$/.test(first)&&/^[A-Z][a-z'’]/.test(next)){t=rest.join(' ');star=true;continue}
     break;
   }
   if(/^\+\s+[A-Za-z]/.test(t)){t=t.replace(/^\+\s+/,'');star=true}       // ✦ read as "+"
@@ -97,6 +100,19 @@ function paragraphs(lines){
     if(gaps[i-1]>threshold)out.push([lines[i]]);else out.at(-1).push(lines[i]);
   }
   return out;
+}
+
+// A title row: capitals, allowing a few stray lowercase letters OCR adds around the decorative font
+// ("Fes, WARLORDE LEG", "PLATES ©F THE V El")
+function titleLike(text){
+  const up=(text.match(/[A-Z]/g)||[]).length,low=(text.match(/[a-z]/g)||[]).length;
+  return up>=3&&low<=Math.max(0,Math.floor(up/4));
+}
+/** Join the title rows of a capitals name, dropping the mixed-case fragments OCR adds ("Fes,", "El", "V"). */
+function cleanTitle(parts){
+  const words=parts.join(' ').replace(/[©®@⊕]/g,'O').split(/\s+/).filter(Boolean);
+  if(!words.some(w=>/^[A-Z][A-Z'’-]{2,}$/.test(w)))return parts.join(' ');
+  return words.filter(w=>/^[A-Z][A-Z'’-]*[,]?$/.test(w)&&(w.length>1||w==='A')).join(' ').replace(/,$/,'').replace(/^[^A-Z]+/,'');
 }
 
 // ---------------------------------------------------------------- text colour
@@ -155,7 +171,7 @@ export function extractTooltip(rawLines){
     // Names wrap over up to three lines in capitals (OCR may turn a letter into a symbol)
     for(let k=0;k<2;k++){
       const above=lines[start-1];
-      if(above&&!hasDigit(above.text)&&lines[start].r.top-above.r.bottom<lines[start].r.height*1.2&&!/[a-z]/.test(above.text)&&(above.text.match(/[A-Z]/g)||[]).length>=3)start--;else break;
+      if(above&&!hasDigit(above.text)&&lines[start].r.top-above.r.bottom<lines[start].r.height*1.2&&titleLike(above.text))start--;else break;
     }
     for(const l of lines.slice(0,start))skipped.push({text:l.text,reason:'above the item'});
     lines=lines.slice(start);
@@ -255,7 +271,9 @@ export function parseTooltip(text,{slot=null,lines=null}={}){
     const prevSimpleStat=prev&&!unbalanced&&/^[+x×-]?\s*[\d,.]+/.test(prev.text)&&prev.text.split(/\s+/).length<=8&&!/[.!]$/.test(prev.text);
     const sentenceStart=/^[A-Z][a-z]+\s+\S+\s+\S+/.test(body)&&!RANGE_RE.test(body);
     // A gold / purple / cream line after white ones starts an aspect, even when the star bullet was not read
-    const toneStart=ASPECT_TONES.has(tone)&&prev&&!ASPECT_TONES.has(prev.tone)&&!unbalanced;
+    // A Horadric set line (grey/green) next to the gold Legendary aspect: the change of colour starts the next one
+    const setTone=t=>t==='grey'||t==='green';
+    const toneStart=ASPECT_TONES.has(tone)&&prev&&(!ASPECT_TONES.has(prev.tone)||setTone(prev.tone)!==setTone(tone))&&!unbalanced;
     const setStart=(tone==='grey'||tone==='green')&&/^[A-Z][A-Za-z'’ -]{2,40}:/.test(body);   // Horadric set line
     const startsNew=!prev||pendingBreak||bullet||toneStart||setStart||SET_HEADER.test(body)||SET_HEADER.test(prev.text)||TYPE_LINE.test(body)||(RARITY_START.test(body)&&!entries.some(e=>TYPE_LINE.test(e.text)||RARITY_START.test(e.text)))||ITEM_POWER.test(body)||STAT_LINE.test(body)||/^empty socket/i.test(body)||(/^[+x×]?\s*\d/.test(body)&&!unbalanced&&!/^\d[\d,.]*\s*\]/.test(body))||(prevSimpleStat&&sentenceStart);
     if(pendingBreak){paragraph++;pendingBreak=false}
@@ -266,12 +284,16 @@ export function parseTooltip(text,{slot=null,lines=null}={}){
   if(typeIndex<0)typeIndex=entries.findIndex((e,i)=>i>0&&i<4&&RARITY_START.test(e.text));
   // typeIndex 0: the name wasn't read (decorative title fonts often defeat OCR); the catalog can still identify the item
   const nameParts=typeIndex>0?entries.slice(0,typeIndex).map(e=>e.text):typeIndex===0?[]:[entries[0]?.text||''];
-  const name=nameParts.join(' ').replace(/\s+/g,' ').trim()||'Unidentified item';
+  const name=cleanTitle(nameParts).replace(/\s+/g,' ').trim()||'Unidentified item';
   const typeLine=typeIndex>=0?entries[typeIndex].text:'';
   const rarity=RARITIES.find(r=>new RegExp('\\b'+r+'\\b','i').test(typeLine))||'Unknown';
   const itemType=typeLine.replace(new RegExp('\\b('+RARITY_WORDS+')\\b','gi'),'').replace(/\s+/g,' ').trim()||null;
-  const item={name:titleCase(name),rarity,itemType,ancestral:/\bancestral\b/i.test(typeLine),slot:slot||slotFromType(itemType),itemPower:null,affixes:[],sockets:[],stats:{},power:null,rawText:String(text||'')};
-  const body=joinSetLines(entries.slice(typeIndex>=0?typeIndex+1:1));
+  const item={name:titleCase(name),rarity,itemType:itemType?.replace(/\bhoradric\s+(?!seal\b)/i,'').trim()||null,ancestral:/\bancestral\b/i.test(typeLine),slot:slot||slotFromType(itemType),itemPower:null,affixes:[],sockets:[],stats:{},power:null,rawText:String(text||'')};
+  // "Horadric Legendary Pants": always two aspects, each behind a gold star. The first is the Talisman set aspect
+  // (green, grey or gold text), the second the Legendary aspect. Neither is ever an affix.
+  const horadric=/\bhoradric\b/i.test(typeLine)&&!/\bseal\b/i.test(typeLine);
+  if(horadric)item.horadric=true;
+  const body=joinSetLines(entries.slice(typeIndex>=0?typeIndex+1:1),{horadric});
   // The affix list is the paragraph with the bullets/numbers; the power text is the next paragraph.
   // Aspects (gold star, coloured text) are never affixes; a Horadric item can carry a second one.
   let affixParagraph=null;const powers=[];
@@ -281,9 +303,10 @@ export function parseTooltip(text,{slot=null,lines=null}={}){
     if(/^empty socket/i.test(e.text)){item.sockets.push({name:'Empty socket',empty:true});continue}
     if(STAT_LINE.test(e.text)){const k=e.text.match(/(armor|damage per second|attacks per second|damage per hit|block chance)/i)[1].toLowerCase();item.stats[k]=num(e.text.match(/[\d,]+(?:\.\d+)?/)?.[0]);continue}
     if(e.setLine){
-      // Talisman set line of a Horadric item: "Sescheron's Fury: +7% Maximum Life" (green, or grey once equipped)
-      const v=readValue(e.stat);
-      item.affixes.push({name:e.set+': '+v.name,value:v.value,unit:v.unit,min:v.min,max:v.max,kind:'horadric',greaterAffix:false,sourceText:e.text});
+      // Talisman set aspect of a Horadric item: "Sescheron's Fury: +7% Maximum Life" (green before the item was
+      // ever equipped, grey once it was, gold while the full Charm set is worn). An aspect, never an affix.
+      if(!item.setAspect){item.setAspect=setAspectOf(e.set,e.stat,e.tone);item.horadric=true}
+      else powers.push([e]);
       continue;
     }
     if(isAspectEntry(e,rarity==='Unique'||rarity==='Mythic')){powers.push([e]);continue}
@@ -311,17 +334,36 @@ export function parseTooltip(text,{slot=null,lines=null}={}){
 // "Sescheron's Fury:" on its own row (the set name) or in front of the stat on the same row
 const SET_HEADER=/^[A-Z][A-Za-z'’ -]{2,40}:$/;
 const SET_INLINE=/^([A-Z][A-Za-z'’ -]{2,40}):\s*([+x×]?\s*[\d,.]+.*)$/;
+// On a Horadric item the set bonus can also be a sentence ("Song of the Old Mountain: Enemies are Petrified for ...")
+const SET_ANY=/^([A-Z][A-Za-z'’ -]{2,40}):\s*(.+)$/;
 const statLike=t=>/^[+x×-]?\s*[\d,.]+/.test(t)&&t.split(/\s+/).length<=9&&!/[.!]$/.test(t);
-function joinSetLines(entries){
+const SET_TONES=new Set(['grey','green','gold']);
+/** The set aspect record: {set, stat, name, value, unit, min, max, description, tone}. */
+export function setAspectOf(set,stat,tone=null){
+  const v=readValue(stat);
+  const description=(set+': '+String(stat||'')).replace(/\s+/g,' ').trim();
+  return {set:String(set).trim(),stat:v.name,name:String(set).trim()+': '+v.name,value:v.value,unit:v.unit,min:v.min,max:v.max,description,tone:SET_TONES.has(tone)?tone:null};
+}
+function joinSetLines(entries,{horadric=false}={}){
   const out=[];
   for(let i=0;i<entries.length;i++){
     const e=entries[i],next=entries[i+1];
-    if(SET_HEADER.test(e.text)&&next&&statLike(next.text)){
-      out.push({...next,text:e.text+' '+next.text,setLine:true,set:e.text.replace(/:$/,'').trim(),stat:next.text,tone:e.tone||next.tone});i++;continue;
+    // A Horadric item's first star line is always the set aspect, however long its bonus is
+    const header=SET_HEADER.test(e.text)&&next&&!/^lucky hit:$/i.test(e.text)&&(horadric?!(next.star&&!e.star)&&!next.bullet:statLike(next.text));
+    if(header){
+      out.push({...next,text:e.text+' '+next.text,setLine:true,set:e.text.replace(/:$/,'').trim(),stat:next.text,star:e.star||next.star,tone:SET_TONES.has(e.tone)?e.tone:next.tone});i++;continue;
     }
-    const m=e.text.match(SET_INLINE);
-    if(m&&statLike(m[2])&&!/^lucky hit$/i.test(m[1])){out.push({...e,setLine:true,set:m[1].trim(),stat:m[2]});continue}
+    const m=horadric&&!out.some(o=>o.setLine)?e.text.match(SET_ANY):e.text.match(SET_INLINE);
+    if(m&&(horadric||statLike(m[2]))&&!/^lucky hit$/i.test(m[1])&&!/^\d/.test(m[1])){out.push({...e,setLine:true,set:m[1].trim(),stat:m[2]});continue}
     out.push(e);
+  }
+  // Horadric: rows after the set line up to the next star, in the same colour, are the rest of its bonus
+  if(horadric)for(let i=0;i<out.length;i++){
+    const e=out[i];if(!e.setLine)continue;
+    while(out[i+1]&&!out[i+1].star&&!out[i+1].bullet&&!out[i+1].setLine&&(out[i+1].tone||null)===(e.tone||null)&&!/^empty socket/i.test(out[i+1].text)){
+      const n=out.splice(i+1,1)[0];e.stat=e.stat+' '+n.text;e.text=e.text+' '+n.text;
+    }
+    break;
   }
   return out;
 }
