@@ -1,0 +1,75 @@
+// 0.44.0 Stash sorting (pure). The stash page can be ordered by the item's score now for its best use,
+// its potential (most crafting can reach) for that use, its 0-100 general value, or by item type.
+// Each order runs high→low or low→high; ties are always alphabetical (Nick's list rule), and items
+// without the value being sorted go last in either direction so they never crowd the top.
+
+export const STASH_SORTS=[
+  {id:'upgrades',label:'Upgrades first',dirs:false},
+  {id:'current',label:'Current score'},
+  {id:'potential',label:'Potential score'},
+  {id:'general',label:'General score'},
+  {id:'type',label:'Item type'}
+];
+export const DEFAULT_STASH_SORT={key:'upgrades',dir:'desc'};
+
+// Item type families, in the order the game's character screen lists them.
+export const TYPE_FAMILIES=[
+  ['helm','Helms',s=>s==='helm'],
+  ['chest','Chest Armor',s=>s==='chest'],
+  ['gloves','Gloves',s=>s==='gloves'],
+  ['pants','Pants',s=>s==='pants'],
+  ['boots','Boots',s=>s==='boots'],
+  ['weapon','Weapons',s=>s==='weapon'||/^slot_(8|9|10|11)$/.test(s)],
+  ['offhand','Offhands',s=>s==='offhand'||s==='slot_12'],
+  ['amulet','Amulets',s=>s==='amulet'],
+  ['ring','Rings',s=>/^ring\d*$/.test(s)],
+  ['seal','Seals',s=>s==='seal'],
+  ['charm','Charms',s=>/^charms?\d*$/.test(s)]
+];
+const SS_OTHER=['other','Other items'];
+export function typeFamily(item){
+  const s=String(item?.slot||'').toLowerCase();
+  const i=TYPE_FAMILIES.findIndex(([, ,test])=>test(s));
+  return i<0?{id:SS_OTHER[0],label:SS_OTHER[1],rank:TYPE_FAMILIES.length}:{id:TYPE_FAMILIES[i][0],label:TYPE_FAMILIES[i][1],rank:i};
+}
+
+export function normalizeStashSort(v){
+  const key=STASH_SORTS.some(s=>s.id===v?.key)?v.key:DEFAULT_STASH_SORT.key;
+  const dir=v?.dir==='asc'?'asc':key==='type'&&v?.dir!=='desc'?'asc':v?.dir==='desc'?'desc':key==='type'?'asc':'desc';
+  return {key,dir};
+}
+
+const ssCollator=new Intl.Collator(undefined,{sensitivity:'base',numeric:true});
+const ssNameOf=i=>String(i?.name??'');
+const ssNum=v=>typeof v==='number'&&Number.isFinite(v)?v:null;
+
+/**
+ * Sort stash items.
+ * @param items  stash items
+ * @param sort   {key, dir}
+ * @param valueOf (item) => {current, potential, general, upgrade} — scores the app already shows on the row
+ */
+export function sortStashItems(items,sort,valueOf=()=>({})){
+  const {key,dir}=normalizeStashSort(sort),sign=dir==='asc'?1:-1;
+  const rows=(items||[]).map(item=>({item,v:valueOf(item)||{}}));
+  const byName=(a,b)=>ssCollator.compare(ssNameOf(a.item),ssNameOf(b.item));
+  let cmp;
+  if(key==='upgrades')cmp=(a,b)=>(b.v.upgrade?1:0)-(a.v.upgrade?1:0)||byName(a,b);
+  else if(key==='type')cmp=(a,b)=>sign*(typeFamily(a.item).rank-typeFamily(b.item).rank)||byName(a,b);
+  else cmp=(a,b)=>{
+    const x=ssNum(a.v[key]),y=ssNum(b.v[key]);
+    if(x==null||y==null)return (x==null)-(y==null)||byName(a,b);
+    return sign*(x-y)||byName(a,b);
+  };
+  return rows.sort(cmp).map(r=>r.item);
+}
+
+/** Consecutive runs of one item type, for section headings when sorted by type. */
+export function groupByType(sorted){
+  const groups=[];
+  for(const item of sorted||[]){
+    const f=typeFamily(item),last=groups[groups.length-1];
+    if(last&&last.id===f.id)last.items.push(item);else groups.push({...f,items:[item]});
+  }
+  return groups;
+}
