@@ -15,14 +15,14 @@ import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDeci
 import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
 import {findUpgradeMatches,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
 import {assignEquipSlots,isEquippedOn} from './src/equip-plan.mjs';
-import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES} from './src/talisman.mjs';
+import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES,setAspectStatus} from './src/talisman.mjs';
 import {weaponHands,limitHands,handsSummary,HAND_CHOICES,HAND_SLOT_ART} from './src/weapon-hands.mjs';
 import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
 import {compareVersions,updateInfo} from './src/updates.mjs';
 import {importSavedGuide} from './src/importers/guide-pages.mjs';
 import {isExtensionExport,readExtensionExport} from './src/importers/extension-export.mjs';
 import {apiSummary,usageRecord,fundingRecord,money,PRICES_CHECKED} from './src/api-usage.mjs';
-import {searchItems,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,horadricSetNames} from './src/catalog-match.mjs';
+import {searchItems,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect} from './src/catalog-match.mjs';
 
 const $=id=>document.getElementById(id);
 // Editions: 'server' (local Node server on the Mac), 'portable' (single file, no server), 'web' (GitHub Pages / home screen app)
@@ -947,7 +947,8 @@ function itemDetail(id,slot){
     +(item?'<div class="toolbar">'+button('Edit item details','edit-item',item.id,'quiet')+button('Remove','remove-item',item.id,'quiet removebtn')+'</div>':'')
     +(item?.previousPower?'<p class="muted small">Previous power: '+esc(item.previousPower.name)+'</p>':'')
     +'</div></section>';
-  const main=item?planCard+affixCard:acq+affixCard;
+  const setCard=item?.setAspect?'<section class="dcard"><header class="dcardhead"><h3>Horadric aspects</h3><small>2 aspects</small></header><div class="dcardbody">'+setAspectHtml(item,wornBy||c)+'<p class="small"><span class="sastar">★</span> <strong>Legendary aspect:</strong> '+esc(item.power?.name||item.power?.description||'not recorded')+'</p></div></section>':'';
+  const main=item?planCard+setCard+affixCard:acq+affixCard;
   const side=item?impact+acq+record:record;
   const body='<div class="crafthead"><p class="craftctx">'+ctxLine+'</p>'+(actions?'<div class="toolbar craftactions">'+actions+'</div>':'')+'</div>'
     +'<div class="decision-layout"><div class="decision-main">'+main+'</div><aside class="decision-side">'+side+'</aside></div>'
@@ -1285,9 +1286,19 @@ function compareSavedItem(id,ringSlot){
 }
 // ----- Scan Item: 1 upload → 2 verify (item image left, editable fields right) → 3 grade against the build
 let scan=null;
-const scanKinds=[{value:'base',label:'Affix'},{value:'temper',label:'Tempered'},{value:'implicit',label:'Implicit'},{value:'horadric',label:'Talisman set aspect'}];
+const scanKinds=[{value:'base',label:'Affix'},{value:'temper',label:'Tempered'},{value:'implicit',label:'Implicit'}];
 // Lines that aren't one of the item's rolled affixes (the affix count leaves them out)
-const notRolled=a=>a.kind==='temper'||a.kind==='implicit'||a.kind==='horadric';
+const notRolled=a=>a.kind==='temper'||a.kind==='implicit';
+// A Horadric item's Talisman set aspect: an aspect, never an affix, and only active with the full Charm set
+// worn (src/talisman.mjs setAspectStatus). character: whose Charms decide; null for a bulk/merge scan.
+function setAspectInfo(it,character){return it?.setAspect?setAspectStatus(it,{character,items:state.items,catalog:itemCatalog}):null}
+function setAspectHtml(it,character,{compact=false}={}){
+  const st=setAspectInfo(it,character);if(!st)return '';
+  const sa=it.setAspect,val=sa.value!=null?' '+sa.value+(sa.unit&&sa.unit!=='flat'?sa.unit:''):'';
+  const cls=st.active?'sa-active':'sa-inactive';
+  if(compact)return '<p class="setaspect '+cls+' small"><span class="sastar">★</span> <strong>'+esc(st.short)+'</strong> · '+esc(sa.set)+'</p>';
+  return '<div class="setaspect '+cls+'"><div class="sahead"><span class="sastar">★</span> <strong>Talisman set aspect</strong><span class="satag">'+(st.active?'Active':'Inactive')+'</span></div><p class="saline">'+esc(sa.name||sa.description)+esc(val)+(sa.min!=null&&sa.max!=null?' <small>['+esc(sa.min)+' – '+esc(sa.max)+']</small>':'')+'</p><p class="small">'+esc(st.text)+(st.active?'':' Not counted in grades, fit or upgrade checks.')+'</p></div>';
+}
 const scanUnits=[{value:'flat',label:'—'},{value:'%',label:'%'},{value:'%[x]',label:'%[x]'}];
 function scanStep(step,title,html){
   openModal(title,(scan?.bulkId?'BULK SCAN · CHECK'+bulkPosition():'SCAN ITEM · STEP '+step+' OF 3'+(scan?.batch?.total>1?' · PHOTO '+scan.batch.index+' OF '+scan.batch.total:'')),html);
@@ -1549,7 +1560,7 @@ function catalogBadge(it){
     if(!it.name)return '<p class="catalogbadge none">Start typing the item name and pick it from the list.</p>';
     const kind=[it.rarity,it.itemType].filter(r=>r&&!/^unknown$/i.test(r)).join(' ');
     // Legendaries and rares have no fixed affixes: there is nothing to look up, and every affix is on the photo
-    if(it.rarity&&!/^unknown$/i.test(it.rarity)&&!catalogRarity(it.rarity))return '<p class="catalogbadge plain">'+esc(kind||it.rarity)+(it.horadric||(it.affixes||[]).some(a=>a.kind==='horadric')?' (Horadric)':'')+': no fixed affixes to look up. '+esc(it.rarity)+' items roll all their affixes, so every affix is read from the photo and graded as read.</p>';
+    if(it.rarity&&!/^unknown$/i.test(it.rarity)&&!catalogRarity(it.rarity))return '<p class="catalogbadge plain">'+esc(kind||it.rarity)+(it.horadric||it.setAspect?' (Horadric)':'')+': no fixed affixes to look up. '+esc(it.rarity)+' items roll all their affixes, so every affix is read from the photo and graded as read.</p>';
     if(!it.rarity||/^unknown$/i.test(it.rarity))return '<p class="catalogbadge none">Rarity not read. Set it below: only Unique, Mythic and Set items have fixed affixes to look up.</p>';
     return '<p class="catalogbadge none">Not matched to a game '+esc(it.rarity)+' item yet. Pick the name from the list to mark its fixed affixes and fill their ranges. Until then the affixes are graded as read, and the grade is marked provisional.</p>';
   }
@@ -1558,7 +1569,7 @@ function catalogBadge(it){
 }
 function scanTarget(slot){const c=char(),b=build(c);return {c,b,target:b?.slots?.[targetSlot(b,slot)]||null}}
 function affixRowHtml(a,i){
-  return '<tr data-affix-row="'+i+'"'+(a.fixed?' data-fixed="1" class="fixedaffix"':'')+'><td><input data-f="name" value="'+esc(a.name||'')+'" aria-label="Affix name"'+(a.fixed?' readonly title="Fixed affix of this item"':'')+'>'+(a.fixed?'<small class="fixedtag">fixed</small>':a.snappedFrom?'<small class="muted">read as “'+esc(a.snappedFrom)+'”</small>':'')+(a.check?'<small class="checkflag">⚠ check: '+esc(a.check)+'</small>':'')+(a.kind==='horadric'?'<small class="muted">Talisman set aspect</small>':'')+'</td><td><input data-f="value" inputmode="decimal" value="'+esc(a.value??'')+'" aria-label="Value" placeholder="value"></td><td><select data-f="unit" aria-label="Unit">'+scanUnits.map(u=>'<option value="'+u.value+'"'+(u.value===(a.unit||'flat')?' selected':'')+'>'+u.label+'</option>').join('')+'</select></td><td class="range"><input data-f="min" inputmode="decimal" value="'+esc(a.min??'')+'" aria-label="Range minimum" placeholder="min"><span>–</span><input data-f="max" inputmode="decimal" value="'+esc(a.max??'')+'" aria-label="Range maximum" placeholder="max"></td><td><select data-f="kind" aria-label="Affix type">'+scanKinds.map(k=>'<option value="'+k.value+'"'+(k.value===(a.kind||'base')?' selected':'')+'>'+k.label+'</option>').join('')+'</select>'+(a.kindGuess?'<small class="muted">guess</small>':'')+'</td><td class="center"><input type="checkbox" data-f="ga"'+(a.greaterAffix?' checked':'')+' aria-label="Greater Affix"></td><td>'+(a.fixed?'':'<button type="button" class="quiet small" data-remove-affix="'+i+'" aria-label="Remove affix">✕</button>')+'</td></tr>';
+  return '<tr data-affix-row="'+i+'"'+(a.fixed?' data-fixed="1" class="fixedaffix"':'')+'><td><input data-f="name" value="'+esc(a.name||'')+'" aria-label="Affix name"'+(a.fixed?' readonly title="Fixed affix of this item"':'')+'>'+(a.fixed?'<small class="fixedtag">fixed</small>':a.snappedFrom?'<small class="muted">read as “'+esc(a.snappedFrom)+'”</small>':'')+(a.check?'<small class="checkflag">⚠ check: '+esc(a.check)+'</small>':'')+'</td><td><input data-f="value" inputmode="decimal" value="'+esc(a.value??'')+'" aria-label="Value" placeholder="value"></td><td><select data-f="unit" aria-label="Unit">'+scanUnits.map(u=>'<option value="'+u.value+'"'+(u.value===(a.unit||'flat')?' selected':'')+'>'+u.label+'</option>').join('')+'</select></td><td class="range"><input data-f="min" inputmode="decimal" value="'+esc(a.min??'')+'" aria-label="Range minimum" placeholder="min"><span>–</span><input data-f="max" inputmode="decimal" value="'+esc(a.max??'')+'" aria-label="Range maximum" placeholder="max"></td><td><select data-f="kind" aria-label="Affix type">'+scanKinds.map(k=>'<option value="'+k.value+'"'+(k.value===(a.kind||'base')?' selected':'')+'>'+k.label+'</option>').join('')+'</select>'+(a.kindGuess?'<small class="muted">guess</small>':'')+'</td><td class="center"><input type="checkbox" data-f="ga"'+(a.greaterAffix?' checked':'')+' aria-label="Greater Affix"></td><td>'+(a.fixed?'':'<button type="button" class="quiet small" data-remove-affix="'+i+'" aria-label="Remove affix">✕</button>')+'</td></tr>';
 }
 function affixCountHtml(it){
   const rolled=(it.affixes||[]).filter(a=>!notRolled(a)).length,fixed=(it.affixes||[]).filter(a=>a.fixed&&a.kind!=='implicit').length;
@@ -1577,7 +1588,6 @@ function rowChoices(row){
   const kind=row?.querySelector('[data-f="kind"]')?.value||'base',ci=scanClassIndex();
   if(kind==='temper'||kind==='implicit')return {choices:allAffixChoices(itemCatalog,ci),strict:false};
   const pool=scanAffixPool(scan.item);
-  if(kind==='horadric'){const sets=horadricSetNames(itemCatalog),lines=pool.filter(n=>sets.some(s=>n.startsWith(s+': ')));return {choices:lines,strict:lines.length>0}}
   // Uniques, mythics and runeword items carry their own lines (Insight's Essence Regeneration) that are in
   // neither the type's random pool nor the catalog's fixed list, so any known affix is accepted on them.
   if(/unique|mythic/i.test(scan.item.rarity||'')||scan.item.catalogKey&&/runeword/i.test(scan.item.catalogKey))
@@ -1631,6 +1641,16 @@ function attachPicker(input,{search,strict=false}){
   // Remove the list with its input (the verify form re-renders often)
   new MutationObserver((_,obs)=>{if(!input.isConnected){list.remove();window.removeEventListener('resize',reflow);host.removeEventListener('scroll',reflow,true);obs.disconnect()}}).observe(host,{childList:true,subtree:true});
 }
+/** Verify form: Aspect 1 of a Horadric item, the Talisman set aspect (kept apart from the affixes). */
+function setAspectFormHtml(it){
+  if(!it.setAspect&&!it.horadric)return '';
+  const sa=it.setAspect||{},st=sa.set?setAspectInfo(it,scan?.bulkId?null:char()):null;
+  const tones=[{value:'',label:'Not read'},{value:'grey',label:'Grey (equipped before)'},{value:'green',label:'Green (never equipped)'},{value:'gold',label:'Gold (full set worn)'}];
+  return '<h3>Aspect 1 · Talisman set aspect</h3><p class="muted small">Horadric items always have two aspects, each behind a gold star. This one isn’t an affix: it only works while all the set’s Charms are equipped (its text turns gold).</p>'
+    +'<label class="field"><span class="fieldlabel">Set aspect</span><input name="setAspectName" value="'+esc(sa.name||'')+'" placeholder="Set name: bonus" aria-label="Talisman set aspect"></label>'
+    +'<div class="fieldrow">'+field('Value','setAspectValue',sa.value??'')+field('Range min','setAspectMin',sa.min??'')+field('Range max','setAspectMax',sa.max??'')+select('Text colour','setAspectTone',tones,sa.tone||'')+'</div>'
+    +(st?'<p class="setaspectnote small '+(st.active?'sa-active':'sa-inactive')+'">'+esc(st.text)+'</p>':'');
+}
 function readVerifyForm(){
   const f=$('verifyForm');if(!f)return;
   const val=n=>f.elements[n]?.value?.trim()??'',numOrNull=v=>{const n=Number(String(v).replace(/,/g,''));return v===''||!Number.isFinite(n)?null:n};
@@ -1640,6 +1660,16 @@ function readVerifyForm(){
   if(it.catalogMatch&&it.name!==it.catalogMatch.name){delete it.catalogMatch;delete it.catalogKey;it.affixes=it.affixes.filter(a=>!a.fixed||a.value!=null);for(const a of it.affixes)delete a.fixed}
   const description=val('powerDescription'),choice=val('powerChoice');
   it.power=description||choice?{name:choice==='other'||!choice?(/unique|mythic/i.test(it.rarity)?it.name:null):choice,description,value:numOrNull(val('powerValue')),min:numOrNull(val('powerMin')),max:numOrNull(val('powerMax')),unit:it.power?.unit||null}:null;
+  if(f.elements.setAspectName){
+    const nm=val('setAspectName');
+    if(nm){
+      const i=nm.indexOf(':'),set=i>0?nm.slice(0,i).trim():nm,stat=i>0?nm.slice(i+1).trim():'';
+      const prev=it.setAspect||{};
+      const next={...prev,set,stat,name:set+(stat?': '+stat:''),value:numOrNull(val('setAspectValue')),min:numOrNull(val('setAspectMin')),max:numOrNull(val('setAspectMax')),tone:val('setAspectTone')||null};
+      if(prev.name!==next.name){delete next.key;next.description=next.name}
+      it.setAspect=itemCatalog?matchSetAspect(next,itemCatalog,it,{classIndex:scanClassIndex()}):next;it.horadric=true;
+    }else delete it.setAspect;
+  }
   it.sockets=val('sockets').split(',').map(s=>s.trim()).filter(Boolean).map(name=>({name,empty:/^empty/i.test(name)}));
 }
 function scanVerify(){
@@ -1653,14 +1683,17 @@ function scanVerify(){
   scanStep(2,'Verify the item','<div class="scanlayout"><div class="scanimage">'+(image?'<img id="scanImg" src="'+esc(image)+'" alt="Scanned item">'+(scan.cropData?'<button type="button" class="quiet small" id="toggleCrop">Show full image</button>':''):'<div class="empty">'+(scan.manual?'Manual entry':'No image (pasted text)')+'</div>')+(skipped.length?'<details class="ignored"><summary>Ignored text ('+skipped.length+')</summary><ul>'+skipped.map(s=>'<li><span>'+esc(s.text)+'</span><small>'+esc(s.reason)+'</small></li>').join('')+'</ul></details>':'')+'</div>'
     +'<form id="verifyForm" class="scanfields" autocomplete="off"><p class="muted">'+(scan.manual?'Pick the item from the list, then enter the numbers from the game.':'Check each value against the image. Mark tempered and Greater Affixes; the tooltip text alone can’t show them.')+'</p>'+engineNote()+catalogBadge(it)+'<div class="fieldrow">'+field('Item name','name',it.name)+select('Slot','slot',Object.keys(slotNames).map(s=>({value:s,label:slotNames[s]})),it.slot)+'</div><div class="fieldrow">'+select('Rarity','rarity',['Unknown','Legendary','Unique','Mythic','Set','Rare','Magic'],it.rarity||'Unknown')+(itemCatalog&&typesForSlot(itemCatalog,it.slot).length?select('Item type','itemType',[{value:'',label:'Choose…'},...[...new Set([...typesForSlot(itemCatalog,it.slot).map(t=>t.typeName),...(it.itemType?[it.itemType]:[])])].map(t=>({value:t,label:t}))],it.itemType||''):field('Item type','itemType',it.itemType||''))+field('Item power','itemPower',it.itemPower??'','number')+'</div>'
     +'<h3>Affixes</h3>'+affixCountHtml(it)+affixPoolNote(it)+'<div class="tablewrap"><table class="affixedit"><thead><tr><th>Affix</th><th>Value</th><th>Unit</th><th>Range</th><th>Type</th><th title="Greater Affix">GA</th><th></th></tr></thead><tbody>'+(it.affixes||[]).map(affixRowHtml).join('')+'</tbody></table></div><button type="button" class="secondary small" id="addAffix">+ Add affix</button>'
-    +'<h3>Aspect / unique power</h3>'+select('This power is','powerChoice',powerOptions,powerChoice)+'<label class="field"><span class="fieldlabel">Power text</span><textarea name="powerDescription" rows="3">'+esc(it.power?.description||'')+'</textarea></label><div class="fieldrow">'+field('Value','powerValue',it.power?.value??'')+field('Range min','powerMin',it.power?.min??'')+field('Range max','powerMax',it.power?.max??'')+'</div>'
+    +setAspectFormHtml(it)
+    +'<h3>'+(it.horadric||it.setAspect?'Aspect 2 · Legendary aspect':'Aspect / unique power')+'</h3>'+select('This power is','powerChoice',powerOptions,powerChoice)+'<label class="field"><span class="fieldlabel">Power text</span><textarea name="powerDescription" rows="3">'+esc(it.power?.description||'')+'</textarea></label><div class="fieldrow">'+field('Value','powerValue',it.power?.value??'')+field('Range min','powerMin',it.power?.min??'')+field('Range max','powerMax',it.power?.max??'')+'</div>'
     +((it.extraPowers||[]).length?'<div class="sectionbox small"><strong>Second aspect read</strong>'+it.extraPowers.map(p=>'<p>'+esc(p.description)+'</p>').join('')+'</div>':'')
-    +((it.affixes||[]).some(a=>a.kind==='horadric')?'<p class="muted small">This Horadric item’s Talisman set aspect is in the list above, marked “Talisman set aspect”.</p>':'')
+    +(!it.setAspect&&/^legendary$/i.test(it.rarity||'')?'<button type="button" class="secondary small" id="addSetAspect">+ Horadric item: add its Talisman set aspect</button>':'')
     +field('Sockets (comma separated)','sockets',(it.sockets||[]).map(s=>s.name).join(', '))
     +'<div class="toolbar sticky"><button type="button" class="quiet" id="scanBack">Back</button><button type="submit" class="primary">'+(scan.bulkId?'Confirm':'Confirm &amp; grade')+'</button></div></form></div>');
   const f=$('verifyForm');
   $('scanBack').onclick=scan.bulkId?bulkCheck:scanDialog;
   if($('toggleCrop'))$('toggleCrop').onclick=()=>{const full=$('scanImg').src===scan.imageData;$('scanImg').src=full?scan.cropData:scan.imageData;$('toggleCrop').textContent=full?'Show full image':'Show item only'};
+  if($('addSetAspect'))$('addSetAspect').onclick=()=>{readVerifyForm();scan.item.horadric=true;scan.item.setAspect={set:'',stat:'',name:'',value:null,min:null,max:null,tone:null};scanVerify();setTimeout(()=>f.elements.setAspectName?.focus(),0)};
+  if(f.elements.setAspectName&&itemCatalog)attachPicker(f.elements.setAspectName,{search:q=>filterChoices(setAspectChoices(itemCatalog,scanTypeKey(scan.item),scanClassIndex()),q).map(value=>({value})),strict:false});
   $('addAffix').onclick=()=>{readVerifyForm();scan.item.affixes.push({name:'',value:null,unit:'flat',kind:'base'});scanVerify();setTimeout(()=>{const rows=document.querySelectorAll('[data-affix-row] [data-f="name"]');rows[rows.length-1]?.focus()},0)};
   f.querySelectorAll('[data-remove-affix]').forEach(b=>b.onclick=()=>{readVerifyForm();scan.item.affixes.splice(Number(b.dataset.removeAffix),1);scanVerify()});
   f.elements.slot.onchange=()=>{readVerifyForm();scanVerify()};
@@ -1772,7 +1805,7 @@ function scanGrade(){
     +'<p><strong>'+(strongMatch?'Keep as a new item':'Keep in stash')+':</strong> saves it to the '+esc(stashName)+(current?'; '+esc(c.name)+' keeps '+esc(current.name):'')+'.'+(strongMatch?' To update the saved item instead, use <em>Update this item</em> above.':'')+'</p>';
   const steps='<ol class="scansteps"><li class="done">✓ Read item</li><li class="on" aria-current="step">Compare</li><li>Equip or stash</li></ol>';
   const side=((scan.cropData||scan.imageData)?'<section class="dcard scanphoto"><header class="dcardhead"><h3>Your photo</h3></header><div class="dcardbody"><img src="'+esc(scan.cropData||scan.imageData)+'" alt="Scanned item"></div></section>':'');
-  const more=(planHtml?'<section class="dcard"><header class="dcardhead"><h3>Improve this item</h3><small>'+(plan.potential!=null&&plan.potential>(g?.score??0)?'up to '+plan.potential+' / 100':'')+'</small></header><div class="dcardbody">'+planHtml+'</div></section>':'')
+  const more=(it.setAspect?'<section class="dcard"><header class="dcardhead"><h3>Horadric aspects</h3></header><div class="dcardbody">'+setAspectHtml(it,c)+'</div></section>':'')+(planHtml?'<section class="dcard"><header class="dcardhead"><h3>Improve this item</h3><small>'+(plan.potential!=null&&plan.potential>(g?.score??0)?'up to '+plan.potential+' / 100':'')+'</small></header><div class="dcardbody">'+planHtml+'</div></section>':'')
     +(target?'<details class="dcard dmore"><summary>Full rolls and ranges</summary><div class="dcardbody"><p class="muted small">Graded for <strong>'+esc(b?.name||'no build')+(b?.variantName?' · '+esc(b.variantName):'')+'</strong> · '+esc(slotNames[slot]||slot)+' · guide item: <strong>'+esc(target.name||'any')+'</strong>'+(target.aspect?' with '+esc(target.aspect):'')+'</p><div class="tablewrap"><table class="gradetable"><thead><tr><th></th><th>This item</th><th>Equipped</th></tr></thead><tbody>'+compRows+'</tbody></table></div><div class="tablewrap"><table class="gradetable"><thead><tr><th>Guide affix</th><th>Guide value</th><th>This item<small>'+esc(it.name||'')+'</small></th><th>Equipped<small>'+esc(current?.name||'nothing equipped')+'</small></th></tr></thead><tbody>'+affixRows+'</tbody></table></div>'+(extras?'<p class="muted">Not used by the guide:</p><ul class="compactlist">'+extras+'</ul>':'')+'</div></details>':'')
     +(target?'<details class="dcard dmore"><summary>'+(equippedMatches(it,target)?'This is the guide’s item · next steps':'How to get the guide’s item')+'</summary><div class="dcardbody">'+acquisitionHtml(c,b,slot,equippedMatches(it,target)?it:current)+'</div></details>':'')
     +'<details class="dcard dmore"><summary>Other uses before salvage</summary><div class="dcardbody">'+usesHtml(it)+'</div></details>';
@@ -2057,6 +2090,7 @@ function triageCardHtml(r){
     +(r.worn?'<p class="matchnote small">Already equipped on '+esc(char()?.name||'this character')+'. Skipped.</p>':r.duplicate?'<p class="matchwarn">Already saved as '+esc(r.duplicate.name)+' ('+esc(itemWhere(r.duplicate))+'). '+(r.canEquip?'Equip uses that saved item; nothing is saved twice.':'Skipped so it isn’t saved twice.')+'</p>':'')
     +(r.existing?'<p class="matchnote small">Recorded as '+esc(r.existing.name)+' ('+esc(r.existing.location==='withdrawal'?'withdrawal storage':'Season '+(r.existing.season||r.existing.originSeason||'?')+' stash')+'). Keep moves that record to Eternal; Salvage marks it salvaged.</p>':'')
     +(r.general.standouts?.length?'<div class="tstats" aria-label="Standout stats">'+(r.strongStats?'<span class="tstatlabel">Strong stats</span>':'')+r.general.standouts.map(st=>'<span class="tstat'+(st.greaterAffix?' ga':'')+(st.played?.length?' main':'')+'">'+esc(describeStat(st))+'</span>').join('')+'</div>':'')
+    +(it.setAspect?setAspectHtml(it,bulk?.merge?null:char(),{compact:true}):'')
     +'<ul class="tfits">'+fits+'</ul>'+(r.worn||bulk?.gear?'':upgradeHtml(r.upgrade,{compact:true,who:char()?.name||''}))+(!bulk?.gear&&r.reasons.filter(x=>!/^Strong stats:/.test(x)).length?'<ul class="treasons">'+r.reasons.filter(x=>!/^Strong stats:/.test(x)).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')
     +equipNoteHtml(r)
     +(bulk?.gear?'</article>':'<div class="tdecide'+(r.canEquip?' four':'')+'" role="group" aria-label="Decision for '+esc(it.name)+'">'+[['keep','Keep'],...(r.canEquip?[['equip','Equip']]:[]),['salvage','Salvage'],['skip','Skip']].map(([k,l])=>'<button type="button" class="'+(d===k?'on ':'')+'td-'+k+'" data-bulk-decide="'+esc(r.entry.id)+'|'+k+'" aria-pressed="'+(d===k)+'">'+l+'</button>').join('')+'</div></article>');
@@ -2516,6 +2550,8 @@ async function init(){
     state.craftingRules??=seed.craftingRules;state.affixPlanRevision=1;await save();
   }
   state.history||=[];state.items||=[];state.builds||=[];state.characters||=[];
+  // 0.39.0: a Horadric item's Talisman set line was saved as an affix (kind "horadric"); it is an aspect
+  if(state.items.some(i=>(i.affixes||[]).some(a=>a.kind==='horadric'))){state.items=state.items.map(i=>(i.affixes||[]).some(a=>a.kind==='horadric')?normalizeSetAspect(i,null):i);await save()}
   // Builds imported before 0.5.0 have blank affix weights; fill them from the saved Maxroll stat priority.
   let weightsFilled=false;
   for(const b of state.builds)for(const v of [b,...(b.variants||[])])for(const t of Object.values(v.slots||{})){if(applyPlannerAffixWeights(t))weightsFilled=true;if(upgradeImportedTarget(t))weightsFilled=true}

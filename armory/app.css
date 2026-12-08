@@ -889,3 +889,11 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .sheetmissing{color:#e8cfb4;margin:4px 0 9px}
 .sheetreviewtitle{font:600 1.1rem Cinzel,Georgia,serif;margin:6px 0 2px}
 .sheettable tr.sheetsec th{padding:12px 6px 4px;color:var(--gold);font-size:.68rem;letter-spacing:.12em;text-transform:uppercase}
+/* Horadric items: the Talisman set aspect (aspect 1 of 2), active only with the full Charm set worn */
+.setaspect{border:1px solid #5e5450;border-left:4px solid #8a8380;background:#1e1a1a;padding:9px 12px;margin:0 0 10px}
+.setaspect p{margin:4px 0 0}.setaspect .sahead{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.setaspect .satag{margin-left:auto;font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;border:1px solid currentColor;padding:1px 6px}
+.setaspect .saline{color:#b9b2ae}.sa-inactive .satag{color:#b9b2ae}
+.setaspect.sa-active{border-left-color:var(--amber);background:#2a2116}.sa-active .saline,.sa-active .satag{color:var(--amber2)}
+.sastar{color:var(--amber)}.setaspect.small{padding:5px 9px;font-size:.8rem}
+.setaspectnote{margin:4px 0 10px}.setaspectnote.sa-inactive{color:#b9b2ae}.setaspectnote.sa-active{color:var(--amber2)}

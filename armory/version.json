@@ -1,8 +1,22 @@
 {
- "version": "0.38.0",
+ "version": "0.39.0",
  "date": "2026-12-08",
- "summary": "Scan Character: up to 4 photos of the Stats & Materials column, merged by stat, with what's captured and missing",
+ "summary": "Horadric items: two aspects (Talisman set aspect + Legendary aspect), never affixes; set aspect active only with the full Charm set",
  "entries": [
+  {
+   "version": "0.39.0",
+   "date": "2026-12-08",
+   "summary": "Horadric items: two aspects (Talisman set aspect + Legendary aspect), never affixes; set aspect active only with the full Charm set",
+   "details": [
+    "Two aspects, never affixes (Nick, 2026-12-08): a \"Horadric Legendary\" item always has two aspects, each behind a gold star. The first is the Talisman set aspect (\"Song of the Old Mountain: +10%[x] Damage to Crowd Controlled enemies\"), the second the normal Legendary aspect. The reader used to put the grey or green set line into the affix list, which then showed \"not an affix this item type can roll\" and couldn't be confirmed. Now the gold star decides, whatever the text colour (green, grey or gold): the set line is read as aspect 1 and the gold line as aspect 2, and only the white ◆ lines are affixes.",
+    "On-device reader: a star read as a lone \"x\" (\"x Song of the Old Mountain:\") is recognised; set bonuses that wrap over several rows or are sentences stay one aspect; the colour change between a green/grey set line and the gold aspect splits them even without a star. A long capitals title with stray OCR letters (\"Fes, WARLORDE LEG\") now keeps the whole name.",
+    "Claude reader: returns the set aspect in its own field (set name, bonus, numbers and its colour) and is told the two-aspect rule; affix kinds no longer include a set line.",
+    "Matched to the game data: the set aspect is matched to the 284 Horadric lines for that item type (key, set, range at top item power). The verify form has \"Aspect 1 · Talisman set aspect\" (searchable list of the type's set lines, value, range, text colour) and \"Aspect 2 · Legendary aspect\"; set lines are no longer offered as affixes, and a Legendary can be marked Horadric by adding its set aspect.",
+    "Active only with the full set: the set aspect counts only while the character wears all five of that set's Charms (one fewer with Seal of the Diamond Mind; the small generic sets need their 2–3). When the character's Charms are recorded, that decides (\"Inactive: 5 Song of the Old Mountain Charms needed, 2 equipped\"); otherwise only gold text means active (grey: equipped before, set not complete; green: never equipped). Shown on the item's Horadric aspects card, on scan results and on bulk-scan cards.",
+    "Not counted: the set aspect is never an affix or an imprintable aspect, so grades, build fit, upgrade checks, crafting plans and general (keep/salvage) value ignore it. Items saved earlier with the set line as an affix are moved over on start.",
+    "Tests use Nick's photo of Warlord Leg Plates of the Fortress (tests/samples/warlord-leg-plates.jpeg, read on the device) plus grey/green/no-star/no-colour variants."
+   ]
+  },
   {
    "version": "0.38.0",
    "date": "2026-12-08",
@@ -77,17 +91,6 @@
     "Unique name matching: titles with OCR slips (0/O, 1/l, rn/m), a run-on type line (\"HARLEQUIN CREST Unique Helm\"), a missing apostrophe, a \"(Crucible)\" tag or a title that wrapped onto two lines with only the first line read now find the right unique. Too little to tell two uniques apart (e.g. \"Hand of\") is left for you to pick. A plain Legendary or Rare only matches on an exact name.",
     "Lost title or rarity: a unique is identified by its fixed affixes or by its unique power text even when the rarity wasn't read.",
     "Unmatched uniques: their own fixed affixes (Stealth's Movement Speed, Insight's All Stats) are no longer flagged \"not an affix this item type can roll\" or snapped to a wrong affix name. A misread title close to the guide's unique (\"STEAITH\") still earns the Correct unique points instead of losing 30. The scan's decision marks the verdict provisional (\"unique not matched to a game item\") until you pick its name."
-   ]
-  },
-  {
-   "version": "0.35.0",
-   "date": "2026-12-08",
-   "summary": "Armory redesign, stage 3: item details as a crafting workspace",
-   "details": [
-    "Plan first: an item's details open on its Crafting plan: the keep / rework / replace verdict, then each step in order with its station (Visit the Occultist, Use the Horadric Cube, Visit the Blacksmith, Visit the Jeweler). Enchant steps show the exact swap: Replace this affix → Roll for the guide's affix and value. Steps that count toward the potential score are marked. What crafting can't reach stays listed underneath.",
-    "Current vs potential, apart: Crafting impact shows Current fit and Potential fit separately, and says what the potential assumes (top rolls on the marked steps; random rerolls, masterwork and sockets not counted).",
-    "Affix comparison: the build's targets with your rolls and Matches / Missing / Alternative / Roll unread, as in the Armory inspector.",
-    "Still reachable: Compare and Re-scan item at the top; Acquisition (sources and alternatives), Other build uses, Upgrade history (with undo), Full rolls and ranges, the saved photo, Edit item details and Remove under Item record. A slot with nothing recorded opens on How to get it. Closing the details returns to the same character and selected slot."
    ]
   }
  ]

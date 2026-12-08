@@ -153,3 +153,67 @@ export function nextSealHint(limits,lockedCount){
   const need=Math.min(lockedCount,TAL_MAX_CHARMS-limits.charms);
   return next?'A '+next.label+' opens '+(next.charms-limits.charms)+' more Charm slot'+(next.charms-limits.charms===1?'':'s')+(need>next.charms-limits.charms?' (an Ancestral or Mythic Seal opens all 6)':'')+'.':null;
 }
+
+// ---------------------------------------------------------------- Horadric set aspects (Season 16)
+// A Horadric Legendary always has two aspects, each led by a gold star (Nick, 2026-12-08):
+//   1. the Talisman set aspect, "<Set name>: <bonus>" (Song of the Old Mountain: +10%[x] Damage to Crowd
+//      Controlled enemies). Green text before the item was ever equipped, grey once it has been, and gold only
+//      while the character wears all five Charms of that set. Only the gold one does anything.
+//   2. the normal Legendary aspect (gold text).
+// The set aspect is never an affix, never an imprintable aspect, and never counts toward grades or fit
+// unless it is active. Items keep it as item.setAspect = {set, stat, name, value, unit, min, max, description,
+// tone, key}.
+export const TAL_SET_CHARMS_NEEDED=5;
+// Horadric line keys (Talisman_SealAffix_Set_Druid_04_...) and Charm keys (Talisman_Charm_Set_Druid_04_02)
+// name the class differently
+const TAL_SET_CLASS={Barbarian:'Barb',Spiritborn:'Spirit',Sorcerer:'Sorc',Necromancer:'Necro',Paladin:'Pala',Druid:'Druid',Rogue:'Rogue',Warlock:'Warlock'};
+const talStems=s=>String(s||'').toLowerCase().replace(/['’]s\b/g,'').split(/[^a-z]+/).filter(w=>w.length>2&&w!=='the').map(w=>w.slice(0,5));
+
+/** The Charms (catalog items) of the Talisman set a Horadric set aspect belongs to. */
+export function talSetCharms(catalog,setAspect){
+  if(!catalog||!setAspect?.set)return [];
+  const charms=(catalog.items||[]).filter(i=>i.rarity==='Set'&&/charm/i.test(i.type||''));
+  const key=setAspect.key||Object.entries(catalog.affixes||{}).find(([,a])=>a.horadric&&a.set===setAspect.set)?.[0]||'';
+  const m=key.match(/_Set_([A-Za-z]+)_(\d+)_/);
+  if(m&&TAL_SET_CLASS[m[1]]){
+    const prefix='Talisman_Charm_Set_'+TAL_SET_CLASS[m[1]]+'_'+m[2]+'_';
+    const hit=charms.filter(i=>i.key.startsWith(prefix));if(hit.length)return hit;
+  }
+  // Generic sets: match the Charm's set name ("Bone Breaking") to the line's ("Bone Breaker")
+  const want=new Set(talStems(setAspect.set));
+  return charms.filter(i=>{const s=talStems(i.setName);return s.length&&s.every(w=>want.has(w))&&!/PreTorment/.test(i.key)});
+}
+
+/**
+ * Is a Horadric item's set aspect active for this character? Active only when the character wears every Charm
+ * the set needs (five; one fewer with Seal of the Diamond Mind). Without a character or Charm records, the
+ * tooltip colour decides: only gold is active.
+ * @returns {active:true|false|null, worn, needed, known, text, short, tone}
+ */
+export function setAspectStatus(item,{character=null,items=[],catalog=null}={}){
+  const sa=item?.setAspect;if(!sa)return null;
+  const limits=character?talismanLimits(character,items):null;
+  const setCharms=talSetCharms(catalog,sa),keys=new Set(setCharms.map(c=>c.key)),names=new Set(setCharms.map(c=>c.name.toLowerCase()));
+  // Class sets have five Charms; the small generic sets two or three
+  const needed=sealSetTier(Math.min(TAL_SET_CHARMS_NEEDED,setCharms.length||TAL_SET_CHARMS_NEEDED),limits);
+  const want=talStems(sa.set);
+  const isSetCharm=i=>Boolean(i)&&(keys.has(i.catalogKey)||names.has(String(i.name||'').toLowerCase().trim())
+    ||!setCharms.length&&/^set$/i.test(i.rarity||'')&&want.length>0&&talStems(String(i.name||'').replace(/^.*?\bof\b/i,'')).every(w=>want.includes(w)));
+  let worn=null;
+  // Only when the character's Charms are recorded at all; otherwise the tooltip colour is the evidence
+  const charmItems=character?TAL_CHARM_SLOTS.map(s=>character.equipment?.[s]).filter(Boolean).map(id=>items.find(x=>x.id===id)).filter(Boolean):[];
+  if(charmItems.length){
+    const seen=new Set();
+    for(const i of charmItems)if(isSetCharm(i))seen.add((i.catalogKey||i.name).toLowerCase());
+    worn=seen.size;
+  }
+  const tone=sa.tone||null,setName=sa.set;
+  let active;
+  if(worn!=null)active=worn>=needed;
+  else active=tone==='gold'?true:tone?false:null;
+  const charmWord=n=>n+' '+setName+' Charm'+(n===1?'':'s');
+  const text=active===true?(worn!=null?'Active: '+charmWord(worn)+' equipped.':'Active: shown in gold, so the full '+setName+' set is equipped.')
+    :worn!=null?'Inactive: '+needed+' '+setName+' Charms needed, '+worn+' equipped. It doesn’t count until the set is complete.'
+    :'Inactive unless all '+needed+' '+setName+' Charms are equipped'+(tone==='grey'?' (grey in game: the set isn’t complete).':tone==='green'?' (green in game: the item hasn’t been equipped yet).':'.');
+  return {active,worn,needed,known:worn!=null||tone!=null,tone,text,short:active===true?'Set aspect: active':'Set aspect: inactive, '+needed+' charms needed'+(worn!=null?' ('+worn+' worn)':'')};
+}
