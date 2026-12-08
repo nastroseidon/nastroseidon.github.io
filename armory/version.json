@@ -1,8 +1,20 @@
 {
- "version": "0.35.0",
+ "version": "0.35.1",
  "date": "2026-12-08",
- "summary": "Armory redesign, stage 3: item details as a crafting workspace",
+ "summary": "Scanned legendaries and rares no longer say “Not matched”; unique name matching and unmatched-unique grading fixed",
  "entries": [
+  {
+   "version": "0.35.1",
+   "date": "2026-12-08",
+   "summary": "Scanned legendaries and rares no longer say “Not matched”; unique name matching and unmatched-unique grading fixed",
+   "details": [
+    "Why “Not matched to a game item” showed so often: the game's item list only has Unique, Mythic and Set items, because those are the only items with fixed affixes. Legendaries (including Horadric ones like Juggernaut's Runic Skullcap) and rares roll every affix, so there's nothing to look up, yet every one of them showed the warning. They now say \"no fixed affixes to look up … every affix is read from the photo and graded as read\". Their grades were never lowered by it: matching only ever adds data for uniques.",
+    "Unknown rarity: asks you to set the rarity; changing the rarity to Unique or Mythic tries the item list again.",
+    "Unique name matching: titles with OCR slips (0/O, 1/l, rn/m), a run-on type line (\"HARLEQUIN CREST Unique Helm\"), a missing apostrophe, a \"(Crucible)\" tag or a title that wrapped onto two lines with only the first line read now find the right unique. Too little to tell two uniques apart (e.g. \"Hand of\") is left for you to pick. A plain Legendary or Rare only matches on an exact name.",
+    "Lost title or rarity: a unique is identified by its fixed affixes or by its unique power text even when the rarity wasn't read.",
+    "Unmatched uniques: their own fixed affixes (Stealth's Movement Speed, Insight's All Stats) are no longer flagged \"not an affix this item type can roll\" or snapped to a wrong affix name. A misread title close to the guide's unique (\"STEAITH\") still earns the Correct unique points instead of losing 30. The scan's decision marks the verdict provisional (\"unique not matched to a game item\") until you pick its name."
+   ]
+  },
   {
    "version": "0.35.0",
    "date": "2026-12-08",
@@ -85,18 +97,6 @@
    "details": [
     "Green lines: a Horadric item's Talisman set line starts in green lettering while the item isn't equipped yet. Green was missed in 0.29.1: green text is now an aspect cue like gold, purple and cream, so a green line is never read as an affix, even without a star bullet.",
     "Grey means equipped: 0.29.1 said a grey Talisman set line meant \"inactive until the 5-piece set is complete\". That was wrong: grey means the item is already equipped. The \"inactive\" mark is gone; the line is shown as \"Talisman set aspect\" whatever its colour, and Claude reading is told the same."
-   ]
-  },
-  {
-   "version": "0.29.1",
-   "date": "2026-12-07",
-   "summary": "Scans keep aspect lines (gold star, coloured text) out of the affixes; Horadric Talisman set aspects marked active or inactive",
-   "details": [
-    "Aspects are never affixes: a Legendary's aspect (the line with the gold star, in gold lettering) was read as an extra affix, which the check step then rejected (\"isn't an affix this Polearm can roll\"). Nick's Neurotoxic Feathered Polearm failed this way every time. Now a line is an aspect when it has the star bullet (Legendaries) or its text is gold, purple (Mythic) or cream (Ancestral); the lines it wraps onto stay with it.",
-    "Text colour: the iPhone / web reader now measures each line's text colour from the photo and compares it with the item's own white affix lines, so a TV's colour cast doesn't matter. A gold line starts the aspect even when the star bullet isn't read.",
-    "Safety net: a row that still lands in the affix list (the Mac reader has no colours, or an older reading) moves to the aspect when it reads like a Codex aspect (Neurotoxic Aspect, for example). Lucky Hit affixes and uniques' white sentence affixes stay affixes.",
-    "Horadric items, two aspects: the Talisman set line (\"Sescheron's Fury: +7% Maximum Life\") is marked Talisman set aspect in the check step and isn't counted as one of the item's affixes. When it is grey (the 5-piece set isn't complete) it is marked inactive. It is also pulled back out if it was read as part of the main aspect. Claude reading is told the same colour rules.",
-    "Also: \"102%][x]\" is read as 102%[x], and three-line item names keep more of the name (\"Feathered Polearm\"). The photo, its expected reading and the on-device reading are in tests/samples and tests/fixtures; tests in tests/aspect-lines.test.mjs."
    ]
   }
  ]
