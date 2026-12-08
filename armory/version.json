@@ -1,8 +1,18 @@
 {
- "version": "0.43.0",
+ "version": "0.44.0",
  "date": "2026-12-08",
- "summary": "Item scores read now / potential for the build (32 / 74), general value kept out of 100",
+ "summary": "Stash sorts by current, potential or general score or item type; flame Delete on every stash row, withdrawals too",
  "entries": [
+  {
+   "version": "0.44.0",
+   "date": "2026-12-08",
+   "summary": "Stash sorts by current, potential or general score or item type; flame Delete on every stash row, withdrawals too",
+   "details": [
+    "Sort the stash (Nick, 2026-12-08): a Sort menu above the stash list orders items by Current score (what the item scores now for its best use on a character here), Potential score (the most crafting can take it to for that use), General score (the 0-100 any-build value) or Item type (Helms, Chest Armor, Gloves, Pants, Boots, Weapons, Offhands, Amulets, Rings, Seals, Charms, each with a heading and count). The button next to it flips the direction (High → low / Low → high; Helm → Charm / Charm → Helm). Upgrades first (▲ upgrades, then A to Z) is still the default. The choice is remembered on the device.",
+    "Ties and gaps: equal scores sort alphabetically, and items with no score for that sort (no character here can use them) go to the bottom in either direction. Items scanned with Bulk scan fall back to their saved scan score. Every stash row now also shows its General value next to the tab.",
+    "Flame Delete everywhere in storage: every stash row already had Delete (gear, Charms and Seals alike). Items in Withdrawal-only storage (Season Rollover page) now have it next to Review / Transfer, and Unassigned storage rows swap the old grey Remove for it. Undo and Recently deleted work the same, and an undone withdrawal item goes back to withdrawal storage. Scan results keep their Salvage buttons."
+   ]
+  },
   {
    "version": "0.43.0",
    "date": "2026-12-08",
@@ -76,23 +86,6 @@
     "Active only with the full set: the set aspect counts only while the character wears all five of that set's Charms (one fewer with Seal of the Diamond Mind; the small generic sets need their 2–3). When the character's Charms are recorded, that decides (\"Inactive: 5 Song of the Old Mountain Charms needed, 2 equipped\"); otherwise only gold text means active (grey: equipped before, set not complete; green: never equipped). Shown on the item's Horadric aspects card, on scan results and on bulk-scan cards.",
     "Not counted: the set aspect is never an affix or an imprintable aspect, so grades, build fit, upgrade checks, crafting plans and general (keep/salvage) value ignore it. Items saved earlier with the set line as an affix are moved over on start.",
     "Tests use Nick's photo of Warlord Leg Plates of the Fortress (tests/samples/warlord-leg-plates.jpeg, read on the device) plus grey/green/no-star/no-colour variants."
-   ]
-  },
-  {
-   "version": "0.38.0",
-   "date": "2026-12-08",
-   "summary": "Scan Character: up to 4 photos of the Stats & Materials column, merged by stat, with what's captured and missing",
-   "details": [
-    "Bulk scan keeps its scroll position after a decision; Scan Character's equipped gear is always set to Equip",
-    "Four photos (Nick, 2026-12-08): the Character screen's Stats & Materials column (the eye tab) needs every section expanded and four photos while scrolling to show everything. The stats step now guides that: Photo 1 Currency and Core Stats, Photo 2 Armor & Resistances and the start of Offensive, Photo 3 the rest of Offensive and the start of Defensive, Photo 4 the end of Defensive, Utility and PvP. Each photo can be taken, chosen from screenshots, retaken or skipped, and they can be read while you take the next one.",
-    "Merged by stat name: the photos overlap (the middle panel's Strength…Toughness is on every photo, All Damage, Armor and Life on Kill on two), so each stat is counted once. A later photo only fills gaps; when two photos disagree, the photo the stat belongs to wins and the disagreement is shown under \"Check\".",
-    "Captured and missing: a count per section (Core Stats 6/6, Offensive 8/14…) and the missing stats by name with the photo that shows them. Class-only stats (Essence) are only expected for that class; optional rows (Paragon, Damage with Holy/Core, Attack Speed) are never reported missing.",
-    "About 50 stats now kept: every resistance (as the ratings shown, e.g. Fire 8,840), Base Weapon Damage, Weapon Speed, Vulnerable, All Damage, Damage with each element, Core and vs Elites, Thorns, Potion Capacity, Healing Received/from Potions, Life on Kill, Life Regeneration, All Damage Reduction, Barrier Bonus, Dodge, the class resource (Maximum Spirit / Generation / On Kill, named after the resource), Movement Speed, Cooldown Reduction, Lucky Hit Chance Bonus, Experience Bonus and PvP Damage Reduction. They are saved with the character and listed under \"more from the character sheet\"; materials (Obols, Pale Marks…) too. Level up to 70 is read.",
-    "Review by section: the review table is grouped like the game's column, still with Saved vs On the sheet, untick or fix any value before saving.",
-    "Readers: Claude is told which of the four photos it is reading, the exact Gold from the bottom of the panel, and that Ø is zero. The on-device fallback joins wrapped labels (\"Damage with / Lightning\", \"Lucky Hit Chance / Bonus\").",
-    "Bulk scan keeps your place (Nick, 2026-12-08): tapping Keep / Equip / Salvage / Skip on a result card no longer jumps back to the top; the results are redrawn inside the open window instead of closing and reopening it, so you can carry on scrolling to the next item.",
-    "Equipped gear is always equipped (Nick, 2026-12-08): in Scan Character's step 2, every scanned item is set to Equip with no Keep / Salvage / Skip buttons, because those photos are what the character wears right now. An item already worn is still skipped (nothing to change), and the card says which slot it goes in and where the old piece goes.",
-    "Tests use Nick's four photos of Nerzhul (tests/samples/stats-materials-*.jpeg) with hand-read expectations."
    ]
   }
  ]
