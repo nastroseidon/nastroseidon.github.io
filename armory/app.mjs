@@ -1016,86 +1016,100 @@ function characterScanDialog(id,{fresh=false,done=null,equipped=0,kept=0}={}){
   openModal(fresh?'Scan '+c.name+' now?':'Scan Character',c.name+' · SCAN CHARACTER',doneNote
     +(fresh?'<p>Fill in '+esc(c.name)+' from the game instead of typing: take photos of the TV or choose screenshots. You can do this any time later from <strong>Scan Character</strong> on the dashboard.</p>':'<p>Update '+esc(c.name)+' from the game whenever you like. Each step shows what was read before anything is saved.</p>')
     +'<div class="scanchoices">'
-    +card('stats','1 · Stats','Up to 4 photos of the <b>Character</b> screen’s <b>Stats &amp; Materials</b> column, every section expanded, scrolling down.',statsWhen?'Last scanned '+esc(statsWhen):'Not scanned yet',done!=='stats'&&done!=='gear')
+    +card('stats','1 · Stats','Photos of the <b>Character</b> screen’s <b>Stats &amp; Materials</b> column, sections expanded, scrolling down. Usually 3 or 4, in any order.',statsWhen?'Last scanned '+esc(statsWhen):'Not scanned yet',done!=='stats'&&done!=='gear')
     +card('gear','2 · Equipped gear','One photo per item: open each equipped item’s tooltip on the Character screen. Each is equipped in its slot.',worn+' item'+(worn===1?'':'s')+' recorded'+(gearWhen?' · last scanned '+esc(gearWhen):''),done==='stats')
     +'</div><p class="muted small">Tip: <b>Take photo with camera</b> opens your phone’s own camera, so you can zoom in on the TV.</p>'
     +'<div class="toolbar"><button type="button" class="quiet" id="charScanDone">'+(fresh?'Skip for now':'Done')+'</button></div>');
   document.querySelectorAll('[data-charscan]').forEach(b=>b.onclick=()=>b.dataset.charscan==='stats'?sheetScanDialog({fromHub:true}):gearScanDialog(c.id,{fromHub:true}));
   $('charScanDone').onclick=()=>{closeModal();render()};
 }
-// ----- Scan the character sheet (src/character-sheet.mjs): up to four photos of the Character screen's Stats &
-// Materials column (every section expanded, scrolled top to bottom) update the saved stats after a review. The
-// photos overlap; stats are merged by name. Claude reads each photo when set up, else on-device text recognition.
+// ----- Scan the character sheet (src/character-sheet.mjs): photos of the Character screen's Stats & Materials
+// column, as many as it takes and in any order. Every row is read as a stat name and the number to its right; the
+// names are matched to the stats and the photos merged by name, then reviewed before saving. Claude reads each photo
+// when set up; otherwise the Mac's text recognition (server) or Tesseract on this device, row by row.
 let sheetScan=null;
-const SHEET_STEP_STATUS={empty:'Not taken',reading:'Reading…',read:'',skipped:'Skipped',failed:'Could not read'};
 function sheetScanDialog({fromHub=false}={}){
   const c=char();if(!c)return;
   if(EDITION==='portable'){toast('Scanning the character sheet runs in the local server and web editions. Use Edit Stats here.');return}
-  sheetScan={characterId:c.id,fromHub,slots:[1,2,3,4].map(n=>({n,status:'empty',sheet:null,message:''})),reviewing:false,mod:null};
-  openModal('Scan Character Sheet',c.name+' · STATS','<div class="sheetguide"><p><strong>On the Character screen</strong>, open <b>Stats &amp; Materials</b> (the eye tab) and <b>expand every section</b>: Currency, Core Stats, Armor &amp; Resistances, Offensive, Defensive, Utility and PvP. The column is too long for one picture, so take <b>4 photos</b> while you scroll down. They can overlap: each stat is counted once.</p></div>'
+  sheetScan={characterId:c.id,fromHub,photos:[],seq:0,reviewing:false,mod:null};
+  openModal('Scan Character Stats',c.name+' · STATS','<div class="sheetguide"><a href="assets/sheet-scan-guide.webp" target="_blank" rel="noopener" title="Open the example photos full size"><img class="sheetguideimg" src="assets/sheet-scan-guide.webp" alt="Four example photos of the Stats and Materials column, each with the column outlined: photo 1 Core Stats; photo 2 Armor and Resistances and the start of Offensive; photo 3 the rest of Offensive and the start of Defensive; photo 4 the rest of Defensive and Utility" width="1400" height="550"></a><p class="muted small">Tap the example to see it full size.</p><ol id="sheetGuideSteps"></ol></div>'
+    +'<div class="toolbar sheetadd"><label class="primary filebtn"><input type="file" accept="image/*" capture="environment" data-sheetadd>Take photo</label><label class="secondary filebtn"><input type="file" accept="image/*" multiple data-sheetadd>Choose photos</label></div>'
     +'<p class="muted small" id="sheetStatus"></p><div id="sheetSteps" class="sheetsteps"></div><div id="sheetCoverage"></div><div id="sheetReview"></div>');
-  claudeReady().then(on=>{if($('sheetStatus')&&!$('sheetStatus').textContent)$('sheetStatus').textContent=on?'Claude reads each photo (set up under Scan Item).':'Read on this device. Turn on “Read items with Claude” under Scan Item for much better results on TV photos.'});
-  import('./src/character-sheet.mjs').then(mod=>{sheetScan.mod=mod;renderSheetSteps()});
+  claudeReady().then(on=>{if($('sheetStatus')&&!$('sheetStatus').textContent)$('sheetStatus').textContent=on?'Claude reads each photo (set up under Scan Item).':'Read on this device, row by row (about 15 seconds a photo). Claude reads TV photos better: turn on “Read items with Claude” under Scan Item.'});
+  document.querySelectorAll('[data-sheetadd]').forEach(input=>input.onchange=e=>{const files=[...(e.target.files||[])];e.target.value='';files.forEach(f=>addSheetPhoto(f))});
+  import('./src/character-sheet.mjs').then(mod=>{sheetScan.mod=mod;$('sheetGuideSteps').innerHTML=mod.SHEET_GUIDE.map(t=>'<li>'+esc(t)+'</li>').join('');renderSheetSteps()});
 }
-function sheetMerged(){const {mod,slots}=sheetScan;return mod.mergeSheets(slots.map(s=>s.status==='read'?{...s.sheet,photo:s.n}:null))}
+function sheetMerged(){const {mod,photos}=sheetScan;return mod.mergeSheets(photos.map(p=>p.status==='read'?{...p.sheet,photo:p.n}:null))}
 function renderSheetSteps(){
   if(!sheetScan?.mod||!$('sheetSteps'))return;
-  const {mod,slots}=sheetScan,c=state.characters.find(x=>x.id===sheetScan.characterId);if(!c)return;
+  const {mod,photos}=sheetScan,c=state.characters.find(x=>x.id===sheetScan.characterId);if(!c)return;
   const merged=sheetMerged(),cover=mod.sheetCoverage(merged,{classId:merged.classId||c.classId});
-  const next=slots.find(s=>s.status==='empty'||s.status==='failed');
-  $('sheetSteps').innerHTML=slots.map(slot=>{
-    const p=mod.SHEET_PHOTOS[slot.n-1],gaps=cover.byPhoto[slot.n-1].missing.length,read=slot.status==='read'?Object.keys(slot.sheet.values).filter(k=>k!=='resistances').length:0;
-    const status=slot.status==='read'?'✓ '+read+' stat'+(read===1?'':'s')+' read'+(gaps?' · '+gaps+' still missing':''):SHEET_STEP_STATUS[slot.status]+(slot.message?': '+slot.message:'');
-    const pick=(label,cls,cam)=>'<label class="'+cls+' filebtn"><input type="file" accept="image/*" data-sheetslot="'+slot.n+'"'+(cam?' capture="environment"':'')+'>'+label+'</label>';
-    const done=slot.status==='read'||slot.status==='skipped';
-    return '<div class="sheetstep s-'+slot.status+(slot===next?' next':'')+'"><div class="sheetstephead"><strong>Photo '+slot.n+' · '+esc(p.title)+'</strong><small class="sheetstepstatus">'+esc(status)+'</small></div>'
-      +'<p>'+esc(p.hint)+'</p>'
-      +(slot.status==='reading'?'':'<div class="toolbar">'+pick(done?'Retake photo':'Take photo',slot===next?'primary':'secondary',true)+pick(done?'Choose another':'Choose screenshot','quiet',false)
-        +(slot.status==='skipped'?'<button type="button" class="quiet" data-sheetunskip="'+slot.n+'">Undo skip</button>':slot.status!=='read'?'<button type="button" class="quiet" data-sheetskip="'+slot.n+'">Skip</button>':'')+'</div>')
+  $('sheetSteps').innerHTML=photos.map(p=>{
+    const read=p.status==='read'?Object.keys(p.sheet.values).filter(k=>k!=='resistances').length:0;
+    const status=p.status==='reading'?'Reading…'+(p.progress?' '+p.progress:''):p.status==='read'?'✓ '+read+' stat'+(read===1?'':'s')+' read':'Could not read'+(p.message?': '+p.message:'');
+    return '<div class="sheetstep s-'+p.status+'"><div class="sheetstephead"><strong>Photo '+p.n+'</strong><small class="sheetstepstatus">'+esc(status)+'</small></div>'
+      +(p.status==='reading'?'':'<div class="toolbar">'+(p.status==='failed'?'<label class="secondary filebtn"><input type="file" accept="image/*" capture="environment" data-sheetretake="'+p.n+'">Retake</label>':'')+'<button type="button" class="quiet" data-sheetremove="'+p.n+'">Remove</button></div>')
       +'</div>';
   }).join('');
   const label=k=>mod.sheetLabel(k,merged);
-  const anyRead=slots.some(s=>s.status==='read');
+  const anyRead=photos.some(p=>p.status==='read'),reading=photos.some(p=>p.status==='reading');
   $('sheetCoverage').innerHTML=anyRead?'<div class="sheetcover"><div class="sheetcoverhead"><strong>'+(cover.complete?'✓ Every stat captured':cover.read+' stats captured · '+cover.missing.length+' still missing')+'</strong></div>'
     +'<div class="sheetsections">'+cover.sections.map(x=>'<div class="sheetsection'+(x.missing.length?' gap':' full')+'"><span>'+esc(x.section)+'</span><b>'+x.read.length+'/'+(x.read.length+x.missing.length)+'</b></div>').join('')+'</div>'
-    +(cover.missing.length?'<p class="small sheetmissing">Still missing: '+cover.byPhoto.filter(p=>p.missing.length).map(p=>esc(p.missing.map(label).join(', '))+' <span class="muted">(photo '+p.n+')</span>').join('; ')+'</p>':'')
+    +(cover.missing.length?'<p class="small sheetmissing">Still missing: '+cover.sections.filter(x=>x.missing.length).map(x=>esc(x.missing.map(label).join(', '))+' <span class="muted">('+esc(x.section)+')</span>').join('; ')+'. Add a photo with those rows in view, or fill them in on the review.</p>':'')
     +(merged.unclear.length?'<p class="muted small">Check: '+esc(merged.unclear.join('; '))+'</p>':'')
-    +'<div class="toolbar"><button type="button" class="'+(slots.every(s=>s.status==='read'||s.status==='skipped')?'primary':'secondary')+'" id="sheetReviewBtn"'+(slots.some(s=>s.status==='reading')?' disabled':'')+'>Review '+cover.read+' stats</button></div></div>':'';
-  document.querySelectorAll('[data-sheetslot]').forEach(input=>input.onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(file)readSheetSlot(Number(input.dataset.sheetslot),file)});
-  document.querySelectorAll('[data-sheetskip]').forEach(b=>b.onclick=()=>{const s=slots[Number(b.dataset.sheetskip)-1];s.status='skipped';s.sheet=null;s.message='';sheetSlotsChanged()});
-  document.querySelectorAll('[data-sheetunskip]').forEach(b=>b.onclick=()=>{slots[Number(b.dataset.sheetunskip)-1].status='empty';sheetSlotsChanged()});
-  if($('sheetReviewBtn'))$('sheetReviewBtn').onclick=()=>{sheetScan.reviewing=true;showSheetReview()};
+    +(sheetScan.reviewing?'':'<div class="toolbar"><button type="button" class="'+(reading?'secondary':'primary')+'" id="sheetReviewBtn"'+(reading?' disabled':'')+'>Review '+cover.read+' stats</button></div>')+'</div>':'';
+  document.querySelectorAll('[data-sheetretake]').forEach(input=>input.onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(file)readSheetPhoto(photos.find(p=>p.n===Number(input.dataset.sheetretake)),file)});
+  document.querySelectorAll('[data-sheetremove]').forEach(b=>b.onclick=()=>{sheetScan.photos=photos.filter(p=>p.n!==Number(b.dataset.sheetremove));sheetPhotosChanged()});
+  if($('sheetReviewBtn'))$('sheetReviewBtn').onclick=()=>{sheetScan.reviewing=true;sheetPhotosChanged()};
 }
-// After a photo is read, retaken or skipped: refresh the steps, and the review when it is open (or once all four are done).
-function sheetSlotsChanged(){
+// After a photo is read, retaken or removed: refresh the list, and the review once it is open.
+function sheetPhotosChanged(){
   renderSheetSteps();
-  const all=sheetScan.slots.every(s=>s.status==='read'||s.status==='skipped'),any=sheetScan.slots.some(s=>s.status==='read');
-  if(any&&(sheetScan.reviewing||all)){sheetScan.reviewing=true;showSheetReview()}else if($('sheetReview'))$('sheetReview').innerHTML='';
+  const any=sheetScan.photos.some(p=>p.status==='read');
+  if(any&&sheetScan.reviewing)showSheetReview();else if($('sheetReview'))$('sheetReview').innerHTML='';
 }
-async function readSheet(file,part=null){
+function addSheetPhoto(file){
+  if(!sheetScan)return;
+  const photo={n:++sheetScan.seq,status:'reading',sheet:null,message:''};
+  sheetScan.photos.push(photo);readSheetPhoto(photo,file);
+}
+// One photo at a time on the device (the text reader is shared); Claude and the Mac read in parallel.
+let sheetQueue=Promise.resolve();
+async function readSheet(file,onProgress){
   const mod=await import('./src/character-sheet.mjs');
   if(await claudeReady()){
     try{
       const reader=await import('./src/claude-reader.mjs'),image=await reader.prepareImage(file),c=claudeConfig(),model=c.model||reader.DEFAULT_MODEL;
       let reading;
-      if(ON_SERVER){const response=await fetch('api/claude/sheet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...image,model,part})}),result=await response.json();if(result?.usage)noteApiUsage(result.usage,result.model||model,'sheet');if(!response.ok)throw new Error(result.error);reading=result.reading}
-      else reading=(await reader.callClaude(mod.buildSheetRequest({...image,model,part}),{apiKey:c.apiKey,browser:true,onUsage:(u,m)=>noteApiUsage(u,m,'sheet')})).reading;
-      return {...mod.readingToSheet(reading),engine:'Claude ('+model+')'};
-    }catch(error){toast(error.message+'. Using on-device text recognition instead.')}
+      if(ON_SERVER){const response=await fetch('api/claude/sheet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...image,model})}),result=await response.json();if(result?.usage)noteApiUsage(result.usage,result.model||model,'sheet');if(!response.ok)throw new Error(result.error);reading=result.reading}
+      else reading=(await reader.callClaude(mod.buildSheetRequest({...image,model}),{apiKey:c.apiKey,browser:true,onUsage:(u,m)=>noteApiUsage(u,m,'sheet')})).reading;
+      const sheet=mod.readingToSheet(reading);
+      if(sheet.isSheet)return {...sheet,engine:'Claude ('+model+')'};
+    }catch(error){toast(error.message+'. Using text recognition instead.')}
   }
-  const r=await recognizeOnDevice(file,p=>{if($('sheetStatus')&&p?.status)$('sheetStatus').textContent='Reading photo '+(part||'')+' on this device: '+p.status+(p.progress!=null?' '+Math.round(p.progress*100)+'%':'')});
-  return {...mod.readingToSheet(mod.parseSheetText(mod.linesToRows(r.lines)||r.fullText||r.text)),engine:r.engine||'on-device text recognition'};
+  if(ON_SERVER){
+    const response=await fetch('api/ocr',{method:'POST',headers:{'Content-Type':file.type},body:file}),result=await response.json();
+    if(!response.ok)throw new Error(result.error);
+    return {...mod.sheetFromLines(result.lines||[]),engine:result.engine||'text recognition'};
+  }
+  const run=sheetQueue.then(async()=>{
+    const {recognizeStatColumn}=await import('./src/browser-ocr.mjs');
+    const r=await recognizeStatColumn(file,{findColumn:mod.findStatColumn,labelOf:mod.rowLabelKey,onProgress});
+    return {...mod.sheetFromRows(r.rows),engine:r.engine};
+  });
+  sheetQueue=run.catch(()=>{});
+  return run;
 }
-async function readSheetSlot(n,file){
-  const scan=sheetScan,slot=scan?.slots[n-1];if(!slot)return;
-  const token={};slot.token=token;slot.status='reading';slot.message='';renderSheetSteps();
+async function readSheetPhoto(photo,file){
+  const scan=sheetScan;if(!photo||!scan)return;
+  const token={};photo.token=token;photo.status='reading';photo.message='';photo.progress='';renderSheetSteps();
   let sheet=null,error=null;
-  try{sheet=await readSheet(file,n)}catch(e){error=e}
-  if(sheetScan!==scan||slot.token!==token)return; // dialog closed, or the photo was retaken meanwhile
-  if(error){slot.status='failed';slot.message=error.message}
-  else if(!sheet.isSheet||!Object.keys(sheet.values).length){slot.status='failed';slot.message='no stats found. Fill the frame with the Stats & Materials column and try again'}
-  else{slot.status='read';slot.sheet=sheet;if($('sheetStatus'))$('sheetStatus').textContent='Read with '+sheet.engine+'.'}
-  if($('sheetSteps'))sheetSlotsChanged();
+  try{sheet=await readSheet(file,p=>{if(photo.token!==token||!p?.status)return;photo.progress=p.status+(p.progress!=null?' '+Math.round(p.progress*100)+'%':'');const el=document.querySelector('.sheetstep.s-reading .sheetstepstatus');if(el&&scan.photos.filter(x=>x.status==='reading').length===1)el.textContent='Reading… '+photo.progress})}catch(e){error=e}
+  if(sheetScan!==scan||photo.token!==token||!scan.photos.includes(photo))return; // closed, retaken or removed meanwhile
+  if(error){photo.status='failed';photo.message=error.message}
+  else if(!sheet.isSheet||!Object.keys(sheet.values).length){photo.status='failed';photo.message='no stat names found. Get the whole Stats & Materials column in the photo, names and numbers, and try again'}
+  else{photo.status='read';photo.sheet=sheet;if($('sheetStatus'))$('sheetStatus').textContent='Read with '+sheet.engine+'.'}
+  if($('sheetSteps'))sheetPhotosChanged();
 }
 function showSheetReview(){
   const c=state.characters.find(x=>x.id===sheetScan?.characterId);if(!c||!$('sheetReview'))return;
@@ -1106,14 +1120,14 @@ function showSheetReview(){
   const warn=[];
   if(sheet.name&&c.name&&sheet.name.toLowerCase().replace(/[^a-z0-9]/g,'')!==c.name.toLowerCase().replace(/[^a-z0-9]/g,''))warn.push('The sheet shows <strong>'+esc(sheet.name)+'</strong>, not '+esc(c.name)+'. Check it is the right character.');
   const classDiffers=sheet.classId&&sheet.classId!==String(c.classId||'').toLowerCase();
-  const extras=[...sheet.materials,...sheet.other];
+  const extras=sheet.other||[];
   const row=r=>'<tr class="'+(r.changed?'changed':'same')+'"><td><input type="checkbox" name="keep" value="'+esc(r.key)+'"'+(r.changed?' checked':' disabled')+' aria-label="Update '+esc(r.label)+'"></td><td>'+esc(r.label)+'</td><td>'+esc(r.current==null?'—':r.key==='resistances'?String(r.current):mod.sheetValueText(r.key,r.current))+'</td><td><input class="sheetvalue" name="v_'+esc(r.key)+'" value="'+esc(r.value)+'" aria-label="'+esc(r.label)+' on the sheet"></td></tr>';
   $('sheetReview').innerHTML='<h3 class="sheetreviewtitle">Review</h3><p class="muted small">'+(changed?changed+' value'+(changed===1?'':'s')+' changed. Untick anything that was misread, or fix the number.':'Everything matches what is saved.')+'</p>'
     +(warn.length?'<div class="notice">'+warn.join('<br>')+'</div>':'')
     +'<form id="sheetForm"><div class="tablewrap"><table class="sheettable"><thead><tr><th></th><th>Stat</th><th>Saved</th><th>On the sheet</th></tr></thead>'
     +grouped.map(([sec,list])=>'<tbody><tr class="sheetsec"><th colspan="4">'+esc(sec)+'</th></tr>'+list.map(row).join('')+'</tbody>').join('')
     +'</table></div>'
-    +(extras.length?'<details class="sheetother"><summary>'+extras.length+' materials and other rows</summary><div class="statgrid">'+extras.map(o=>'<div class="statrow"><span>'+esc(o.label)+'</span><span>'+esc(o.value)+'</span></div>').join('')+'</div><label class="field inline"><input type="checkbox" name="keepOther" checked> Save these to the character too</label></details>':'')
+    +(extras.length?'<details class="sheetother"><summary>'+extras.length+' other row'+(extras.length===1?'':'s')+'</summary><div class="statgrid">'+extras.map(o=>'<div class="statrow"><span>'+esc(o.label)+'</span><span>'+esc(o.value)+'</span></div>').join('')+'</div><label class="field inline"><input type="checkbox" name="keepOther" checked> Save these to the character too</label></details>':'')
     +(classDiffers?'<label class="field inline"><input type="checkbox" name="setClass"> Change class from '+esc(c.classId||'unknown')+' to '+esc(sheet.classId)+'</label>':'')
     +'<div class="toolbar"><button class="primary" type="submit">Save stats</button><button type="button" class="quiet" id="sheetRestart">Start over</button></div></form>';
   $('sheetRestart').onclick=()=>sheetScanDialog({fromHub:sheetScan?.fromHub});

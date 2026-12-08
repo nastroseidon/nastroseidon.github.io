@@ -899,3 +899,6 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .setaspectnote{margin:4px 0 10px}.setaspectnote.sa-inactive{color:#b9b2ae}.setaspectnote.sa-active{color:var(--amber2)}
 /* 0.40.0 Charm/Seal identity: base affixes under the name, saved copies with the same name */
 .itemid{display:block;font-family:Inter,system-ui,sans-serif;color:#d6c08e;font-size:.74rem;line-height:1.3;letter-spacing:0;text-transform:none;font-weight:400;overflow-wrap:anywhere;margin-top:1px}.row small.itemid,.tcardname small.itemid,.bulkrow small.itemid,.matchhead small.itemid,.su-body small.itemid,.ringopt small.itemid{color:#d6c08e;text-transform:none;letter-spacing:0;font-size:.72rem}.dcardhead .itemid{flex-basis:100%}.samename{margin:8px 0;padding:7px 9px;border:1px dashed #6b5047;border-radius:6px;background:rgba(255,255,255,.02)}.samename span{color:var(--muted)}.samename ul{margin:4px 0 0;padding-left:16px}.samename li{margin:2px 0}.samename em{color:var(--muted);font-style:normal}
+.sheetguideimg{display:block;width:100%;height:auto;border:1px solid #5d453e;margin:0 0 10px}
+.sheetguide ol{margin:0 0 12px;padding-left:20px;font-size:.86rem}.sheetguide li{margin:3px 0}
+.sheetadd{margin:4px 0 6px}
