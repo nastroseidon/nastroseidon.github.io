@@ -870,3 +870,22 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 /* Painted buttons keep their label on one line inside the plate; a long label ends in "…"
    (full text stays in the button for screen readers, and shows as a tooltip on hover/focus) */
 .primary,.d4-btn-gold,.inspector .primary,.inspector button.gold{max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-wrap:nowrap}
+/* Scan Character Sheet: four photos of the Stats & Materials column (0.38.0) */
+.sheetguide p{margin:0 0 10px;font-size:.88rem}
+.sheetsteps{display:grid;gap:10px;margin:10px 0 14px}
+.sheetstep{border:1px solid #6a4c43;border-left:3px solid #6a4c43;background:linear-gradient(110deg,#2f221e,#1d1617);padding:11px 13px}
+.sheetstep.next{border-color:var(--gold);border-left-color:var(--gold)}
+.sheetstep.s-read{border-left-color:var(--green)}.sheetstep.s-skipped{opacity:.7}.sheetstep.s-failed{border-left-color:var(--red)}
+.sheetstephead{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.sheetstephead strong{font:600 .98rem Cinzel,Georgia,serif;color:var(--gold2)}
+.sheetstepstatus{font-size:.76rem;color:var(--muted)}.s-read .sheetstepstatus{color:var(--green)}.s-failed .sheetstepstatus{color:#eab0a7}
+.sheetstep p{font-size:.8rem;color:#d7c6bb;margin:5px 0 9px}
+.sheetstep .toolbar .filebtn,.sheetstep .toolbar button{font-size:.8rem;padding:7px 11px}
+.sheetcover{border:1px solid #5d453e;background:#1b1415;padding:11px 13px;margin-bottom:14px}
+.sheetcoverhead strong{font-size:.9rem}
+.sheetsections{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
+.sheetsection{display:flex;gap:6px;align-items:center;border:1px solid #6b5047;border-radius:10px;padding:2px 9px;font-size:.72rem}
+.sheetsection.full{border-color:#5e8b68;color:var(--green)}.sheetsection.gap{border-color:#a0603f;color:var(--gold2)}
+.sheetmissing{color:#e8cfb4;margin:4px 0 9px}
+.sheetreviewtitle{font:600 1.1rem Cinzel,Georgia,serif;margin:6px 0 2px}
+.sheettable tr.sheetsec th{padding:12px 6px 4px;color:var(--gold);font-size:.68rem;letter-spacing:.12em;text-transform:uppercase}
