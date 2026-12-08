@@ -1,8 +1,32 @@
 {
- "version": "0.33.0",
+ "version": "0.35.0",
  "date": "2026-12-08",
- "summary": "Armory redesign, stage 1: equipment-first character view with a grouped upgrade queue",
+ "summary": "Armory redesign, stage 3: item details as a crafting workspace",
  "entries": [
+  {
+   "version": "0.35.0",
+   "date": "2026-12-08",
+   "summary": "Armory redesign, stage 3: item details as a crafting workspace",
+   "details": [
+    "Plan first: an item's details open on its Crafting plan: the keep / rework / replace verdict, then each step in order with its station (Visit the Occultist, Use the Horadric Cube, Visit the Blacksmith, Visit the Jeweler). Enchant steps show the exact swap: Replace this affix → Roll for the guide's affix and value. Steps that count toward the potential score are marked. What crafting can't reach stays listed underneath.",
+    "Current vs potential, apart: Crafting impact shows Current fit and Potential fit separately, and says what the potential assumes (top rolls on the marked steps; random rerolls, masterwork and sockets not counted).",
+    "Affix comparison: the build's targets with your rolls and Matches / Missing / Alternative / Roll unread, as in the Armory inspector.",
+    "Still reachable: Compare and Re-scan item at the top; Acquisition (sources and alternatives), Other build uses, Upgrade history (with undo), Full rolls and ranges, the saved photo, Edit item details and Remove under Item record. A slot with nothing recorded opens on How to get it. Closing the details returns to the same character and selected slot."
+   ]
+  },
+  {
+   "version": "0.34.0",
+   "date": "2026-12-08",
+   "summary": "Armory redesign, stage 2: decision-first drop comparison",
+   "details": [
+    "Verdict first: comparing a stash item (Compare, Already own tasks, Shared stash) and the scan result now open on the decision: Equip now, Upgrade after crafting, Sidegrade, Keep equipped, Can’t compare or Can’t use, with the reason and the build-fit change. It comes from the same upgrade check as before (potential vs potential; src/item-grade.mjs). Stash compares used the older affix-count score; they now use the same grading as scans.",
+    "Side by side: what's equipped and the candidate with their scores, then the actions and what each one does: Equip says where the replaced item goes (the stash, or salvage on a scan), and Keep in stash / Leave it says nothing else changes. An item worn by another character says they stop wearing it.",
+    "What changes: every build target affix with the equipped roll, this item's roll and the change: Required affix gained, +/− the roll difference, Target affix lost, Still missing, Roll unread, and affixes outside the build targets.",
+    "Why it wins (or doesn't): gains and trade-offs listed even when the verdict favours the new item, including target affixes it loses and defensive stats (Armor, resistances, Life) it gives up.",
+    "Incomplete scans: when values weren't read, fewer than 2 affixes were found or a Legendary has no aspect text, a note asks you to check the scan, the verdict is marked provisional and Edit scanned values becomes the main button. Unread values count as unknown, never as missing.",
+    "Scans show their steps (Read item, Compare, Equip or stash) and the photo beside the decision; \"already have this item\" matches and ring/charm pickers stay above it. Full rolls and ranges, the crafting plan, how to get the guide's item and other uses sit underneath."
+   ]
+  },
   {
    "version": "0.33.0",
    "date": "2026-12-08",
@@ -73,29 +97,6 @@
     "Safety net: a row that still lands in the affix list (the Mac reader has no colours, or an older reading) moves to the aspect when it reads like a Codex aspect (Neurotoxic Aspect, for example). Lucky Hit affixes and uniques' white sentence affixes stay affixes.",
     "Horadric items, two aspects: the Talisman set line (\"Sescheron's Fury: +7% Maximum Life\") is marked Talisman set aspect in the check step and isn't counted as one of the item's affixes. When it is grey (the 5-piece set isn't complete) it is marked inactive. It is also pulled back out if it was read as part of the main aspect. Claude reading is told the same colour rules.",
     "Also: \"102%][x]\" is read as 102%[x], and three-line item names keep more of the name (\"Feathered Polearm\"). The photo, its expected reading and the on-device reading are in tests/samples and tests/fixtures; tests in tests/aspect-lines.test.mjs."
-   ]
-  },
-  {
-   "version": "0.29.0",
-   "date": "2026-12-07",
-   "summary": "Season 16 item data (3.3.0) and Horadric legendaries recognised in scans; the daily refresh reads past Maxroll's cache",
-   "details": [
-    "Season 16 item data: the item catalog is now on game data 3.3.0.74415 (Season of Tyrael's Gambit) instead of the pre-season 3.2.1. That brings 91 changed unique powers (for example Banished Lord's Talisman, Blood Moon Breeches, Flamescar, Jacinth Shell), 22 changed Codex aspects and the new roll ranges. Season 16 adds no new Uniques or Legendary aspects; its new gear is Horadric legendaries.",
-    "Horadric legendaries: a Legendary can carry one Talisman set line, such as \"Sescheron's Fury: +7% Maximum Life\" (offensive lines on weapons, defensive lines on armor; jewelry has none). The catalog now has all 284 of these lines with their ranges, for 45 sets. Scans recognise them (also when the set name and the stat come out as two rows), they are no longer flagged \"not an affix this item type can roll\", the affix picker offers them for the item type, and bulk scans rate them by their stat.",
-    "Codex cleanup: Talisman seal lines, Season 16 item-quality bonuses and unreleased test powers were listed as Codex aspects (968 entries); the Codex list now has the 628 real aspects.",
-    "Why the refresh missed the season: Maxroll's CDN caches the plain game data address for a year, so the daily refresh kept reading the November copy and reported \"nothing to do\" every day since Dec 1. The refresh, build imports and the planner viewer now ask for a fresh copy, and the daily refresh fails (so GitHub emails about it) when a season has been live 3+ days but its patch isn't in the data it read."
-   ]
-  },
-  {
-   "version": "0.28.0",
-   "date": "2026-12-07",
-   "summary": "Scanned items say whether they are an upgrade over what the selected character has equipped, by potential for the active build",
-   "details": [
-    "Upgrade, Sidegrade or Not an upgrade: every scanned item is compared with what the selected character has equipped in that slot, for the character's active build. Both items are measured by their potential, the best score crafting can take them to (enchant, imprint, tempers at top rolls), so a well-rolled item that still needs an enchant can beat a finished item with a lower ceiling. 3 points or more better is an Upgrade, 3 or more worse is Not an upgrade, in between is a Sidegrade. The verdict also says when an upgrade needs crafting first, or when it is better right away.",
-    "Why: under the verdict, the differences that matter: the guide's unique or aspect, how many target affixes each has, roll quality, wanted Greater Affixes, tempers, item power and room left to craft.",
-    "Empty slot: any item the build can use is an Upgrade. Rings compare with the weaker of your two rings, charms with the weakest charm or an open charm slot. An item the character's class can't use says so; one it already wears says Equipped.",
-    "Where: the single scan result (replacing the old \"Replace / Keep the equipped item\" line, which used today's score only; Equip is the highlighted button when it is an Upgrade), and each bulk scan and season-end merge review card. Only the selected character and its active build are compared; other characters are still never compared (0.27.0).",
-    "Bulk triage: \"Keep · this build\" for beating the equipped item now uses the same potential-based Upgrade verdict. New functions upgradeVerdict / upgradeCheck in src/item-grade.mjs (tests in tests/upgrade-check.test.mjs)."
    ]
   }
  ]
