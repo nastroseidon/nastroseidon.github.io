@@ -1,4 +1,4 @@
-import {applyPlannerAffixWeights,upgradeImportedTarget,commitBuildImport,effectiveBuild,assessProgression,saveVariant,activateVariant,itemUses,rolloverSeason,reviewWithdrawal,transferWithdrawal,createStore,createCharacter,editCharacter,stashKey,sharedStashItems,duplicateCharacter,archiveCharacter,deleteCharacter,addBuild,addItem,equipItem,switchBuild,scoreItem,priorityQueue,compatibleCharacters,stageGuideImport,applyGuideReview,diffBuild,rollPercent,affixPlan,importArmory} from './src/core.mjs';
+import {applyPlannerAffixWeights,upgradeImportedTarget,commitBuildImport,effectiveBuild,assessProgression,saveVariant,activateVariant,itemUses,rolloverSeason,reviewWithdrawal,transferWithdrawal,createStore,createCharacter,editCharacter,stashKey,sharedStashItems,duplicateCharacter,archiveCharacter,deleteCharacter,addBuild,addItem,equipItem,unequipItem,switchBuild,scoreItem,priorityQueue,compatibleCharacters,stageGuideImport,applyGuideReview,diffBuild,rollPercent,affixPlan,importArmory} from './src/core.mjs';
 import {parseGuideText,parseItemText} from './src/extract.mjs';
 import {parseTooltip,extractTooltip} from './src/item-ocr.mjs';
 import {APP_VERSION} from './src/version.mjs';
@@ -10,13 +10,13 @@ import {seasonFor,unavailableReason,seasonImpact,diffSize} from './src/season.mj
 import {SEASON_RULES} from './src/season-rules.mjs';
 import {changeAlerts,dataFreshness,noteStatus,changeKey} from './src/change-alerts.mjs';
 import {farmingGuide} from './src/farming.mjs';
-import {stashScan,bestUses} from './src/stash-scan.mjs';
+import {stashScan,bestUses,ownedCandidates} from './src/stash-scan.mjs';
 import {STASH_SORTS,normalizeStashSort,sortStashItems,groupByType} from './src/stash-sort.mjs';
 import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDecision,retryRead,RECOVERY_KEY} from './src/storage-guard.mjs';
 import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,generalValue,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
 import {findUpgradeMatches,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
 import {assignEquipSlots,isEquippedOn} from './src/equip-plan.mjs';
-import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES,setAspectStatus,talIdentityText,talLabel,talAssignCopyNumbers,talSameName,talIsTalismanSlot} from './src/talisman.mjs';
+import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES,setAspectStatus,talIdentityText,talLabel,talAssignCopyNumbers,talSameName,talIsTalismanSlot,talCharmPlan,talScanAdvice,talPlanSlots,talSameNameWorn,talCharmValue,talSetOf} from './src/talisman.mjs';
 import {weaponHands,limitHands,handsSummary,HAND_CHOICES,HAND_SLOT_ART} from './src/weapon-hands.mjs';
 import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
 import {compareVersions,updateInfo} from './src/updates.mjs';
@@ -160,7 +160,7 @@ function itemFor(c,slot){return state.items.find(i=>i.id===c?.equipment?.[slot])
 function activeTargets(b){return Object.entries(b?.slots||{}).filter(([slot])=>slot!=='charms')}
 function completion(c){const b=build(c),q=priorityQueue(b,c.equipment,state.items);return q.length?Math.round(100*q.filter(x=>x.status==='ready').length/q.length):0}
 // Build fit for the whole character, on the item grade's 0-100 scale, plus move up / stay / drop back advice
-function charFit(c){const b=savedBuild(c);return {fit:b?characterScore(b,c,state.items):null,advice:b?variantAdvice(b,c,state.items):null,b}}
+function charFit(c){const b=savedBuild(c);return {fit:b?characterScore(b,c,state.items,null,{catalog:itemCatalog}):null,advice:b?variantAdvice(b,c,state.items,{catalog:itemCatalog}):null,b}}
 const verdictLabel={up:'Move up',stay:'Stay',down:'Drop back'};
 function fitBadge(fit,label){return '<div class="fitbadge"><strong class="'+scoreBand(fit?.score)+'">'+(fit?.score??'—')+'<span>/100</span></strong><small>'+esc(label)+'</small></div>'}
 function fitPanel(c){
@@ -247,13 +247,16 @@ function whatChangedDialog(id){
 function farmHtml(c,b){
   const season=seasonFor(SEASON_RULES,c);
   const g=farmingGuide({needs:priorityQueue(b,c.equipment,state.items),build:b,catalog:itemCatalog,classIndex:classIndexOf(c,b),seasonBlock:season?e=>unavailableReason(season,e,itemCatalog):null,codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c.id)});
-  const owned=new Map(stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c)}).upgrades.map(u=>[u.slot,u]));
+  // Charm swaps come from the best-Charms plan (set bonuses), not slot by slot
+  const owned=new Map(stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c)}).upgrades.filter(u=>!(itemCatalog?.sets&&/^charm/.test(u.slot))).map(u=>[u.slot,u]));
+  if(!g.pieces.length){const cp0=charmPlan(c,b);if(cp0?.next?.length)return '<p class="muted small">Every target slot is on target. Charm sets: '+esc(cp0.next.map(n=>n.missing+' more '+n.set.name+' Charm'+(n.missing===1?'':'s')+' for its '+n.tier.need+'-piece bonus').join('; '))+'.</p>'}
   if(!g.pieces.length)return '<div class="empty">'+(Object.keys(b?.slots||{}).length?'Nothing left to farm: every target slot is on target.':'Import the build’s gear targets to get a farming guide.')+'</div>';
   const piece=p=>'<article class="farmpiece'+(p.source.unavailable?' blocked':'')+'"><div class="farmtop"><span>'+esc(slotNames[p.slot]||p.slot)+'</span><span class="pill '+(p.status==='missing'?'bad':'prov')+'">'+(p.status==='missing'?'Missing':'Upgrade')+'</span></div><strong>'+esc(p.name)+(p.aspect?' <small>with '+esc(p.aspect)+'</small>':'')+'</strong><p class="farmbest">'+esc(p.source.best)+'</p><p class="farmwhere">'+esc(p.source.where)+'</p>'+(p.source.extras.length?acqLines(p.source.extras):'')+(owned.get(p.slot)?'<button type="button" class="ownednote" data-action="stash-compare" data-id="'+esc(owned.get(p.slot).item.id+'|'+p.slot)+'">✓ You already own '+esc(owned.get(p.slot).item.name)+' (+'+owned.get(p.slot).delta+' for this slot, '+esc(stashFrom(owned.get(p.slot),c))+'). Compare ›</button>':'')+'<button type="button" class="linkish" data-action="item-detail" data-id="'+esc(p.slot)+'" data-slot="'+esc(p.slot)+'">Item details ›</button></article>';
   const routes=g.routes.length?'<h3 class="listgroup">Where to farm first</h3><div class="farmroutes">'+g.routes.map(r=>'<div class="farmroute"><div class="routehead"><strong>'+esc(r.label)+'</strong><b>'+r.pieces.length+' piece'+(r.pieces.length===1?'':'s')+'</b></div><p>'+esc(r.best)+'</p><div class="routechips">'+r.pieces.map(p=>'<span>'+esc(slotNames[p.slot]||p.slot)+': '+esc(p.name)+'</span>').join('')+'</div></div>').join('')+'</div>':'';
   const farm=g.pieces.filter(p=>!p.source.unavailable&&!p.source.improve);
   const lockedN=b?.lockedSlots?.length||0,sealHint=lockedN?nextSealHint(b.talismanLimits,lockedN):null;
-  return '<p class="muted small farmintro">Where each piece you still need drops, from the game data’s loot tables and Torment tier notes. Boss summoning costs aren’t in the game data, so they aren’t listed.</p>'+(b?.offhandLock?'<p class="muted small farmintro">🔒 The guide’s offhand is left out: '+esc(b.offhandLock.reason.replace(/^Locked: /,''))+'</p>':'')+(lockedN?'<p class="muted small farmintro">🔒 '+lockedN+' of the guide’s Charm'+(lockedN===1?' is':'s are')+' left out until your Seal has room.'+(sealHint?' '+esc(sealHint):'')+'</p>':'')+routes
+  const cp=charmPlan(c,b),setNext=cp?.next?.length?'<h3 class="listgroup">Charm set bonuses within reach <span>'+cp.next.length+'</span></h3><div class="farmroutes">'+cp.next.map(n=>'<div class="farmroute"><div class="routehead"><strong>'+esc(n.set.name)+'</strong><b>'+n.missing+' more</b></div><p>You own '+n.have+'. '+n.missing+' more turn'+(n.missing===1?'s':'')+' on its '+n.tier.need+'-piece bonus: '+esc(n.tier.text||'')+'</p><div class="routechips">'+n.set.charms.map(k=>itemCatalog.items.find(i=>i.key===k||(i.aliases||[]).includes(k))?.name).filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).map(x=>'<span>'+esc(x)+'</span>').join('')+'</div></div>').join('')+'</div>':'';
+  return setNext+'<p class="muted small farmintro">Where each piece you still need drops, from the game data’s loot tables and Torment tier notes. Boss summoning costs aren’t in the game data, so they aren’t listed.</p>'+(b?.offhandLock?'<p class="muted small farmintro">🔒 The guide’s offhand is left out: '+esc(b.offhandLock.reason.replace(/^Locked: /,''))+'</p>':'')+(lockedN?'<p class="muted small farmintro">🔒 '+lockedN+' of the guide’s Charm'+(lockedN===1?' is':'s are')+' left out until your Seal has room.'+(sealHint?' '+esc(sealHint):'')+'</p>':'')+routes
     +(farm.length?'<h3 class="listgroup">Each piece, highest impact first <span>'+farm.length+'</span></h3>'+farm.map(piece).join(''):'')
     +(g.improve.length?'<h3 class="listgroup">Improve what you have <span>'+g.improve.length+'</span></h3>'+g.improve.map(piece).join(''):'')
     +(g.unavailable.length?'<h3 class="listgroup">Not this season <span>'+g.unavailable.length+'</span></h3>'+g.unavailable.map(piece).join(''):'');
@@ -264,6 +267,11 @@ function stashFrom(u,c){return u.from.kind==='worn'?'worn by '+u.from.name:u.fro
 function stashUpgradesHtml(c,b){
   const r=stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c)});
   if(!r.checked)return '';
+  // Charms are judged together (set bonuses), not one slot at a time: one "best Charms" row instead
+  const p=charmPlan(c,b);
+  if(p){r.upgrades=r.upgrades.filter(u=>!/^charm/.test(u.slot))}
+  const planRow=p?.changed?'<button type="button" class="stashup" data-action="dash-tab" data-id="talisman"><span class="su-delta">+'+p.gain+'</span><span class="su-body"><strong>Equip your best Charms</strong><small>'+esc(charmPlanSummary(p))+'</small><small>Set bonuses counted · from your stash</small></span><span class="su-go">Talisman ›</span></button>':'';
+  if(planRow)return '<section class="stashups"><h3 class="listgroup">Upgrades you already own <span>'+(r.upgrades.length+1)+'</span></h3>'+planRow+r.upgrades.map(u=>'<button type="button" class="stashup" data-action="stash-compare" data-id="'+esc(u.item.id+'|'+u.slot)+'"><span class="su-delta">+'+u.delta+'</span><span class="su-body"><strong>'+esc(tname(u.item))+'</strong>'+tid(u.item)+'<small>'+esc(slotNames[u.slot]||u.slot)+' · scores '+u.score+' vs '+(u.current?esc(tname(u.current))+' '+(u.currentScore??'—'):'an empty slot')+'</small><small>'+esc(stashFrom(u,c))+'</small></span><span class="su-go">Compare ›</span></button>').join('')+'</section>';
   if(!r.upgrades.length)return '<p class="stashnone">Stash scan: none of the '+r.checked+' item'+(r.checked===1?'':'s')+' you own beats what '+esc(c.name)+' wears.</p>';
   return '<section class="stashups"><h3 class="listgroup">Upgrades you already own <span>'+r.upgrades.length+'</span></h3>'+r.upgrades.map(u=>'<button type="button" class="stashup" data-action="stash-compare" data-id="'+esc(u.item.id+'|'+u.slot)+'"><span class="su-delta">+'+u.delta+'</span><span class="su-body"><strong>'+esc(tname(u.item))+'</strong>'+tid(u.item)+'<small>'+esc(slotNames[u.slot]||u.slot)+' · '+outOfLabel(u.score,u.potential)+' vs '+(u.current?esc(tname(u.current))+' '+outOfLabel(u.currentScore,u.currentPotential):'an empty slot')+'</small><small>'+esc(stashFrom(u,c))+'</small></span><span class="su-go">Compare ›</span></button>').join('')+'</section>';
 }
@@ -447,6 +455,84 @@ function lockedCharmsHtml(b){
   const hint=nextSealHint(b.talismanLimits,locked.length);
   return '<div class="lockedcharms"><h3 class="listgroup">Locked by your Seal <span>'+locked.length+'</span></h3><p class="muted small">Not counted as missing and not counted against your build fit.'+(hint?' '+esc(hint):'')+'</p>'+locked.map(l=>'<div class="entry locked"><div class="entrytop"><span>'+esc(slotNames[l.slot]||l.slot)+'</span><span>🔒</span></div><strong>'+esc(l.target?.name||'Charm')+'</strong><p>'+esc(String(l.reason).replace(/^./,ch=>ch.toUpperCase()))+'</p></div>').join('')+'</div>';
 }
+// ----- Best Charms right now (0.45.0, src/talisman.mjs talCharmPlan): set bonuses vs single Charm affixes, Seal slots,
+// Unique limit, never two Charms with the same name; Horadric set aspects switch on with their set's 2-piece bonus
+function charmOwned(c){return ownedCandidates(c,state.characters,state.items).filter(x=>x.from.kind!=='worn').map(x=>x.item)}
+function charmPlan(c,b){return c&&b&&itemCatalog?.sets?talCharmPlan({character:c,build:b,items:state.items,characters:state.characters,catalog:itemCatalog,owned:charmOwned(c)}):null}
+const setShort=s=>String(s.short||s.name).replace(/^the /,'');
+function charmPlanSummary(p){
+  const on=p.sets.filter(r=>r.active.length).map(r=>setShort(r.set)+' '+r.active.at(-1).need+'-piece');
+  const h=p.horadric.filter(x=>x.active).length;
+  return (on.length?on.join(' · '):'no set bonus')+(h?' · '+h+' Horadric set aspect'+(h===1?'':'s')+' on':'');
+}
+function setChipsHtml(p){
+  const rows=p.sets.filter(r=>r.count>0);
+  const wantedOff=p.wanted.filter(w=>!rows.some(r=>r.set.key===w.key));
+  return '<div class="setchips">'+rows.map(r=>{const top=r.active.at(-1),max=r.tiers.at(-1).need;return '<span class="setchip'+(top?' on':'')+(r.wanted?' wanted':'')+'" title="'+esc(r.set.name)+'"><b>'+esc(setShort(r.set))+'</b> '+r.count+'/'+max+(top?' · '+top.need+'-piece on':' · needs '+r.tiers[0].need)+'</span>'}).join('')+wantedOff.map(w=>'<span class="setchip wanted"><b>'+esc(setShort(w))+'</b> '+(p.owned?.[w.key]||0)+'/'+w.tiers.at(-1).required+' owned · guide’s set</span>').join('')+'</div>';
+}
+function setTiersHtml(p){
+  const sets=[...p.sets.filter(r=>r.count>0).map(r=>({set:r.set,tiers:r.tiers,count:r.count})),...p.wanted.filter(w=>!p.sets.some(r=>r.set.key===w.key)).map(w=>({set:w,tiers:w.tiers.map(t=>({...t,need:t.required,active:false})),count:0}))];
+  if(!sets.length)return '';
+  return '<details class="settiers"><summary>Set bonuses ('+sets.length+')</summary>'+sets.map(x=>'<div class="settier"><strong>'+esc(x.set.name)+'</strong> <small>'+x.count+' in this plan · '+(p.owned?.[x.set.key]||0)+' owned'+(x.set.unverified?' · effect text unverified':'')+'</small><ul>'+x.tiers.map(t=>'<li class="'+(t.active?'on':'off')+'"><b>'+t.need+'</b> '+esc(t.text||'')+'</li>').join('')+'</ul></div>').join('')+'</details>';
+}
+function charmPlanHtml(c,b,{compact=false}={}){
+  const p=charmPlan(c,b);if(!p||(!p.plan.length&&!p.current.length))return '';
+  const head=p.changed?'A better Charm combination is in your stash':'Your Charms are the best combination you own';
+  const steps=compact?p.steps.slice(0,3):p.steps;
+  return '<section class="charmplan'+(p.changed?' better':'')+'"><div class="eyebrow">BEST CHARMS RIGHT NOW</div><strong class="cphead">'+esc(head)+'</strong><small class="cpsub">'+(p.changed?'+'+p.gain+' points · ':'')+esc(charmPlanSummary(p))+'</small>'+setChipsHtml(p)
+    +'<ol class="planlist">'+steps.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol>'+(compact&&p.steps.length>3?'<p class="muted small">'+(p.steps.length-3)+' more in the Talisman tab.</p>':'')
+    +(p.changed?'<div class="toolbar">'+button('Equip these Charms','apply-charm-plan',c.id,'primary')+'</div>':'')
+    +(compact?'':setTiersHtml(p)+'<p class="muted small">Set tiers from the game data ('+esc(itemCatalog.gameDataVersion||'')+'). Points only compare Charm choices; they aren’t damage. Two Charms with the same name are never picked together.</p>')+'</section>';
+}
+function charmActsHtml(item,worn,inPlan=false){
+  return '<div class="charmacts">'+(worn?button('Stash','charm-stash',item.id,'secondary small'):button('Equip','charm-equip',item.id,(inPlan?'primary':'secondary')+' small'))+flameButton(item.id,{label:'Scrap',compact:true,name:item.name})+'</div>';
+}
+function stashCharmsHtml(c,b){
+  const own=ownedCandidates(c,state.characters,state.items).filter(x=>/^charms?\d*$/.test(x.item.slot||'')&&x.from.kind!=='worn').map(x=>x.item);
+  if(!own.length)return '';
+  const p=charmPlan(c,b),inPlan=new Set((p?.plan||[]).map(x=>x.item.id));
+  const sorted=[...alpha(own.filter(i=>inPlan.has(i.id))),...alpha(own.filter(i=>!inPlan.has(i.id)))];
+  return '<div class="stashcharms"><h3 class="listgroup">Charms in your stash <span>'+own.length+'</span></h3>'+sorted.map(i=>{const set=itemCatalog?.sets?talSetOf(i,itemCatalog):null;const same=talSameNameWorn(c,i,state.items);return '<div class="row charmrow'+(inPlan.has(i.id)?' inplan':'')+'"><button type="button" class="rowopen" data-action="item-detail" data-id="'+esc(i.id)+'" aria-label="Open '+esc(tname(i))+'"></button><div class="rowinfo"><strong>'+esc(tname(i))+'</strong>'+tid(i)+'<small>'+esc([set?set.name:i.rarity,inPlan.has(i.id)?'in your best Charms':'',same?'same name as '+slotNames[same.slot]+': equipping swaps them':''].filter(Boolean).join(' · '))+'</small></div>'+charmActsHtml(i,false,inPlan.has(i.id))+'</div>'}).join('')+'</div>';
+}
+function charmAdviceHtml(it,c,b){
+  if(!c||!b||!it||!/^charms?\d*$/.test(it.slot||'')||!itemCatalog?.sets)return '';
+  const a=talScanAdvice(it,{character:c,build:b,items:state.items,characters:state.characters,catalog:itemCatalog,owned:charmOwned(c)});
+  if(!a)return '';
+  const same=talSameNameWorn(c,it,state.items);
+  return '<div class="charmadvice'+(a.equip?' up':'')+'"><span class="upgradetag">'+(a.equip?'Equip':'Keep in stash')+'</span><p>'+esc(a.text)+(same?' '+esc(c.name)+' already wears '+esc(tname(same.item))+' ('+esc(slotNames[same.slot])+'): two Charms with the same name can’t be worn together, so Equip swaps them.':'')+'</p></div>';
+}
+async function stashCharm(id){
+  const c=char();if(!c)return;const it=state.items.find(i=>i.id===id);const slot=Object.keys(c.equipment||{}).find(s=>c.equipment[s]===id);
+  state=unequipItem(state,c.id,id,{stashTab:openTab(sharedStashItems(state.items,c))});await save();render();
+  toast((it?.name||'Charm')+' moved to the stash.',{label:'Undo',run:async()=>{state=equipItem(state,c.id,id,slot);await save();render()}});
+}
+async function equipCharm(id){
+  const c=char();if(!c)throw new Error('Select a character first');
+  const b=build(c),it=state.items.find(i=>i.id===id),open=b?.talismanLimits?.slots||charmSlotsFor(talLimits(c));
+  const same=talSameNameWorn(c,it,state.items);
+  let slot=same?.slot||open.find(s=>!c.equipment?.[s]);
+  const worn=open.map(s=>({s,item:itemFor(c,s)})).filter(x=>x.item);
+  // Unique Charm limit: a second Unique replaces the worn one
+  const uniq=/^unique$/i.test(it.rarity||'')&&worn.filter(x=>/^unique$/i.test(x.item.rarity||'')).length>=(b?.talismanLimits?.uniqueCharms??1)?worn.find(x=>/^unique$/i.test(x.item.rarity||'')):null;
+  if(!same&&uniq)slot=uniq.s;
+  // All slots full: replace the Charm worth least to the build
+  if(!slot)slot=worn.map(x=>({...x,v:talCharmValue(x.item,b).value})).sort((a,b2)=>a.v-b2.v||a.s.localeCompare(b2.s))[0]?.s;
+  if(!slot)throw new Error('No Charm slot open on your Seal.');
+  const before=structuredClone(state),replaced=itemFor(c,slot);
+  state=equipItem(state,c.id,id,slot,{stashTab:openTab(sharedStashItems(state.items,c))});
+  const moved=state.items.find(i=>i.id===id);if(moved)moved.slot=slot;
+  await save();render();
+  toast(it.name+' equipped in '+slotNames[slot]+(replaced?'; '+replaced.name+' moved to the stash':'')+'.',{label:'Undo',run:async()=>{state=before;await save();render()}});
+}
+async function applyCharmPlan(){
+  const c=char();if(!c)return;const b=build(c),p=charmPlan(c,b);if(!p?.changed){toast('Your Charms are already the best combination you own.');return}
+  const before=structuredClone(state),{assign,clear}=talPlanSlots(c,p.plan,p.limits);
+  const changing=new Set([...clear,...assign.filter(a=>!a.keep).map(a=>a.slot)]);
+  for(const s of changing){const id=c.equipment?.[s];if(id)state=unequipItem(state,c.id,id,{stashTab:openTab(sharedStashItems(state.items,c))})}
+  for(const a of assign.filter(a=>!a.keep)){state=equipItem(state,c.id,a.itemId,a.slot);const m=state.items.find(i=>i.id===a.itemId);if(m)m.slot=a.slot}
+  await save();render();
+  toast('Equipped your best Charms: '+charmPlanSummary(p)+'.',{label:'Undo',run:async()=>{state=before;await save();render()}});
+}
 // Weapon hands (0.37.0): a two-handed weapon locks the offhand, like the Seal locks Charm slots (src/weapon-hands.mjs)
 function handsOfChar(c,b){return b?.weaponHands||weaponHands(c,state.items,b,itemCatalog)}
 function handsBoxHtml(c,b){
@@ -524,7 +610,10 @@ function craftTitle(step,slot){
 function armoryTasks(c,b){
   const out={own:[],craft:[],farm:[],goal:[]};if(!c||!b)return out;
   const ownSlots=new Set(),ctx=planCtx(c);
+  const cp=charmPlan(c,b);
+  if(cp?.changed)out.own.push({key:'own:charms',kind:'own',slot:'talisman',title:'Equip your best Charms',sub:'Talisman · '+charmPlanSummary(cp),delta:null,plan:cp});
   for(const u of stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c)}).upgrades){
+    if(cp&&/^charm/.test(u.slot))continue;
     if(ownSlots.has(u.slot))continue;ownSlots.add(u.slot);
     out.own.push({key:'own:'+u.slot,kind:'own',slot:u.slot,title:'Compare '+u.item.name,sub:slotShort(u.slot)+' · '+stashFrom(u,c),delta:u.delta,u});
   }
@@ -603,6 +692,7 @@ function inspectorHtml(c,b,sel){
   if(sel.slot==='talisman'){
     const n=Object.keys(c.equipment||{}).filter(s=>/^charm\d$/.test(s)&&c.equipment[s]).length;
     return '<div class="insmeta">TALISMAN</div><h2 class="institle">'+esc(itemFor(c,'seal')?tname(itemFor(c,'seal')):'Seal & Charms')+'</h2>'+tid(itemFor(c,'seal'))+sealBoxHtml(c,b)+(itemFor(c,'seal')?'<div class="insdelete"><span>Seal gone in game?</span>'+flameButton(itemFor(c,'seal').id,{name:itemFor(c,'seal').name})+'</div>':'')
+      +charmPlanHtml(c,b,{compact:true})
       +'<div class="insaction"><div class="eyebrow">Next</div><strong>Review your Charms</strong><p>'+n+' Charm'+(n===1?'':'s')+' recorded'+(b?.lockedSlots?.length?', '+b.lockedSlots.length+' of the guide’s locked until your Seal has room':'')+'.</p><button type="button" class="primary" data-action="dash-tab" data-id="talisman">Open Talisman →</button></div>';
   }
   if(sel.slot==='offhand'&&b?.offhandLock){
@@ -664,7 +754,7 @@ function renderDashboard(){
     +'<div class="armgrid"><div class="armcenter">'+frame+'</div><aside class="inspector" id="armInspector" aria-label="Selected slot">'+inspectorHtml(c,b,sel)+'</aside></div>'
     +'<div class="phonequeue">'+queueHtml(c,b,tasks,sel)+'</div>'
     +(alerts?'<div class="armalerts">'+alerts+'</div>':'')
-    +tabs+'<div class="four">'+panel('Missing & Upgrades','Highest impact first',stashUpgradesHtml(c,b)+(q.length?needFiltersHtml(counts):'')+(queueBody||'<div class="empty">'+(Object.keys(b?.slots||{}).length?'No open targets.':'Equipment targets have not been imported for this variant.')+'</div>')+offhandLockedHtml(b),'needs')+panel('Character Stats','Snapshot and progression',stats+'<p class="muted" style="font-size:.73rem">Stats snapshot: '+esc(c.statsSnapshot||'not recorded')+'</p>','stats')+panel('Equipped Gear','Equipment and jewelry in priority order',handsBoxHtml(c,b)+gear.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'gear')).join('')||'<div class="empty">No equipped gear.'+(EDITION==='portable'?'':' '+button('Scan equipped gear','scan-gear',c.id,'quiet small'))+'</div>','gear')+panel('Talisman','Seal and Charms in priority order',sealBoxHtml(c,b)+(talisman.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'talisman')).join('')||'<div class="empty">No Talisman recorded.</div>')+lockedCharmsHtml(b),'talisman')+'</div><section class="dashtab dashfarm sectionbox'+(dashTab==='farm'?' on':'')+'" data-tab="farm"><div class="eyebrow">FARMING GUIDE</div><h2>Where to find what you need</h2>'+farmHtml(c,b)+'</section><div class="dashtab dashbuild'+(dashTab==='build'?' on':'')+'" data-tab="build">'+fitPanel(c)+notice+'<section class="sectionbox"><h2>Build source & state</h2><p>'+esc(b?.sourceStatus||'No build source recorded')+'</p><div class="toolbar">'+button('Switch build','switch-build',c.id,'secondary')+button('Edit Build Targets','edit-build',b?.id||'','secondary')+button('Refresh Build','refresh-build',b?.id||'','quiet')+'</div></section>'+progressionSummary(c)+dashboardExtras(c,b)+'</div></div>';
+    +tabs+'<div class="four">'+panel('Missing & Upgrades','Highest impact first',stashUpgradesHtml(c,b)+(q.length?needFiltersHtml(counts):'')+(queueBody||'<div class="empty">'+(Object.keys(b?.slots||{}).length?'No open targets.':'Equipment targets have not been imported for this variant.')+'</div>')+offhandLockedHtml(b),'needs')+panel('Character Stats','Snapshot and progression',stats+'<p class="muted" style="font-size:.73rem">Stats snapshot: '+esc(c.statsSnapshot||'not recorded')+'</p>','stats')+panel('Equipped Gear','Equipment and jewelry in priority order',handsBoxHtml(c,b)+gear.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'gear')).join('')||'<div class="empty">No equipped gear.'+(EDITION==='portable'?'':' '+button('Scan equipped gear','scan-gear',c.id,'quiet small'))+'</div>','gear')+panel('Talisman','Seal and Charms in priority order',sealBoxHtml(c,b)+charmPlanHtml(c,b)+(talisman.map((slot,i)=>/^charm/.test(slot)&&itemFor(c,slot)?'<div class="charmwrap">'+entryHtml(itemFor(c,slot),slot,b,i+1,'talisman')+charmActsHtml(itemFor(c,slot),true)+'</div>':entryHtml(itemFor(c,slot),slot,b,i+1,'talisman')).join('')||'<div class="empty">No Talisman recorded.</div>')+stashCharmsHtml(c,b)+lockedCharmsHtml(b),'talisman')+'</div><section class="dashtab dashfarm sectionbox'+(dashTab==='farm'?' on':'')+'" data-tab="farm"><div class="eyebrow">FARMING GUIDE</div><h2>Where to find what you need</h2>'+farmHtml(c,b)+'</section><div class="dashtab dashbuild'+(dashTab==='build'?' on':'')+'" data-tab="build">'+fitPanel(c)+notice+'<section class="sectionbox"><h2>Build source & state</h2><p>'+esc(b?.sourceStatus||'No build source recorded')+'</p><div class="toolbar">'+button('Switch build','switch-build',c.id,'secondary')+button('Edit Build Targets','edit-build',b?.id||'','secondary')+button('Refresh Build','refresh-build',b?.id||'','quiet')+'</div></section>'+progressionSummary(c)+dashboardExtras(c,b)+'</div></div>';
 }
 // ----- Removing items: one at a time (Remove on each row and in the item view), or several with Select.
 // Nothing is lost by accident: Undo on the toast puts them back exactly (photos too), and the last
@@ -1876,7 +1966,7 @@ function scanGrade(){
     +(target?'<details class="dcard dmore"><summary>Full rolls and ranges</summary><div class="dcardbody"><p class="muted small">Graded for <strong>'+esc(b?.name||'no build')+(b?.variantName?' · '+esc(b.variantName):'')+'</strong> · '+esc(slotNames[slot]||slot)+' · guide item: <strong>'+esc(target.name||'any')+'</strong>'+(target.aspect?' with '+esc(target.aspect):'')+'</p><div class="tablewrap"><table class="gradetable"><thead><tr><th></th><th>This item</th><th>Equipped</th></tr></thead><tbody>'+compRows+'</tbody></table></div><div class="tablewrap"><table class="gradetable"><thead><tr><th>Guide affix</th><th>Guide value</th><th>This item<small>'+esc(it.name||'')+'</small></th><th>Equipped<small>'+esc(current?.name||'nothing equipped')+'</small></th></tr></thead><tbody>'+affixRows+'</tbody></table></div>'+(extras?'<p class="muted">Not used by the guide:</p><ul class="compactlist">'+extras+'</ul>':'')+'</div></details>':'')
     +(target?'<details class="dcard dmore"><summary>'+(equippedMatches(it,target)?'This is the guide’s item · next steps':'How to get the guide’s item')+'</summary><div class="dcardbody">'+acquisitionHtml(c,b,slot,equippedMatches(it,target)?it:current)+'</div></details>':'')
     +'<details class="dcard dmore"><summary>Other uses before salvage</summary><div class="dcardbody">'+usesHtml(it)+'</div></details>';
-  scanStep(3,'Compare '+(slotNames[slot]||'item').toLowerCase(),steps+decisionHtml({cand:it,current,target,slot,b,upg:verdictOf,g,gc,origin:(rescan?'Re-scan of a saved item':strongMatch?'Possible duplicate of a saved item':'Scanned drop')+(it.rarity?' · '+it.rarity:''),candLabel:'Scanned',actions,consequence,gaps,picker:ringPicker,before:(strongMatch?'':sameNameHtml(it,{exclude:rescan?.id}))+matchHtml,side,after:more}));
+  scanStep(3,'Compare '+(slotNames[slot]||'item').toLowerCase(),steps+decisionHtml({cand:it,current,target,slot,b,upg:verdictOf,g,gc,origin:(rescan?'Re-scan of a saved item':strongMatch?'Possible duplicate of a saved item':'Scanned drop')+(it.rarity?' · '+it.rarity:''),candLabel:'Scanned',actions,consequence,gaps,picker:ringPicker,before:charmAdviceHtml(it,c,b)+(strongMatch?'':sameNameHtml(it,{exclude:rescan?.id}))+matchHtml,side,after:more}));
   document.querySelectorAll('[data-scan-edit]').forEach(b=>b.onclick=scanVerify);
   document.querySelectorAll('[data-scan-prevto]').forEach(sel=>sel.onchange=()=>{scanPrevTo=sel.value;document.querySelectorAll('[data-scan-prevto]').forEach(o=>{o.value=sel.value})});
   document.querySelectorAll('[data-ring-pick]').forEach(btn=>btn.onclick=()=>{if(btn.dataset.ringPick===slot)return;const m=$('modal'),top=m.scrollTop;scan.ringLocked=true;it.slot=btn.dataset.ringPick;scanGrade();$('modal').scrollTop=top});
@@ -1902,7 +1992,7 @@ function scanGrade(){
     const record=scanRecord();
     record.location=action==='equip'?'stash':action;record.ownerCharacterId=action==='equip'?c.id:null;
     state=addItem(state,record);const saved=state.items.at(-1);
-    if(action==='equip'){try{state=equipItem(state,c.id,saved.id,saved.slot,{previous:scanPrevTo,stashTab:openTab(sharedStashItems(state.items,c))})}catch(error){state.items=state.items.filter(i=>i.id!==saved.id);toast(error.message);return}}
+    if(action==='equip'){try{const same=talSameNameWorn(c,saved,state.items);state=equipItem(state,c.id,saved.id,same?same.slot:saved.slot,{previous:scanPrevTo,stashTab:openTab(sharedStashItems(state.items,c))})}catch(error){state.items=state.items.filter(i=>i.id!==saved.id);toast(error.message);return}}
     else state.history.push({id:crypto.randomUUID(),at:new Date().toISOString(),type:'item_'+action,itemId:saved.id,characterId:c?.id||null,note:record.name+(g?.score!=null?' · scored '+g.score:'')});
     await afterScanSave(action==='equip'?record.name+' equipped on '+c.name+(current?'. '+tfull(current)+(scanPrevTo==='salvaged'?' marked salvaged':' moved to the stash'):'')+'.':record.name+' '+(action==='stash'?'kept in stash':action==='salvaged'?'marked salvaged':'ignored')+'.',null,action==='equip'?'dashboard':'inventory');
   });
@@ -2159,15 +2249,15 @@ function triageCardHtml(r){
     +(r.general.standouts?.length?'<div class="tstats" aria-label="Standout stats">'+(r.strongStats?'<span class="tstatlabel">Strong stats</span>':'')+r.general.standouts.map(st=>'<span class="tstat'+(st.greaterAffix?' ga':'')+(st.played?.length?' main':'')+'">'+esc(describeStat(st))+'</span>').join('')+'</div>':'')
     +(it.setAspect?setAspectHtml(it,bulk?.merge?null:char(),{compact:true}):'')
     +sameNameHtml(it,{exclude:r.duplicate?.id||r.existing?.id})
-    +'<ul class="tfits">'+fits+'</ul>'+(r.worn||bulk?.gear?'':upgradeHtml(r.upgrade,{compact:true,who:char()?.name||''}))+(!bulk?.gear&&r.reasons.filter(x=>!/^Strong stats:/.test(x)).length?'<ul class="treasons">'+r.reasons.filter(x=>!/^Strong stats:/.test(x)).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')
+    +'<ul class="tfits">'+fits+'</ul>'+(r.worn||bulk?.gear?'':upgradeHtml(r.upgrade,{compact:true,who:char()?.name||''})+(merge?'':charmAdviceHtml(r.item,char(),char()?build(char()):null)))+(!bulk?.gear&&r.reasons.filter(x=>!/^Strong stats:/.test(x)).length?'<ul class="treasons">'+r.reasons.filter(x=>!/^Strong stats:/.test(x)).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')
     +equipNoteHtml(r)
     +(bulk?.gear?'</article>':'<div class="tdecide'+(r.canEquip?' four':'')+'" role="group" aria-label="Decision for '+esc(it.name+(talIdentityText(it)?', '+talIdentityText(it):''))+'">'+[['keep','Keep'],...(r.canEquip?[['equip','Equip']]:[]),['salvage','Salvage'],['skip','Skip']].map(([k,l])=>'<button type="button" class="'+(d===k?'on ':'')+'td-'+k+'" data-bulk-decide="'+esc(r.entry.id)+'|'+k+'" aria-pressed="'+(d===k)+'">'+l+'</button>').join('')+'</div></article>');
 }
 // Equip in a bulk scan: which slot each item picked to equip takes, and what it replaces
 let bulkEquip=new Map();
 function planBulkEquip(list,c){
-  const picks=list.filter(r=>r.entry.decision==='equip').map(r=>({key:r.entry.id,slot:(r.duplicate||r.item).slot,itemId:r.duplicate?.id||null}));
-  bulkEquip=new Map(assignEquipSlots(c,picks,{charmSlots:charmSlotsFor(talLimits(c))}).map(a=>[a.key,a]));
+  const picks=list.filter(r=>r.entry.decision==='equip').map(r=>({key:r.entry.id,slot:(r.duplicate||r.item).slot,itemId:r.duplicate?.id||null,name:(r.duplicate||r.item).name}));
+  bulkEquip=new Map(assignEquipSlots(c,picks,{charmSlots:charmSlotsFor(talLimits(c)),items:state.items}).map(a=>[a.key,a]));
 }
 // A scanned Charm/Seal whose name you already have: list the saved copies with their affixes so it's clear which is which
 function sameNameHtml(item,{exclude=null}={}){
@@ -2531,6 +2621,9 @@ document.addEventListener('click',async event=>{
     else if(action==='rescan-item')scanDialog(id);
     else if(action==='revert-item'){const it=state.items.find(i=>i.id===id);state=revertItemUpgrade(state,id);await save();itemDetail(id);render();toast(it.name+' is back to the version before its last update.')}
     else if(action==='remove-item')await removeWithUndo([id]);
+    else if(action==='charm-stash')await stashCharm(id);
+    else if(action==='charm-equip')await equipCharm(id);
+    else if(action==='apply-charm-plan')await applyCharmPlan();
     else if(action==='stash-select'){stashSelect=new Set();render()}
     else if(action==='stash-select-done'){stashSelect=null;render()}
     else if(action==='stash-select-all'){const ids=[...document.querySelectorAll('[data-stash-pick]')].map(x=>x.dataset.stashPick);stashSelect=stashSelect&&stashSelect.size===ids.length?new Set():new Set(ids);render()}

@@ -18,7 +18,7 @@ export function equipFamily(slot){
  * taken in this batch. Two picks for one single slot: the first gets it, the later one gets slot null.
  * Returns [{key, slot, replaces}] where replaces is the item id now in that slot (null when empty).
  */
-export function assignEquipSlots(character,picks,{charmSlots=null}={}){
+export function assignEquipSlots(character,picks,{charmSlots=null,items=null}={}){
   const equipment=character?.equipment||{},taken=new Set(),out=[];
   for(const p of picks){
     // charmSlots: the Charm slots the equipped Seal opens (src/talisman.mjs); default all six
@@ -28,8 +28,11 @@ export function assignEquipSlots(character,picks,{charmSlots=null}={}){
     if(family.length===1)slot=family[0];
     else if(family.length){
       const already=family.find(s=>p.itemId&&equipment[s]===p.itemId);
+      // A Charm with the same name as one worn replaces that one: the game never allows both
+      const nk=n=>String(n||'').toLowerCase().replace(/\s+/g,' ').trim();
+      const sameName=fam===CHARM_FAMILY&&p.name&&items?family.find(s=>equipment[s]&&nk(items.find(i=>i.id===equipment[s])?.name)===nk(p.name)):null;
       const preferred=family.includes(p.slot)&&!equipment[p.slot]?p.slot:null;
-      slot=already||preferred||family.find(s=>!equipment[s])||(family.includes(p.slot)?p.slot:family[0]);
+      slot=already||sameName||preferred||family.find(s=>!equipment[s])||(family.includes(p.slot)?p.slot:family[0]);
     }
     if(slot)taken.add(slot);
     const current=slot?equipment[slot]||null:null;

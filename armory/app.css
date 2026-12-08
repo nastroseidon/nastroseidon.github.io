@@ -943,3 +943,35 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .stashsort .sortdir{padding:8px 11px;font-size:.8rem;white-space:nowrap}
 .list>.listgroup{margin:8px 0 0}
 @media(max-width:700px){.stashsort select{flex:1 1 150px}.stashsort .sortdir{flex:0 0 auto}}
+/* 0.45.0 Best Charms right now: plan box, set chips, Charm actions (Stash / Equip / Scrap) */
+.charmplan{border:1px solid var(--line2);border-left:3px solid var(--gold);background:linear-gradient(110deg,#1b1513,#0f0c0c);padding:12px 13px;margin:0 0 10px;display:grid;gap:6px}
+.charmplan.better{border-left-color:var(--green);box-shadow:0 0 0 1px #8fd19e22 inset}
+.charmplan .cphead{font:600 1rem var(--serif);color:var(--gold2)}
+.charmplan.better .cphead{color:var(--green)}
+.charmplan .cpsub{color:var(--muted);font-size:.78rem}
+.setchips{display:flex;flex-wrap:wrap;gap:5px}
+.setchip{font-size:.72rem;padding:2px 7px;border:1px solid var(--line2);color:var(--muted);background:#0a0808}
+.setchip b{color:var(--text);font-weight:600}
+.setchip.on{border-color:#5e8b68;color:var(--green)}
+.setchip.wanted{border-style:dashed}
+.setchip.wanted.on{border-style:solid}
+.planlist{margin:2px 0 0;padding-left:20px;display:grid;gap:5px;font-size:.82rem;color:#ddd3cc}
+.planlist li::marker{color:var(--gold)}
+.settiers summary{cursor:pointer;color:var(--gold2);font-size:.8rem}
+.settier{margin:8px 0 0;font-size:.78rem}.settier ul{margin:4px 0 0;padding-left:0;list-style:none;display:grid;gap:3px}
+.settier li{color:var(--muted);padding-left:6px;border-left:2px solid var(--line2)}
+.settier li.on{color:var(--text);border-left-color:var(--green)}
+.settier li b{display:inline-block;min-width:16px;color:var(--gold2)}
+.charmwrap{display:grid;gap:0}
+.charmacts{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap;padding:6px 8px;border:1px solid #6a4c43;border-top:0;background:#120d0d}
+.charmacts button{min-height:34px}
+.stashcharms{margin-top:6px;display:grid;gap:7px}
+.charmrow{position:relative;align-items:center}
+.charmrow.inplan{border-color:#5e8b68}
+.charmrow .rowinfo{min-width:0;flex:1}
+.charmrow .charmacts{border:0;background:transparent;padding:0;position:relative;z-index:1}
+.charmadvice{border:1px solid var(--line2);padding:8px 10px;margin:8px 0;font-size:.82rem}
+.charmadvice .upgradetag{color:var(--muted)}
+.charmadvice.up .upgradetag{color:var(--green)}
+.charmadvice p{margin:5px 0 0}
+.stashcharms .charmrow{display:block;text-align:left}.stashcharms .charmrow .charmacts{display:flex;justify-content:flex-end;margin-top:8px}
