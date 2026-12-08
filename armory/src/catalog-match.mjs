@@ -34,21 +34,59 @@ export function searchItems(catalog,query,{classIndex=null,slot=null,limit=20}={
 
 const slotFamily=s=>String(s||'').replace(/\d+$/,'');
 
-/** Best catalog item for a scanned name; null when nothing is close enough. */
-export function matchItemName(catalog,name,{classIndex=null,slot=null,itemType=null,threshold=0.82}={}){
+// OCR mixes up a few glyphs in the all-caps item titles (0/O, 1/l/I, rn/m, vv/w, 5/S). Fold them the same way on
+// both sides before comparing, so "BL00D M00N BREECHES" and "Arnulet of Dark Ornens" still find their item.
+const ocrFold=s=>norm(s).replace(/0/g,'o').replace(/[1|!]/g,'l').replace(/rn/g,'m').replace(/vv/g,'w').replace(/5/g,'s');
+const RARITY_TAIL=/\s+(?:(?:ancestral|sacred)\s+)?(?:unique|mythic|legendary|set|rare|magic)\b.*$/i;
+/** The title alone: no "(Crucible)" style tag, and no "Unique Helm" type line run onto the name. */
+export function titleOnly(name){
+  const t=String(name||'').replace(/\([^)]*\)/g,' ').replace(/\s+/g,' ').trim();
+  const cut=t.replace(RARITY_TAIL,'').trim();
+  return cut&&cut.split(' ').length>=1?cut:t;
+}
+const PLAIN_RARITY=/^(legendary|rare|magic|common)$/i;
+/** Only Unique, Mythic and Set items are in the item list; legendaries and rares have no fixed affixes. */
+export function catalogRarity(rarity){return /unique|mythic|set/i.test(rarity||'')}
+/** Name score 0..1 for a scanned title against a catalog name: whole name, title alone, OCR-folded. */
+function nameScore(read,itemName){
+  const a=titleOnly(read),b=titleOnly(itemName);
+  const whole=similarity(read,itemName);
+  let s=Math.max(whole,similarity(a,b)-0.005,similarity(ocrFold(a),ocrFold(b))-0.01);
+  // A title that wrapped onto two lines can come back as its first line only ("Ahavarion, Spear of"):
+  // a read of 2+ words / 8+ letters that starts the catalog name counts as a strong (not perfect) match
+  const fa=ocrFold(a),fb=ocrFold(b);
+  if(s<0.86&&fa.length>=8&&fa.split(' ').length>=2&&fb.length>fa.length){
+    const head=fb.slice(0,fa.length);
+    if(fb[fa.length]===' '&&similarity(fa,head)>=0.9)s=Math.max(s,0.86);
+  }
+  return s;
+}
+
+/**
+ * Best catalog item for a scanned name; null when nothing is close enough. rarity: what the tooltip says;
+ * a plain Legendary / Rare is never a catalog item, so for those only an exact name counts (a misread rarity).
+ */
+export function matchItemName(catalog,name,{classIndex=null,slot=null,itemType=null,rarity=null,threshold=0.82}={}){
   if(!catalog||!norm(name))return null;
+  if(rarity&&PLAIN_RARITY.test(rarity))threshold=Math.max(threshold,0.97);
   // One unique can exist on several weapon types (Insight: Staff, Bow, Two-Handed Scythe…): prefer the type that was read
   const readType=itemType?resolveTypeName(catalog,itemType):null;
-  let best=null;
+  let best=null,second=null;
   for(const item of catalog.items||[]){
-    let s=similarity(name,item.name);
+    let s=nameScore(name,item.name);
     if(s<threshold-0.1)continue;
     if(!usable(item.cls,classIndex))s-=0.05;
     if(slot&&slotFamily(item.slot)===slotFamily(slot))s+=0.02;
     if(readType&&norm(item.typeName)===norm(readType))s+=0.01;
-    if(!best||s>best.score)best={item,score:s};
+    // "Azurewrath" and "Azurewrath (Crucible)" are the same title: only a different title is a rival
+    const differs=other=>norm(titleOnly(other.item.name))!==norm(titleOnly(item.name));
+    if(!best||s>best.score){if(best&&differs(best))second=best;best={item,score:s}}
+    else if(differs(best)&&(!second||s>second.score))second={item,score:s};
   }
-  return best&&best.score>=threshold?{...best.item,matchScore:Math.min(1,Math.round(best.score*100)/100)}:null;
+  if(!best||best.score<threshold)return null;
+  // Two different items about as close (a short or wrapped title): don't guess
+  if(best.score<0.95&&second&&best.score-second.score<0.04)return null;
+  return {...best.item,matchScore:Math.min(1,Math.round(best.score*100)/100)};
 }
 
 /** Catalog types for a slot (for the item type dropdown). */
@@ -168,22 +206,32 @@ export function resolveTypeName(catalog,itemType){
  * When the name is too damaged to match on its own, use what the tooltip's type line says
  * (e.g. "Unique Pants") to narrow the candidates, then compare words.
  */
-export function identifyItem(catalog,{name,rarity,itemType,slot,classIndex=null,affixes=[]}={}){
-  if(!catalog||!/unique|mythic/i.test(rarity||''))return null;
+export function identifyItem(catalog,{name,rarity,itemType,slot,classIndex=null,affixes=[],power=null}={}){
+  if(!catalog)return null;
+  // Legendaries and rares are never in the list. An unread rarity ("Unknown") can still be a unique: then only
+  // its fixed affixes or its unique power can identify it, not a loose name.
+  const known=/unique|mythic/i.test(rarity||''),unknown=!rarity||/^unknown$/i.test(rarity);
+  if(!known&&!unknown)return null;
   if(/^unidentified item$/i.test(name||''))name='';
   const fam=slotFamily(slot),typeName=resolveTypeName(catalog,itemType);
-  const pool=(catalog.items||[]).filter(i=>i.rarity.toLowerCase()===String(rarity).toLowerCase()&&usable(i.cls,classIndex)&&(typeName?norm(i.typeName)===norm(typeName):slotFamily(i.slot)===fam));
+  const pool=(catalog.items||[]).filter(i=>/unique|mythic/i.test(i.rarity)&&(!known||i.rarity.toLowerCase()===String(rarity).toLowerCase())&&usable(i.cls,classIndex)&&(typeName?norm(i.typeName)===norm(typeName):!fam||slotFamily(i.slot)===fam));
   if(!pool.length)return null;
-  const words=norm(name).split(' ').filter(w=>w.length>=3);
-  const score=i=>{if(!words.length)return 0;const target=norm(i.name).split(' ').filter(w=>w.length>=3);if(!target.length)return 0;
+  const words=ocrFold(titleOnly(name)).split(' ').filter(w=>w.length>=3);
+  const score=i=>{if(!words.length)return 0;const target=ocrFold(titleOnly(i.name)).split(' ').filter(w=>w.length>=3);if(!target.length)return 0;
     return target.reduce((sum,t)=>sum+Math.max(0,...words.map(w=>similarity(w,t))),0)/target.length};
   // Fixed affixes are a fingerprint: when the title wasn't read, the unique whose own affixes are on the item
   const read=(affixes||[]).map(a=>a?.name).filter(Boolean);
   const prints=i=>{const fixed=(i.fixed||[]).map(k=>catalog.affixes?.[k]?.label).filter(Boolean);if(fixed.length<2||!read.length)return 0;
     return fixed.filter(l=>read.some(r=>similarity(r,l)>=0.8)).length/fixed.length};
-  const ranked=pool.map(i=>{const n=Math.max(score(i),name?similarity(name,i.name):0),f=prints(i);return {i,s:Math.max(n,f*0.9),by:f*0.9>n?'fixed affixes':'type line'}}).sort((a,b)=>b.s-a.s);
+  // So is the unique power: its sentence is the same on every copy (numbers aside)
+  const powerText=[power?.description,...(affixes||[]).filter(a=>a?.name&&a.name.split(' ').length>6).map(a=>a.name)].filter(Boolean).join(' ');
+  const powerPrint=i=>i.power&&powerText&&powerText.split(' ').length>=6?textSimilarity(powerText,i.power):0;
+  const ranked=pool.map(i=>{
+    const n=known?Math.max(score(i),name?nameScore(name,i.name):0):0,f=prints(i)*0.9,p=powerPrint(i)>=0.7?Math.min(0.95,powerPrint(i)):0;
+    const s=Math.max(n,f,p);return {i,s,by:s===n?'type line':s===f?'fixed affixes':'unique power'};
+  }).sort((a,b)=>b.s-a.s);
   const [best,second]=ranked;
-  if(best.s>=0.6&&(!second||best.s-second.s>=0.15))return {...best.i,matchScore:Math.round(best.s*100)/100,matchedBy:best.by};
+  if(best.s>=0.6&&(!second||norm(titleOnly(second.i.name))===norm(titleOnly(best.i.name))||best.s-second.s>=0.15))return {...best.i,matchScore:Math.round(best.s*100)/100,matchedBy:best.by};
   return null;
 }
 
@@ -294,6 +342,15 @@ export function snapToTypePool(item,catalog,{classIndex=null}={}){
   if(typeName)out.itemType=typeName;
   const type=typeName?typeByName(catalog,typeName,out.slot):null;
   const pool=type?affixChoices(catalog,type.type,classIndex):[];
+  // A unique that wasn't matched still carries its own fixed affixes, which the legendary pool may not list
+  // (Stealth's Movement Speed, Insight's All Stats): allow every fixed affix uniques of this type have, and
+  // don't flag them as impossible.
+  const unique=/unique|mythic/i.test(out.rarity||'');
+  if(unique&&type){
+    const extra=new Set();
+    for(const i of catalog.items||[])if(i.type===type.type)for(const k of [...(i.fixed||[]),...(i.implicits||[])]){const l=catalog.affixes?.[k]?.label;if(l)extra.add(l)}
+    for(const l of extra)if(!pool.includes(l))pool.push(l);
+  }
   out.affixes=joinHoradricLines(out.affixes||[],catalog).map(a=>{
     if(a.kind==='temper'||a.fixed)return a;
     a=cleanRangeTail(a);
@@ -302,7 +359,7 @@ export function snapToTypePool(item,catalog,{classIndex=null}={}){
     if(!a.horadric&&a.name?.includes(': ')){const set=a.name.split(': ')[0];if(horadricSetNames(catalog).includes(set))a={...a,horadric:set,kind:'horadric'}}
     // Quality upgrades push a value a little past its max (+31 Essence Regeneration +[30]), so only a big overshoot is suspicious
     const outOfRange=a.value!=null&&a.min!=null&&a.max!=null&&(a.value<a.min||a.value>a.max*1.25);
-    const unknown=pool.length&&a.name&&!pool.includes(a.name);
+    const unknown=!unique&&pool.length&&a.name&&!pool.includes(a.name);
     return outOfRange||unknown?{...a,check:outOfRange?'value outside its range':'not an affix this item type can roll'}:a;
   });
   if(out.affixes.some(a=>a.horadric))out.horadric=true;

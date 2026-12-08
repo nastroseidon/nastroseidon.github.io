@@ -125,6 +125,7 @@ table.gradetable{width:100%;border-collapse:collapse;font-size:.86rem}
 @media (max-width:560px){.acqlist{grid-template-columns:1fr}.acqlist dd{margin-bottom:6px}}
 .catalogbadge{background:rgba(214,168,79,.1);border:1px solid rgba(214,168,79,.4);border-radius:8px;padding:7px 10px;font-size:.88rem}
 .catalogbadge.none{background:transparent;border-style:dashed;color:var(--muted,#9a927f)}
+.catalogbadge.plain{background:transparent;border-color:rgba(154,146,127,.35);color:var(--muted,#9a927f)}
 .fixedaffix input[data-f="name"]{opacity:.85;font-weight:600}
 .fixedtag{display:inline-block;margin-left:4px;font-size:.68rem;text-transform:uppercase;letter-spacing:.05em;color:#d6a84f}
 .field.inline{display:flex;align-items:center;gap:8px;max-width:260px}

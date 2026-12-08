@@ -3,6 +3,7 @@
 // Pure functions (browser + Node). This is a build-fit checklist score, not a damage calculation.
 import {textSimilarity} from './item-ocr.mjs';
 import {SEASON_RULES} from './season-rules.mjs';
+import {similarity} from './catalog-match.mjs';
 
 // ---------------------------------------------------------------- affix name matching
 const SYNONYMS=[
@@ -61,7 +62,10 @@ function baseName(s){const w=nameKey(s).split(' ');while(w.length>1&&NAME_TAIL.h
 export function isNamedItem(item,targetName){
   if(!item||!targetName)return false;
   const names=[item.name,item.catalogMatch?.name].filter(Boolean);
-  return names.some(n=>sameItemName(n,targetName)||baseName(n)===baseName(targetName));
+  if(names.some(n=>sameItemName(n,targetName)||baseName(n)===baseName(targetName)))return true;
+  // A title the scan misread and the game data didn't match ("STEAITH", "Harlequin Crest Unique Helm"): a close
+  // name still counts, so a reading slip doesn't cost the 30 "Correct unique" points
+  return !item.catalogMatch&&Boolean(item.name)&&similarity(baseName(item.name),baseName(targetName))>=0.85;
 }
 
 /** Does the item's power match the target aspect / unique power? */

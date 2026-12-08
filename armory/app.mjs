@@ -21,7 +21,7 @@ import {compareVersions,updateInfo} from './src/updates.mjs';
 import {importSavedGuide} from './src/importers/guide-pages.mjs';
 import {isExtensionExport,readExtensionExport} from './src/importers/extension-export.mjs';
 import {apiSummary,usageRecord,fundingRecord,money,PRICES_CHECKED} from './src/api-usage.mjs';
-import {searchItems,matchItemName,identifyItem,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,horadricSetNames} from './src/catalog-match.mjs';
+import {searchItems,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,horadricSetNames} from './src/catalog-match.mjs';
 
 const $=id=>document.getElementById(id);
 // Editions: 'server' (local Node server on the Mac), 'portable' (single file, no server), 'web' (GitHub Pages / home screen app)
@@ -1121,11 +1121,13 @@ const DECISION={upgrade:['Equip now','good'],afterCrafting:['Upgrade after craft
 const numOf=v=>{const n=Number(String(v??'').replace(/[^\d.\-]/g,''));return v==null||v===''||!Number.isFinite(n)?null:n};
 const affixVal=a=>a?(a.value==null||a.value===''?'not read':String(a.value)+(a.unit&&a.unit!=='flat'?a.unit:'')):'—';
 // What the scan could not read: shown as unread, never as missing, and the verdict is marked provisional
-function evidenceGaps(it,target){
+function evidenceGaps(it,target,{scanned=false}={}){
   const unread=(it?.affixes||[]).filter(a=>a.kind!=='temper'&&a.kind!=='implicit'&&(a.value==null||a.value==='')).length;
   const few=(it?.affixes||[]).filter(a=>a.kind!=='temper').length<2;
   const noPower=Boolean(target?.aspect&&!['Unique','Mythic'].includes(target.rarity)&&/legendary/i.test(it?.rarity||'')&&!it?.power?.name);
-  const parts=[unread?unread+' affix value'+(unread===1?' wasn’t':'s weren’t')+' read':null,few?'fewer than 2 affixes recorded':null,noPower?'no aspect text read':null].filter(Boolean);
+  // A unique not matched to the game's item list: its fixed affixes aren't marked or ranged yet
+  const unmatched=Boolean(scanned&&itemCatalog&&/unique|mythic/i.test(it?.rarity||'')&&!it?.catalogMatch&&!it?.catalogKey);
+  const parts=[unread?unread+' affix value'+(unread===1?' wasn’t':'s weren’t')+' read':null,few?'fewer than 2 affixes recorded':null,noPower?'no aspect text read':null,unmatched?'unique not matched to a game item (pick its name in Edit scanned values)':null].filter(Boolean);
   return parts.length?parts:null;
 }
 function changeTableHtml(cand,cur,target,g,gc){
@@ -1447,9 +1449,9 @@ async function phonePanel(start){
 function scanDefaultSlot(){const b=build();return Object.keys(b?.slots||{}).find(s=>slotNames[s])||'helm'}
 /** Match a scanned item to the game's item list: fixed affixes, slot, rarity and power come from the game data. */
 function withCatalog(item){
-  if(!itemCatalog||!item?.name)return item;
+  if(!itemCatalog||!item?.name&&!item?.affixes?.length)return item;
   const ci=scanClassIndex();
-  const entry=matchItemName(itemCatalog,item.name,{classIndex:ci,slot:item.slot,itemType:item.itemType})||identifyItem(itemCatalog,{name:item.name,rarity:item.rarity,itemType:item.itemType,slot:item.slot,classIndex:ci,affixes:item.affixes});
+  const entry=matchItemName(itemCatalog,item.name,{classIndex:ci,slot:item.slot,itemType:item.itemType,rarity:item.rarity})||identifyItem(itemCatalog,{name:item.name,rarity:item.rarity,itemType:item.itemType,slot:item.slot,classIndex:ci,affixes:item.affixes,power:item.power});
   if(entry)return applyCatalogItem(item,entry,itemCatalog,{classIndex:ci});
   // No catalog item (legendaries, rares): snap the type line and the affix names to that type's pool
   return snapToTypePool(item,itemCatalog,{classIndex:ci});
@@ -1464,7 +1466,14 @@ function engineNote(){
 function catalogBadge(it){
   if(!itemCatalog)return '';
   const m=it.catalogMatch;
-  if(!m)return '<p class="catalogbadge none">'+(it.name?'Not matched to a game item. Pick the name from the list to fill in its fixed affixes.':'Start typing the item name and pick it from the list.')+'</p>';
+  if(!m){
+    if(!it.name)return '<p class="catalogbadge none">Start typing the item name and pick it from the list.</p>';
+    const kind=[it.rarity,it.itemType].filter(r=>r&&!/^unknown$/i.test(r)).join(' ');
+    // Legendaries and rares have no fixed affixes: there is nothing to look up, and every affix is on the photo
+    if(it.rarity&&!/^unknown$/i.test(it.rarity)&&!catalogRarity(it.rarity))return '<p class="catalogbadge plain">'+esc(kind||it.rarity)+(it.horadric||(it.affixes||[]).some(a=>a.kind==='horadric')?' (Horadric)':'')+': no fixed affixes to look up. '+esc(it.rarity)+' items roll all their affixes, so every affix is read from the photo and graded as read.</p>';
+    if(!it.rarity||/^unknown$/i.test(it.rarity))return '<p class="catalogbadge none">Rarity not read. Set it below: only Unique, Mythic and Set items have fixed affixes to look up.</p>';
+    return '<p class="catalogbadge none">Not matched to a game '+esc(it.rarity)+' item yet. Pick the name from the list to mark its fixed affixes and fill their ranges. Until then the affixes are graded as read, and the grade is marked provisional.</p>';
+  }
   const random=Math.max(0,m.affixCount-m.fixed.length);
   return '<p class="catalogbadge">✓ Game item: <strong>'+esc(m.name)+'</strong> · '+esc(it.rarity)+' '+esc(it.itemType||'')+' · '+(m.fixed.length?m.fixed.length+' fixed affix'+(m.fixed.length>1?'es':'')+' + ':'')+random+' random'+(m.lootSource?' · '+(m.lootSource==='world'?'world drop':esc(m.lootSource)+' loot table'):'')+(m.score!=null&&m.score<1?' <small>(name matched '+Math.round(m.score*100)+'%)</small>':'')+'</p>';
 }
@@ -1576,6 +1585,8 @@ function scanVerify(){
   $('addAffix').onclick=()=>{readVerifyForm();scan.item.affixes.push({name:'',value:null,unit:'flat',kind:'base'});scanVerify();setTimeout(()=>{const rows=document.querySelectorAll('[data-affix-row] [data-f="name"]');rows[rows.length-1]?.focus()},0)};
   f.querySelectorAll('[data-remove-affix]').forEach(b=>b.onclick=()=>{readVerifyForm();scan.item.affixes.splice(Number(b.dataset.removeAffix),1);scanVerify()});
   f.elements.slot.onchange=()=>{readVerifyForm();scanVerify()};
+  // A new rarity changes what can be looked up: try the item list again for a unique, else just redraw the note
+  f.elements.rarity.onchange=()=>{readVerifyForm();if(!scan.item.catalogMatch&&catalogRarity(scan.item.rarity))scan.item=withCatalog(scan.item);scanVerify()};
   if(f.elements.itemType?.tagName==='SELECT')f.elements.itemType.onchange=()=>{readVerifyForm();scanVerify()};
   const nameInput=f.elements.name,ci=scanClassIndex();
   if(itemCatalog)attachPicker(nameInput,{search:q=>searchItems(itemCatalog,q,{classIndex:ci,slot:scan.item.slot,limit:25}).map(i=>({value:i.name,note:i.rarity+' '+i.typeName})),strict:false});
@@ -1586,7 +1597,7 @@ function scanVerify(){
   });
   nameInput.addEventListener('change',()=>{
     if(!itemCatalog)return;
-    const entry=matchItemName(itemCatalog,nameInput.value,{classIndex:ci,slot:scan.item.slot,itemType:scan.item.itemType,threshold:0.9});
+    const entry=matchItemName(itemCatalog,nameInput.value,{classIndex:ci,slot:scan.item.slot,itemType:scan.item.itemType,rarity:f.elements.rarity?.value,threshold:0.9});
     readVerifyForm();
     if(entry&&entry.key!==scan.item.catalogMatch?.key){scan.item=applyCatalogItem(scan.item,entry,itemCatalog,{classIndex:ci});scanVerify();setTimeout(()=>document.querySelector('[data-affix-row] [data-f="value"]')?.focus(),0)}
     else if(!entry&&scan.item.catalogMatch===undefined)scanVerify();
@@ -1671,7 +1682,7 @@ function scanGrade(){
   }).join('');
   const extras=(g?.extras||[]).map(a=>'<li>'+esc(a.name)+' '+esc(a.value??'')+'</li>').join('');
   const planHtml=plan.steps.length||plan.notReachable?.length?upgradePlanHtml(plan,g?.score,{intro:false}):'';
-  const gaps=evidenceGaps(it,target),verdictOf=upg||{verdict:'unknown',headline:rec.text,reasons:[]};
+  const gaps=evidenceGaps(it,target,{scanned:true}),verdictOf=upg||{verdict:'unknown',headline:rec.text,reasons:[]};
   const good=(upg?upg.verdict==='upgrade':rec.verdict==='replace')&&!strongMatch;
   const actions=(c?'<button type="button" class="'+(good&&!gaps?'primary':'secondary')+'" data-scan-save="equip">Equip '+esc(it.name||'item')+(ringPicker?' as '+esc(slotNames[slot]):'')+'</button>':'')
     +'<button type="button" class="'+(!good&&!gaps&&!strongMatch?'primary':'secondary')+'" data-scan-save="stash">'+(strongMatch?'Keep as a new item':'Keep in stash')+'</button>'
