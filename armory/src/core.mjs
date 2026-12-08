@@ -72,6 +72,15 @@ export function equipItem(state,characterId,itemId,slot,options={}) {
   if(!c||!item)throw new Error('Character or item not found');
   if(!compatibleCharacters(item,[c]).length)throw new Error('Item not compatible with character');
   const previousItemId=c.equipment[slot]||null;
+  // Two Charms with the same name can never be worn together (Nick, 2026-12-08); replacing the copy in this slot is fine
+  if(/^charm\d$/.test(slot)){
+    const nameKey=i=>String(i?.name||'').toLowerCase().replace(/\s+/g,' ').trim();
+    for(const [s,id] of Object.entries(c.equipment||{})){
+      if(!/^charm\d$/.test(s)||s===slot||!id||id===itemId)continue;
+      const other=next.items.find(x=>x.id===id);
+      if(other&&nameKey(other)===nameKey(item))throw new Error(item.name+' is already equipped ('+s.replace('charm','Charm ')+'). Two Charms with the same name can’t be worn together.');
+    }
+  }
   for(const other of next.characters){
     for(const [oldSlot,oldId] of Object.entries(other.equipment||{})){
       if(oldId===itemId){delete other.equipment[oldSlot];other.statsSnapshot='Stale after equipment transfer'}
@@ -83,6 +92,18 @@ export function equipItem(state,characterId,itemId,slot,options={}) {
   }}
   c.equipment[slot]=itemId;c.updatedAt=now();c.statsSnapshot='Stale after equipment change';item.location='equipped';item.ownerCharacterId=characterId;
   next.history.push({id:id(),at:now(),type:'item_equipped',characterId,itemId,slot,previousItemId,previousTo:previousItemId&&previousItemId!==itemId?(options.previous==='salvaged'?'salvaged':'stash'):null});
+  return next;
+}
+/** Take a saved item off a character: it goes back to the stash (options.stashTab when given). */
+export function unequipItem(state,characterId,itemId,options={}){
+  const next=copy(state),c=next.characters.find(x=>x.id===characterId),item=next.items.find(x=>x.id===itemId);
+  if(!c||!item)throw new Error('Character or item not found');
+  const slot=Object.keys(c.equipment||{}).find(s=>c.equipment[s]===itemId);
+  if(!slot)return next;
+  delete c.equipment[slot];c.updatedAt=now();c.statsSnapshot='Stale after equipment change';
+  item.location='stash';item.ownerCharacterId=null;item.updatedAt=now();
+  if(options.stashTab)item.stashTab=Number(options.stashTab);
+  next.history.push({id:id(),at:now(),type:'item_unequipped',characterId,itemId,slot});
   return next;
 }
 export function switchBuild(state,characterId,buildId){

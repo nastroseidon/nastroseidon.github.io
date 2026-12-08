@@ -4,7 +4,7 @@
 // Pure functions (browser + Node). A build-fit checklist score, not a damage calculation.
 import {gradeItem} from './item-grade.mjs';
 import {assessProgression,effectiveBuild} from './core.mjs';
-import {talismanLimits,limitTalisman} from './talisman.mjs';
+import {talismanLimits,limitTalisman,talSetProgress} from './talisman.mjs';
 import {limitHands} from './weapon-hands.mjs';
 
 const CHARM=/^charm\d*$/;
@@ -34,7 +34,7 @@ function charmSlots(slots,character){
  *   components follow gradeItem's shape: {key,label,max,points,detail}; a component with no recorded data is
  *   left out and the score is scaled over the rest, so an empty skill record doesn't count as zero.
  */
-export function characterScore(build,character,items=[],variantId=null){
+export function characterScore(build,character,items=[],variantId=null,{catalog=null}={}){
   const b=variantBuild(build,variantId,character,items);
   if(!b||!character)return null;
   const slots=b.slots||{},comps=[];
@@ -61,6 +61,9 @@ export function characterScore(build,character,items=[],variantId=null){
   if(expected&&have!=null){
     comps.push({key:'paragon',label:'Paragon',max:15,points:15*Math.min(1,have/expected),detail:have+' of '+expected+' points'+(recorded==null?' (Paragon level used as points)':''),have,expected,estimated:recorded==null});
   }
+  // Talisman set bonuses (0.45.0): share of the guide's set tiers (that fit the Seal) active now; only with set data
+  const sets=catalog?talSetProgress({character,build:b,items,catalog}):null;
+  if(sets)comps.push({key:'sets',label:'Talisman set bonuses',max:10,points:10*sets.ratio,detail:sets.detail});
   // Skills: only when the character's skill ranks have been recorded
   const skillChecks=skillProgress(build,character,items,b.variantId);
   if(skillChecks)comps.push({key:'skills',label:'Skills',max:15,points:15*skillChecks.met/skillChecks.total,detail:skillChecks.met+' of '+skillChecks.total+' skill ranks match'});
@@ -89,10 +92,10 @@ export const DROP_MARGIN=15;  // …and the previous one fits clearly better
  * neighbours. Returns null when the build has fewer than two variants.
  * @returns {verdict:'up'|'stay'|'down', headline, reasons[], current, next, previous, scores[]}
  */
-export function variantAdvice(build,character,items=[]){
+export function variantAdvice(build,character,items=[],ctx={}){
   const variants=[...(build?.variants||[])].sort((a,b)=>(a.order??99)-(b.order??99));
   if(variants.length<2||!character)return null;
-  const scores=variants.map(v=>({variant:v,...characterScore(build,character,items,v.id)}));
+  const scores=variants.map(v=>({variant:v,...characterScore(build,character,items,v.id,ctx)}));
   let i=scores.findIndex(s=>s.variant.id===build.activeVariantId);if(i<0)i=0;
   const current=scores[i],next=scores[i+1]||null,previous=scores[i-1]||null;
   const reasons=[];
