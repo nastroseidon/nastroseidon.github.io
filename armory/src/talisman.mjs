@@ -169,6 +169,24 @@ export function nextSealHint(limits,lockedCount){
 // on every Horadric set line), i.e. once the set's first bonus is active, not only with the full set. Horadric
 // jewelry adds +1 to its set's count. The 0.39.0 rule (all five Charms) was replaced.
 export const TAL_SET_CHARMS_NEEDED=2;
+// 0.45.1: Nick isn't sure the 2-piece reading matches the game, so the rule is a setting. 'game' = the game data's
+// threshold (2-piece); 'full' = every Charm of the set (0.39.0's reading). A gold set aspect in a scan is the game's own
+// answer and always counts as active; grey/green as not active when photographed.
+export const TAL_HORADRIC_RULES=[{value:'game',label:'Follow game data (2-piece bonus)'},{value:'full',label:'All the set’s Charms'}];
+let talHoradricRule='game';
+/** App-wide Horadric activation rule ('game' | 'full'). */
+export function talSetHoradricRule(rule){talHoradricRule=rule==='full'?'full':'game';return talHoradricRule}
+export const talGetHoradricRule=()=>talHoradricRule;
+/** Charms a full set has: the top tier's requirement, else the set's Charm count, else 5. */
+function talFullSetSize(set,setCharms=[]){
+  const top=Math.max(0,...(set?.tiers||[]).map(t=>Number(t.required)||0));
+  return top||setCharms.length||5;
+}
+/** Charms the set aspect needs under a rule, before the Seal's Diamond Mind shift. */
+export function talHoradricNeeds(link,{rule=talHoradricRule,setCharms=[]}={}){
+  const full=talFullSetSize(link?.set,setCharms);
+  return {needs:rule==='full'?full:Math.min(full,link?.needs||TAL_SET_CHARMS_NEEDED),full};
+}
 // Horadric line keys (Talisman_SealAffix_Set_Druid_04_...) and Charm keys (Talisman_Charm_Set_Druid_04_02)
 // name the class differently
 const TAL_SET_CLASS={Barbarian:'Barb',Spiritborn:'Spirit',Sorcerer:'Sorc',Necromancer:'Necro',Paladin:'Pala',Druid:'Druid',Rogue:'Rogue',Warlock:'Warlock'};
@@ -195,12 +213,13 @@ export function talSetCharms(catalog,setAspect){
  * decides: only gold is active.
  * @returns {active:true|false|null, worn, needed, known, text, short, tone}
  */
-export function setAspectStatus(item,{character=null,items=[],catalog=null}={}){
+export function setAspectStatus(item,{character=null,items=[],catalog=null,rule=talHoradricRule}={}){
   const sa=item?.setAspect;if(!sa)return null;
   const limits=character?talismanLimits(character,items):null;
   const link=catalog?.sets?talHoradricLink(item,catalog):null;
   const setCharms=talSetCharms(catalog,sa),keys=new Set(setCharms.map(c=>c.key)),names=new Set(setCharms.map(c=>c.name.toLowerCase()));
-  const needed=sealSetTier(link?.needs||TAL_SET_CHARMS_NEEDED,limits);
+  const req=talHoradricNeeds(link||{needs:TAL_SET_CHARMS_NEEDED},{rule,setCharms});
+  const needed=sealSetTier(req.needs,limits),full=sealSetTier(req.full,limits);
   const want=talStems(sa.set);
   const isSetCharm=i=>{
     if(!i)return false;
@@ -218,15 +237,24 @@ export function setAspectStatus(item,{character=null,items=[],catalog=null}={}){
     // Horadric jewelry worn by the character: +1 to its set's count
     if(link?.set)for(const id of Object.entries(character.equipment||{}).filter(([s])=>!/^charm\d$/.test(s)).map(([,v])=>v)){const o=items.find(x=>x.id===id);const l=o&&o!==item&&o.setAspect?talHoradricLink(o,catalog):null;if(l?.countBonus&&l.set?.key===link.set.key)worn+=l.countBonus}
   }
-  const tone=sa.tone||null,setName=sa.set;
-  let active;
-  if(worn!=null)active=worn>=needed;
-  else active=tone==='gold'?true:tone?false:null;
-  const charmWord=n=>n+' '+setName+' Charm'+(n===1?'':'s');
-  const text=active===true?(worn!=null?'Active: '+charmWord(worn)+' equipped ('+needed+' needed).':'Active: shown in gold, so '+setName+'’s set bonus is on.')
-    :worn!=null?'Inactive: '+needed+' '+setName+' Charms needed, '+worn+' equipped. It switches on with the set’s '+needed+'-piece bonus.'
-    :'Inactive unless '+needed+' '+setName+' Charms are equipped'+(tone==='grey'?' (grey in game: the set bonus isn’t on).':tone==='green'?' (green in game: the item hasn’t been equipped yet).':'.');
-  return {active,worn,needed,known:worn!=null||tone!=null,tone,text,short:active===true?'Set aspect: active':'Set aspect: inactive, '+needed+' charms needed'+(worn!=null?' ('+worn+' worn)':'')};
+  const tone=sa.tone||null,setName=sa.set||link?.setName;
+  // The tooltip colour is the game's own answer. Green = the item was never equipped, so it says nothing once it is worn.
+  const wornNow=Boolean(character&&item.id&&Object.values(character.equipment||{}).includes(item.id));
+  const toneSays=tone==='gold'?true:tone==='grey'||(tone==='green'&&!wornNow)?false:null;
+  const countSays=worn!=null?worn>=needed:null;
+  const active=toneSays!=null?toneSays:countSays;
+  const ruleName=rule==='full'?'all-Charms rule':'game data';
+  const req_=needed+' of '+full+' '+setName+' Charms';
+  const youWear=worn!=null?', you wear '+worn:'';
+  const need='Needs '+req_+' ('+ruleName+')'+youWear+'.';
+  let text;
+  if(toneSays===true)text='Active: gold in your scan, so the game shows it on. '+need+(countSays===false?' Your recorded Charms don’t reach that: record the Charms you wear, or switch the rule if the game turns it on earlier.':'');
+  else if(toneSays===false)text='Not active when photographed ('+(tone==='grey'?'grey':'green')+' in your scan). '+need+(countSays===true?' The Charms you wear now should switch it on: re-scan the item to confirm.':'');
+  else if(countSays!=null)text=(countSays?'Active: ':'Inactive: ')+need;
+  else text='Unknown: no Charms recorded. '+need+' Scan the item to read its colour (gold = active).';
+  const short=active===true?'Set aspect active · '+(worn!=null?worn+' of '+needed:'gold in scan')
+    :'Set aspect needs '+req_+(worn!=null?' (you wear '+worn+')':'');
+  return {active,worn,needed,full,rule,known:active!=null,tone,confirmed:toneSays!=null,text,short};
 }
 
 // ----- Telling Charms and Seals apart (0.40.0)
@@ -444,7 +472,7 @@ function talEvaluate(chosen,ctx){
     setRows.push({set,count,wanted:isWanted,tiers,active,next:tiers.find(t=>!t.active)||null,pieces:pieces.get(key)||[]});
   }
   const hRows=horadric.map(h=>{
-    const count=h.link.set?counts.get(h.link.set.key)||0:0,needs=sealSetTier(h.link.needs,limits);
+    const count=h.link.set?counts.get(h.link.set.key)||0:0,needs=sealSetTier(talHoradricNeeds(h.link).needs,limits);
     const active=Boolean(h.link.set)&&count>=needs;
     const stat=String(h.item.setAspect?.stat||h.item.setAspect?.name||'');
     const pts=[...talCharmTargets(ctx.build),...Object.values(ctx.build?.slots||{})].some(t=>(t?.affixes||[]).some(a=>affixNameMatch(a.name,stat)))?TAL_HORADRIC_POINTS.wanted:TAL_HORADRIC_POINTS.other;

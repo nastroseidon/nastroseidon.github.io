@@ -16,7 +16,7 @@ import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDeci
 import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,generalValue,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
 import {findUpgradeMatches,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
 import {assignEquipSlots,isEquippedOn} from './src/equip-plan.mjs';
-import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES,setAspectStatus,talIdentityText,talLabel,talAssignCopyNumbers,talSameName,talIsTalismanSlot,talCharmPlan,talScanAdvice,talPlanSlots,talSameNameWorn,talCharmValue,talSetOf} from './src/talisman.mjs';
+import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES,setAspectStatus,TAL_HORADRIC_RULES,talSetHoradricRule,talGetHoradricRule,talIdentityText,talLabel,talAssignCopyNumbers,talSameName,talIsTalismanSlot,talCharmPlan,talScanAdvice,talPlanSlots,talSameNameWorn,talCharmValue,talSetOf} from './src/talisman.mjs';
 import {weaponHands,limitHands,handsSummary,HAND_CHOICES,HAND_SLOT_ART} from './src/weapon-hands.mjs';
 import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
 import {compareVersions,updateInfo} from './src/updates.mjs';
@@ -426,7 +426,7 @@ function subnavHtml(){
   const g=groups.find(g=>g.some(([v])=>v===view));if(!g)return '';
   return '<nav class="subnav" aria-label="Section">'+g.map(([v,l])=>'<button type="button" data-view="'+v+'" class="'+(v===view?'on':'')+'"'+(v===view?' aria-current="page"':'')+'>'+l+'</button>').join('')+'</nav>';
 }
-function render(){showApiUsage();document.querySelectorAll('.nav').forEach(n=>{const on=(n.dataset.views||n.dataset.view).split(' ').includes(view);n.classList.toggle('active',on);if(on)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});$('railContext').innerHTML=railHtml();$('crumb').textContent=({home:'CHARACTER ARCHIVE',dashboard:'CHARACTER DASHBOARD',inventory:'SHARED INVENTORY',builds:'BUILD LIBRARY',history:'CHANGE HISTORY',seasons:'SEASON ROLLOVER',progression:'BUILD PROGRESSION'})[view];$('main').innerHTML=subnavHtml()+({home:renderHome,dashboard:renderDashboard,inventory:renderInventory,builds:renderBuilds,history:renderHistory,seasons:renderSeasons,progression:renderProgression})[view]()}
+function render(){talSetHoradricRule(state.settings?.horadricRule);showApiUsage();document.querySelectorAll('.nav').forEach(n=>{const on=(n.dataset.views||n.dataset.view).split(' ').includes(view);n.classList.toggle('active',on);if(on)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});$('railContext').innerHTML=railHtml();$('crumb').textContent=({home:'CHARACTER ARCHIVE',dashboard:'CHARACTER DASHBOARD',inventory:'SHARED INVENTORY',builds:'BUILD LIBRARY',history:'CHANGE HISTORY',seasons:'SEASON ROLLOVER',progression:'BUILD PROGRESSION'})[view];$('main').innerHTML=subnavHtml()+({home:renderHome,dashboard:renderDashboard,inventory:renderInventory,builds:renderBuilds,history:renderHistory,seasons:renderSeasons,progression:renderProgression})[view]()}
 function charCard(c){
   const b=build(c),q=priorityQueue(b,c.equipment,state.items),high=q.find(x=>x.status!=='ready');
   const cls=String(c.classId||'').toLowerCase(),pct=completion(c),glyph=glyphs[cls]||'✦',{fit,advice}=charFit(c);
@@ -448,7 +448,17 @@ function getQueue(c,b){
 // Talisman tab: what the Seal allows, and the guide's Charms it can't hold yet (locked, not missing)
 function sealBoxHtml(c,b){
   const l=b?.talismanLimits;if(!l)return '';
-  return '<div class="sealbox'+(l.source==='unknown'?' unknown':'')+'"><div><strong>'+esc(l.source==='unknown'?'Which Seal is equipped?':l.label||'Seal')+'</strong><small>'+esc(l.label?talismanSummary(l).replace(l.label+': ',''):talismanSummary(l))+'</small>'+(l.note?'<small>'+esc(l.note)+'</small>':'')+'</div><button type="button" class="quiet small" data-action="set-seal" data-id="'+esc(c.id)+'">'+(l.source==='unknown'?'Set Seal':'Change')+'</button></div>';
+  return '<div class="sealbox'+(l.source==='unknown'?' unknown':'')+'"><div><strong>'+esc(l.source==='unknown'?'Which Seal is equipped?':l.label||'Seal')+'</strong><small>'+esc(l.label?talismanSummary(l).replace(l.label+': ',''):talismanSummary(l))+'</small>'+(l.note?'<small>'+esc(l.note)+'</small>':'')+'</div><button type="button" class="quiet small" data-action="set-seal" data-id="'+esc(c.id)+'">'+(l.source==='unknown'?'Set Seal':'Change')+'</button></div>'+horadricRuleHtml();
+}
+// 0.45.1: when a Horadric item's set aspect switches on (game data's 2-piece, or the whole set). A gold scan always wins.
+function horadricRuleHtml(){
+  const r=talGetHoradricRule(),opt=TAL_HORADRIC_RULES.find(x=>x.value===r);
+  return '<div class="sealbox horadricrule"><div><strong>Horadric set aspects</strong><small>Switch on: '+esc(opt.label)+'. A gold set aspect in a scan always counts as active.</small></div><button type="button" class="quiet small" data-action="horadric-rule">Change</button></div>';
+}
+function horadricRuleForm(){
+  const r=talGetHoradricRule();
+  openModal('Horadric set aspects','TALISMAN · RULE','<p>A Horadric item’s first aspect names a Talisman set. The game data says it works once that set’s 2-piece bonus is on (Horadric jewelry counts as one Charm). If the game shows otherwise, switch to the whole set.</p><p class="muted small">Either way, scanning the item settles it: gold text = active, grey or green = not active when photographed.</p><form id="horadricRuleForm">'+select('Set aspect switches on with','rule',TAL_HORADRIC_RULES,r)+'<div class="toolbar" style="margin-top:12px"><button class="primary" type="submit">Save rule</button></div></form>');
+  $('horadricRuleForm').onsubmit=async e=>{e.preventDefault();const rule=talSetHoradricRule(new FormData(e.target).get('rule'));const before=state.settings.horadricRule||'game';state.settings.horadricRule=rule;state.history.push({id:crypto.randomUUID(),at:new Date().toISOString(),type:'horadric_rule',before,after:rule});await save();closeModal();render();toast('Horadric set aspects: '+TAL_HORADRIC_RULES.find(x=>x.value===rule).label)};
 }
 function lockedCharmsHtml(b){
   const locked=b?.lockedSlots||[];if(!locked.length)return '';
@@ -1430,15 +1440,15 @@ let scan=null;
 const scanKinds=[{value:'base',label:'Affix'},{value:'temper',label:'Tempered'},{value:'implicit',label:'Implicit'}];
 // Lines that aren't one of the item's rolled affixes (the affix count leaves them out)
 const notRolled=a=>a.kind==='temper'||a.kind==='implicit';
-// A Horadric item's Talisman set aspect: an aspect, never an affix, and only active with the full Charm set
-// worn (src/talisman.mjs setAspectStatus). character: whose Charms decide; null for a bulk/merge scan.
+// A Horadric item's Talisman set aspect: an aspect, never an affix, active by the Horadric rule (2-piece or full set)
+// or a gold scan (src/talisman.mjs setAspectStatus). character: whose Charms decide; null for a bulk/merge scan.
 function setAspectInfo(it,character){return it?.setAspect?setAspectStatus(it,{character,items:state.items,catalog:itemCatalog}):null}
 function setAspectHtml(it,character,{compact=false}={}){
   const st=setAspectInfo(it,character);if(!st)return '';
   const sa=it.setAspect,val=sa.value!=null?' '+sa.value+(sa.unit&&sa.unit!=='flat'?sa.unit:''):'';
-  const cls=st.active?'sa-active':'sa-inactive';
+  const cls=st.active?'sa-active':'sa-inactive',tag=st.active===true?(st.confirmed?'Active · gold':'Active'):st.active===false?'Inactive':'Unknown';
   if(compact)return '<p class="setaspect '+cls+' small"><span class="sastar">★</span> <strong>'+esc(st.short)+'</strong> · '+esc(sa.set)+'</p>';
-  return '<div class="setaspect '+cls+'"><div class="sahead"><span class="sastar">★</span> <strong>Talisman set aspect</strong><span class="satag">'+(st.active?'Active':'Inactive')+'</span></div><p class="saline">'+esc(sa.name||sa.description)+esc(val)+(sa.min!=null&&sa.max!=null?' <small>['+esc(sa.min)+' – '+esc(sa.max)+']</small>':'')+'</p><p class="small">'+esc(st.text)+(st.active?'':' Not counted in grades, fit or upgrade checks.')+'</p></div>';
+  return '<div class="setaspect '+cls+'"><div class="sahead"><span class="sastar">★</span> <strong>Talisman set aspect</strong><span class="satag">'+tag+'</span></div><p class="saline">'+esc(sa.name||sa.description)+esc(val)+(sa.min!=null&&sa.max!=null?' <small>['+esc(sa.min)+' – '+esc(sa.max)+']</small>':'')+'</p><p class="small">'+esc(st.text)+(st.active?'':' Not counted in grades, fit or upgrade checks.')+'</p></div>';
 }
 const scanUnits=[{value:'flat',label:'—'},{value:'%',label:'%'},{value:'%[x]',label:'%[x]'}];
 function scanStep(step,title,html){
@@ -1786,8 +1796,8 @@ function attachPicker(input,{search,strict=false}){
 function setAspectFormHtml(it){
   if(!it.setAspect&&!it.horadric)return '';
   const sa=it.setAspect||{},st=sa.set?setAspectInfo(it,scan?.bulkId?null:char()):null;
-  const tones=[{value:'',label:'Not read'},{value:'grey',label:'Grey (equipped before)'},{value:'green',label:'Green (never equipped)'},{value:'gold',label:'Gold (full set worn)'}];
-  return '<h3>Aspect 1 · Talisman set aspect</h3><p class="muted small">Horadric items always have two aspects, each behind a gold star. This one isn’t an affix: it only works while all the set’s Charms are equipped (its text turns gold).</p>'
+  const tones=[{value:'',label:'Not read'},{value:'grey',label:'Grey (equipped before)'},{value:'green',label:'Green (never equipped)'},{value:'gold',label:'Gold (active)'}];
+  return '<h3>Aspect 1 · Talisman set aspect</h3><p class="muted small">Horadric items always have two aspects, each behind a gold star. This one isn’t an affix: it only works while enough of the set’s Charms are equipped, and its text turns gold. The colour you pick here settles it.</p>'
     +'<label class="field"><span class="fieldlabel">Set aspect</span><input name="setAspectName" value="'+esc(sa.name||'')+'" placeholder="Set name: bonus" aria-label="Talisman set aspect"></label>'
     +'<div class="fieldrow">'+field('Value','setAspectValue',sa.value??'')+field('Range min','setAspectMin',sa.min??'')+field('Range max','setAspectMax',sa.max??'')+select('Text colour','setAspectTone',tones,sa.tone||'')+'</div>'
     +(st?'<p class="setaspectnote small '+(st.active?'sa-active':'sa-inactive')+'">'+esc(st.text)+'</p>':'');
@@ -2609,6 +2619,7 @@ document.addEventListener('click',async event=>{
     else if(action==='delete-character'){const c=state.characters.find(x=>x.id===id);if(confirm('Delete '+c.name+'? A backup is recommended first.')){state=deleteCharacter(state,id);if(selectedId===id)selectedId=state.characters[0]?.id||null;await save();render()}}
     else if(action==='edit-stats')statsForm();
     else if(action==='set-seal')sealForm(id);
+    else if(action==='horadric-rule')horadricRuleForm();
     else if(action==='set-hands')handsForm(id);
     else if(action==='scan-stats')sheetScanDialog();
     else if(action==='scan-character'){if(EDITION==='portable')toast('Scanning the character runs in the local server and web editions. Use Edit Stats here.');else characterScanDialog(id)}
