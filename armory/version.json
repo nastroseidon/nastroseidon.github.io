@@ -1,8 +1,32 @@
 {
- "version": "0.40.1",
+ "version": "0.42.0",
  "date": "2026-12-08",
- "summary": "Claude reads items again: the scan request had too many nullable fields for the API (20, limit 16)",
+ "summary": "Flame Delete on saved items: tap an item in the stash or on a character, delete it with Undo",
  "entries": [
+  {
+   "version": "0.42.0",
+   "date": "2026-12-08",
+   "summary": "Flame Delete on saved items: tap an item in the stash or on a character, delete it with Undo",
+   "details": [
+    "Easier removal (Nick, 2026-12-08): tap any saved item and its view has a Diablo-styled Delete button with a flickering flame, next to Compare and Re-scan (full width under them on a phone). The same button sits on each stash row (tap the row itself to open the item; the separate Inspect button is gone), in the Armory inspector for the selected equipped slot (\"Gone from your gear in game?\") and in the Talisman inspector for the Seal. The old grey Remove at the bottom of the item record is gone.",
+    "Mis-taps are recoverable: every delete shows \"Deleted … .\" with Undo for 10 seconds (the item goes back exactly, photos included), and the item stays under Recently deleted (was \"Recently removed\") on the stash page to restore later.",
+    "Equipped items clear their slot cleanly: the slot empties, the character's ownership goes with it, the toast says \"and cleared its slot\", and build fit, Upgrades, the queue, the two-handed offhand lock and Seal Charm slots recalculate from what's still worn. Undo puts it back in the same slot while it's still empty.",
+    "Unchanged: bulk scan, single scans, merge review and other scan results keep their own Salvage / Mark salvaged buttons, and stash Select for removing or moving several items at once is still there."
+   ]
+  },
+  {
+   "version": "0.41.0",
+   "date": "2026-12-08",
+   "summary": "Stats & Materials scan reads real TV photos: any number of photos in any order, each row's stat name matched and its number read; framing guide from Nick's photos",
+   "details": [
+    "Why every photo failed (Nick, 2026-12-08): two causes. (1) The Claude request listed every stat as \"number or empty\", 57 such fields, and the API now rejects more than 16 (\"Schema is too complex\"), so each photo fell back to the on-device reader. (2) That reader looked for an item tooltip and read the whole TV photo as one block, so it found no stat names. Tested on Nick's four photos: 0 stats before.",
+    "Claude reader: now returns plain rows, each the stat name as shown and the number to its right, with no optional or \"number or empty\" fields. The app matches the names to stats. Currency and PvP rows are skipped.",
+    "On-device reader (web edition): finds the Stats & Materials column, enlarges it, and keeps only the light text. It then reads every row on its own: the row's words, plus the number alone with digits only. It does this at three light levels and votes. Stat names are matched loosely, so OCR slips like \"Thoms\", \"Armor bo13241\", \"Liteon Kil\" and \"Pooncapecty\" still match. Two-line names (\"Lucky Hit Chance / Bonus\", \"Damage with / Lightning\") are read together. A number that lost its last digits (1,324 next to 13,241 in another photo) gives way to the full one. On Nick's four photos together: 44 of 45 column stats right, none wrong (Lucky Hit Chance, behind the cursor highlight, was missed). It takes about 15 seconds a photo.",
+    "Mac app: only text recognition lines inside the column count, so the middle panel and gear don't mix into the rows.",
+    "Scan screen: \"Take photo\" or \"Choose photos\" (several at once), in any order and as many as needed. Each photo shows how many stats it read and can be removed or retaken. Coverage is shown by section (Core Stats, Armor & Resistances, Offensive, Defensive, Utility) with the missing stat names, then the review. There are no numbered photo slots and no Currency or PvP. A framing guide made from Nick's photos shows the column outlined in each of four photos and which sections each one covers.",
+    "Tests run the real row parser on what the on-device reader read from Nick's photos (tests/samples/stats-materials-N.rows.json), and check the schema against the structured-output limits."
+   ]
+  },
   {
    "version": "0.40.1",
    "date": "2026-12-08",
@@ -67,25 +91,6 @@
    "summary": "Long labels on painted buttons stay on one line and end in \"…\"",
    "details": [
     "Button labels (Nick, 2026-12-08): crimson and gold buttons keep their label on one line inside the plate; a long one (e.g. \"Equip Overcharged Boneweave Faulds\") is cut off with \"…\" instead of running past the edge. Hovering or focusing a cut-off button shows the full label; screen readers still read all of it."
-   ]
-  },
-  {
-   "version": "0.37.0",
-   "date": "2026-12-08",
-   "summary": "Two-handed weapons lock the offhand slot; weapon hands in character settings",
-   "details": [
-    "Two-handed weapons have no offhand (Nick, 2026-12-08): a Polearm, Staff, Bow, Crossbow, Glaive, Quarterstaff or any Two-Handed Axe, Mace, Scythe or Sword leaves no hand free, so the build's offhand (Shield, Focus or Totem) shows as Locked by your weapon instead of missing. Like the Seal's Charm slots, a locked offhand is left out of Upgrades, the queue, Farm, stash suggestions, scan verdicts (\"can't be equipped\"), progression and the build fit score. With a one-handed weapon the offhand counts as before. Hand types come from the game data (one-handed / two-handed item labels).",
-    "Weapon in the character settings: Edit character and the new weapon box (Gear tab, and the Weapon / Offhand slots on the Equipment view) set One-handed weapon + offhand, Two-handed weapon (no offhand) or Automatic. Automatic reads the equipped weapon's type, then the build's planned weapon (\"Insight (2H scythe)\", or a unique looked up in the item list). The box also says when the build plans a different weapon than the one you wield.",
-    "Classes without an offhand: Barbarian, Rogue and Spiritborn never expect one.",
-    "Slot art ready: the Weapon slot uses assets/icons/slots/1h-weapon.webp or 2h-weapon.webp once they're added, and keeps the drawn icon until then. The local server, web/iPhone app and portable file all pick them up."
-   ]
-  },
-  {
-   "version": "0.36.2",
-   "date": "2026-12-08",
-   "summary": "Gold buttons back to the 0.36.0 look, label text a little darker",
-   "details": [
-    "Gold buttons (Nick, 2026-12-08): the 0.36.1 glow and halo are removed; the label colour is a shade darker than 0.36.0 (#0e0905 instead of #160f08)."
    ]
   }
  ]
