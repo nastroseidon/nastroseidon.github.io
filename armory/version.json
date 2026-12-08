@@ -1,8 +1,17 @@
 {
- "version": "0.40.0",
+ "version": "0.40.1",
  "date": "2026-12-08",
- "summary": "Charms and Seals show their base affixes and a copy number wherever they're named, so copies with the same name can be told apart",
+ "summary": "Claude reads items again: the scan request had too many nullable fields for the API (20, limit 16)",
  "entries": [
+  {
+   "version": "0.40.1",
+   "date": "2026-12-08",
+   "summary": "Claude reads items again: the scan request had too many nullable fields for the API (20, limit 16)",
+   "details": [
+    "Scan error (Nick, 2026-12-08): every item scan showed \"Claude couldn't read this photo: … too many parameters with union types (20 …) limit: 16\" and fell back to the much weaker on-device reader. The Claude API refuses an answer shape with more than 16 fields that may be empty (null), and 0.39.0's Horadric set aspect took the item reader from 16 to 20. The item reader now asks for 0 or empty text where a number or line isn't shown (base stats, the aspect and the set aspect) and turns those back into \"not shown\", so it has 6 such fields. Nothing changes in what is read or how it is graded.",
+    "Guard: a new test counts these fields in every request sent to Claude (item reader and character sheet) and fails above 12, so a later addition can't silently break scanning again."
+   ]
+  },
   {
    "version": "0.40.0",
    "date": "2026-12-08",
@@ -77,14 +86,6 @@
    "summary": "Gold buttons back to the 0.36.0 look, label text a little darker",
    "details": [
     "Gold buttons (Nick, 2026-12-08): the 0.36.1 glow and halo are removed; the label colour is a shade darker than 0.36.0 (#0e0905 instead of #160f08)."
-   ]
-  },
-  {
-   "version": "0.36.1",
-   "date": "2026-12-08",
-   "summary": "Gold buttons: darker text with a light halo so the label stands out from the hammered gold",
-   "details": [
-    "Gold button contrast (Nick, 2026-12-08): the label is darker, with a light halo and a soft glow on the plate behind it, so \"Compare with equipped\" and \"Open crafting plan\" read clearly on the hammered gold."
    ]
   }
  ]

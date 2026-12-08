@@ -15,8 +15,13 @@ export const DEFAULT_MODEL='claude-haiku-5-5';
 const API_URL='https://api.anthropic.com/v1/messages';
 const API_VERSION='2026-10-21';
 
+// The API refuses a structured-output schema with more than 16 parameters that are nullable or unions
+// (anyOf / type arrays, nested ones included). Only the fields where null carries meaning stay nullable;
+// the rest are plain numbers/strings where 0 or '' means "not shown" (see absent() in readingToItem).
+// tests/claude-schema-unions.test.mjs keeps every request schema well under the limit.
 const num={anyOf:[{type:'number'},{type:'null'}]};
 const str={anyOf:[{type:'string'},{type:'null'}]};
+const zero={type:'number'};
 const obj=(properties)=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 
 /** JSON schema of Claude's answer. */
@@ -29,15 +34,15 @@ export const ITEM_SCHEMA=obj({
   item_power:num,
   quality_level:num,
   label:str,
-  stats:obj({armor:num,damage_per_second:num,damage_per_hit_min:num,damage_per_hit_max:num,attacks_per_second:num,block_chance:num}),
+  stats:obj({armor:zero,damage_per_second:zero,damage_per_hit_min:zero,damage_per_hit_max:zero,attacks_per_second:zero,block_chance:zero}),
   affixes:{type:'array',items:obj({
     text:{type:'string'},name:{type:'string'},value:num,
     unit:{type:'string',enum:['flat','%','%[x]']},min:num,max:num,
     kind:{type:'string',enum:['implicit','base','temper']},greater_affix:{type:'boolean'},
   })},
-  set_aspect:{anyOf:[obj({set_name:{type:'string'},stat:{type:'string'},text:{type:'string'},value:num,unit:{type:'string',enum:['flat','%','%[x]']},min:num,max:num,
-    color:{type:'string',enum:['grey','green','gold','unknown']}}),{type:'null'}]},
-  aspect:{anyOf:[obj({description:{type:'string'},imprinted:{type:'boolean'},value:num,unit:{type:'string',enum:['flat','%','%[x]']},min:num,max:num}),{type:'null'}]},
+  set_aspect:obj({set_name:{type:'string'},stat:{type:'string'},text:{type:'string'},value:zero,unit:{type:'string',enum:['flat','%','%[x]']},min:zero,max:zero,
+    color:{type:'string',enum:['grey','green','gold','unknown']}}),
+  aspect:obj({description:{type:'string'},imprinted:{type:'boolean'},value:zero,unit:{type:'string',enum:['flat','%','%[x]']},min:zero,max:zero}),
   sockets:{type:'array',items:obj({text:{type:'string'},kind:{type:'string',enum:['empty','gem','rune','other']}})},
   unclear:{type:'array',items:{type:'string'}},
 });
@@ -51,14 +56,14 @@ Inside the tooltip, from top to bottom:
 - rarity and item_type from the type line ("Unique Two-Handed Scythe": rarity Unique, item_type "Two-Handed Scythe"). ancestral is true when the type line says Ancestral.
 - item_power from "850 Item Power"; quality_level from a line like "3 (+3/25) Quality" (3), else null.
 - label: a short line of joined rune names under the separator, such as "RalTirTalSol" or "TalEth", else null.
-- stats: armor, damage per second, damage per hit range and attacks per second from the base stat lines. These are not affixes.
+- stats: armor, damage per second, damage per hit range and attacks per second from the base stat lines, 0 for any the item doesn't show. These are not affixes.
 - affixes: every bulleted stat line, in order. text is the line exactly as shown, joined when it wraps. name is the stat without numbers ("Maximum Life", "Critical Strike Damage Multiplier"); when one of the KNOWN AFFIX NAMES below matches, use it exactly. value is the rolled number; unit is "%[x]" for multiplicative lines that start with "x", "%" for other percentages, else "flat". min and max come from the bracket after it ("[168 - 281]": 168 and 281; a single fixed value "[30]": min and max both 30); null when there is no bracket. A value may sit slightly above its bracket because of Quality upgrades: copy what is shown, do not correct it. kind is "temper" for tempered affixes: they come after the normal ◆ affixes and have a different, larger bullet icon (crossed tools, a shield or a flask shape) instead of the small ◆. "implicit" is for lines above the separator line, else "base". Any non-◆ bullet after the ◆ rows is a temper, not a greater affix. greater_affix is true only for a ◆-position line whose bullet is clearly the greater affix star; when unsure, false.
 - Affixes are written in white text after a small ◆ bullet. A line that starts with a gold star (★) is an ASPECT, never an affix, whatever colour its text is and even when it starts with a number or has a bracket ("You deal 102%[x] [80 - 110]% increased Non-Physical damage to enemies that are Hindered or Weakened."). Aspect text can be gold (Legendary), purple (Mythic), cream (Ancestral), orange, green or grey. Put every line of a star sentence, joined, in aspect or set_aspect, and none of it in affixes.
 - Horadric items: the type line says "Horadric Legendary <type>" (for example "Horadric Legendary Pants"). They ALWAYS have exactly two star lines after the ◆ affixes:
-  1. set_aspect, the Talisman set aspect: a set name and a colon, then its bonus, such as "Song of the Old Mountain:" over "+10%[x] [7 - 10]% Damage to Crowd Controlled enemies". set_name is the name before the colon, stat the bonus without numbers ("Damage to Crowd Controlled enemies"), text the whole line joined, value/unit/min/max from its numbers. color is its text colour: green when the item was never equipped, grey once it has been equipped, gold only when the full Charm set is worn.
+  1. set_aspect, the Talisman set aspect: a set name and a colon, then its bonus, such as "Song of the Old Mountain:" over "+10%[x] [7 - 10]% Damage to Crowd Controlled enemies". set_name is the name before the colon, stat the bonus without numbers ("Damage to Crowd Controlled enemies"), text the whole line joined, value/unit/min/max from its numbers (min and max 0 when there is no bracket). color is its text colour: green when the item was never equipped, grey once it has been equipped, gold only when the full Charm set is worn.
   2. aspect, the Legendary aspect: gold text, often with blue or underlined keywords inside ("Gain up to 40% Damage Reduction based on how Injured you are.").
-  A Horadric item's ◆ affixes are only the white ◆ lines; the grey or green set line is never an affix. set_aspect is null for every other item.
-- aspect: the legendary aspect or unique power sentence (may start with "Imprinted:"), joined into one description, with its first number and bracket; null when there is none.
+  A Horadric item's ◆ affixes are only the white ◆ lines; the grey or green set line is never an affix. For every other item set_aspect has empty set_name, stat and text, 0 for value, min and max, and color "unknown".
+- aspect: the legendary aspect or unique power sentence (may start with "Imprinted:"), joined into one description, with its first number and bracket (0 for a number or bracket that isn't there). When the item has no aspect, description is empty and the numbers are 0.
 - sockets: "Empty Socket" lines (kind empty), socketed gems (gem), runes such as "x20% Physical Damage Multiplier" with a rune icon or "Que (Missing Rune of Ritual)" (rune).
 Stop before flavour text, "Requires Level", "Account Bound" and sell value.
 Numbers: drop thousands separators (1,204 -> 1204). Never guess a number you cannot see: use null and say what was hidden in unclear (for example a row covered by the Scroll Down prompt).`;
@@ -125,28 +130,34 @@ export function looksLikeApiKey(key){return /^sk-ant-[A-Za-z0-9_-]{20,}$/.test(k
 const title=s=>/[a-z]/.test(s)?s:String(s||'').toLowerCase().replace(/\b([a-z])/g,c=>c.toUpperCase()).replace(/'S\b/g,"'s");
 const clamp=v=>Math.max(0,Math.min(1,Number(v)||0));
 
+// Numbers the schema can't make null (see ITEM_SCHEMA): 0 means "not shown". Older answers may still hold null.
+const shown=v=>v!=null&&v!==0;
+const orNull=v=>shown(v)?v:null;
+/** min/max of a bracket, both null when there was none (0 and 0, or nulls). A real [0 - 5] keeps its 0. */
+const range=x=>shown(x?.min)||shown(x?.max)?{min:x.min??null,max:x.max??null}:{min:null,max:null};
+
 /** Claude's reading -> the item record parseTooltip produces, so the rest of the scan flow is unchanged. */
 export function readingToItem(r,{slot=null}={}){
   const itemType=String(r.item_type||'').trim()||null;
-  const stats={};
-  if(r.stats?.armor!=null)stats.armor=r.stats.armor;
-  if(r.stats?.damage_per_second!=null)stats['damage per second']=r.stats.damage_per_second;
-  if(r.stats?.attacks_per_second!=null)stats['attacks per second']=r.stats.attacks_per_second;
-  if(r.stats?.block_chance!=null)stats['block chance']=r.stats.block_chance;
-  if(r.stats?.damage_per_hit_min!=null)stats['damage per hit']=r.stats.damage_per_hit_min;
+  const stats={},st=r.stats||{};
+  if(shown(st.armor))stats.armor=st.armor;
+  if(shown(st.damage_per_second))stats['damage per second']=st.damage_per_second;
+  if(shown(st.attacks_per_second))stats['attacks per second']=st.attacks_per_second;
+  if(shown(st.block_chance))stats['block chance']=st.block_chance;
+  if(shown(st.damage_per_hit_min))stats['damage per hit']=st.damage_per_hit_min;
   const affixes=(r.affixes||[]).map(a=>({name:a.name,value:a.value,unit:a.unit||'flat',min:a.min,max:a.max,kind:a.kind||'base',greaterAffix:!!a.greater_affix,sourceText:a.text}));
   const rarity=r.rarity&&r.rarity!=='Unknown'?r.rarity:'Unknown';
   const item={name:title(r.name||'')||'Unidentified item',rarity,itemType,ancestral:!!r.ancestral,slot:slot||slotFromType(itemType),itemPower:r.item_power??null,affixes,
     sockets:(r.sockets||[]).map(s=>s.kind==='empty'?{name:'Empty socket',empty:true}:{name:s.text,kind:s.kind}),stats,power:null,rawText:readingText(r)};
   if(r.label)item.label=r.label;
   if(r.quality_level!=null)item.quality=r.quality_level;
-  const sa=r.set_aspect;
-  if(sa&&(sa.set_name||sa.text)){
+  const sa=r.set_aspect?.set_name||r.set_aspect?.text?r.set_aspect:null;
+  if(sa){
     const set=String(sa.set_name||String(sa.text).split(':')[0]).replace(/:\s*$/,'').trim(),stat=String(sa.stat||String(sa.text||'').split(':').slice(1).join(':')).trim();
-    item.setAspect={set,stat,name:set+': '+stat,value:sa.value??null,unit:sa.unit||null,min:sa.min??null,max:sa.max??null,description:String(sa.text||set+': '+stat).replace(/\s+/g,' ').trim(),tone:['grey','green','gold'].includes(sa.color)?sa.color:null};
+    item.setAspect={set,stat,name:set+': '+stat,value:orNull(sa.value),unit:sa.unit||null,...range(sa),description:String(sa.text||set+': '+stat).replace(/\s+/g,' ').trim(),tone:['grey','green','gold'].includes(sa.color)?sa.color:null};
   }
   if(sa||/\bhoradric\b/i.test(itemType||'')&&!/\bseal\b/i.test(itemType||'')){item.horadric=true;if(item.itemType)item.itemType=item.itemType.replace(/\b(?:horadric|ancestral|legendary)\s+/gi,'').trim()}
-  if(r.aspect?.description)item.power={name:rarity==='Unique'||rarity==='Mythic'?item.name:null,description:r.aspect.description.replace(/^imprinted:\s*/i,''),imprinted:!!r.aspect.imprinted,value:r.aspect.value,unit:r.aspect.unit,min:r.aspect.min,max:r.aspect.max};
+  if(r.aspect?.description)item.power={name:rarity==='Unique'||rarity==='Mythic'?item.name:null,description:r.aspect.description.replace(/^imprinted:\s*/i,''),imprinted:!!r.aspect.imprinted,value:orNull(r.aspect.value),unit:r.aspect.unit,...range(r.aspect)};
   if(r.unclear?.length)item.unclear=r.unclear;
   return item;
 }
@@ -154,7 +165,7 @@ export function readingToItem(r,{slot=null}={}){
 /** A plain-text view of the reading (stored as the scan's text, and shown under "what was read"). */
 export function readingText(r){
   return [r.name,[r.ancestral?'Ancestral':'',r.rarity,r.item_type].filter(Boolean).join(' '),r.item_power!=null?r.item_power+' Item Power':'',r.label||'',
-    ...(r.affixes||[]).map(a=>(a.kind==='temper'?'✦ ':'◆ ')+a.text),r.set_aspect?.text?'★ '+r.set_aspect.text:'',r.aspect?.description?(r.set_aspect?'★ ':'')+r.aspect.description:'',...(r.sockets||[]).map(s=>s.text)].filter(Boolean).join('\n');
+    ...(r.affixes||[]).map(a=>(a.kind==='temper'?'✦ ':'◆ ')+a.text),r.set_aspect?.text?'★ '+r.set_aspect.text:'',r.aspect?.description?(r.set_aspect?.text?'★ ':'')+r.aspect.description:'',...(r.sockets||[]).map(s=>s.text)].filter(Boolean).join('\n');
 }
 
 /** Tooltip box (fractions, top-left origin) in the same shape extractTooltip gives, for cropping the preview. */
