@@ -285,6 +285,37 @@ export function recommendation(candidate,equipped){
 export const UPGRADE_MARGIN=3;   // same "about the same" band as recommendation()
 export const UPGRADE_LABEL={upgrade:'Upgrade',afterCrafting:'Upgrade after crafting',sidegrade:'Sidegrade',worse:'Not an upgrade',unknown:'Can’t compare',worn:'Equipped',unusable:'Can’t use'};
 const potentialOf=(item,target,grade,ctx)=>grade?.score==null?null:Math.max(grade.score,improvementPlan(item,target,grade,ctx).potential??grade.score);
+/** The best score crafting can take this item to for the target (never below its score now). null when it can't be graded. */
+export function itemPotential(item,target,grade=gradeItem(item,target),ctx={}){return potentialOf(item,target,grade,ctx)}
+
+// ---------------------------------------------------------------- "now / potential" score (0.43.0)
+// An item's build score is shown as what it scores now over the most it can reach for this build with crafting:
+// "32 / 74" instead of "32 / 100". The 0-100 general value (src/stash-triage.mjs generalValue) stays as the
+// baseline that compares any item with any other.
+/**
+ * @returns {now, cap, room, known, maxed}  now and cap rounded; cap is never below now. known=false when the
+ *   potential can't be worked out (then cap is null and the label shows "?").
+ */
+export function scoreOutOf(score,potential){
+  const n=Number(score);
+  if(score==null||score===''||!Number.isFinite(n))return {now:null,cap:null,room:null,known:false,maxed:false};
+  const now=Math.round(n),p=Number(potential);
+  if(potential==null||potential===''||!Number.isFinite(p))return {now,cap:null,room:null,known:false,maxed:false};
+  const cap=Math.max(now,Math.round(p));
+  return {now,cap,room:cap-now,known:true,maxed:cap===now};
+}
+/** "32 / 74", "74 / 74", "32 / ?" (potential unknown) or "—" (no score). */
+export function outOfLabel(score,potential){
+  const o=scoreOutOf(score,potential);
+  return o.now==null?'—':o.now+' / '+(o.known?o.cap:'?');
+}
+/** Plain-words explanation for tooltips and screen readers. general: the 0-100 general value, optional. */
+export function outOfTitle(score,potential,general){
+  const o=scoreOutOf(score,potential),g=Number(general),gen=general!=null&&general!==''&&Number.isFinite(g)?' · General value '+Math.round(g)+' / 100 (any build)':'';
+  if(o.now==null)return 'Not graded for this build'+gen;
+  const pot=!o.known?'potential not known':o.maxed?'potential '+o.cap+': nothing left to craft for this build':'potential '+o.cap+' with crafting for this build';
+  return 'Now '+o.now+' · '+pot+gen;
+}
 const presentCount=g=>(g?.affixRows||[]).filter(r=>r.status==='present').length;
 const gradeComp=(g,key)=>(g?.components||[]).find(c=>c.key===key)||null;
 const UPGRADE_CHARMS=['charm1','charm2','charm3','charm4','charm5','charm6'];
