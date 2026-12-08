@@ -1,8 +1,21 @@
 {
- "version": "0.40.1",
+ "version": "0.41.0",
  "date": "2026-12-08",
- "summary": "Claude reads items again: the scan request had too many nullable fields for the API (20, limit 16)",
+ "summary": "Stats & Materials scan reads real TV photos: any number of photos in any order, each row's stat name matched and its number read; framing guide from Nick's photos",
  "entries": [
+  {
+   "version": "0.41.0",
+   "date": "2026-12-08",
+   "summary": "Stats & Materials scan reads real TV photos: any number of photos in any order, each row's stat name matched and its number read; framing guide from Nick's photos",
+   "details": [
+    "Why every photo failed (Nick, 2026-12-08): two causes. (1) The Claude request listed every stat as \"number or empty\", 57 such fields, and the API now rejects more than 16 (\"Schema is too complex\"), so each photo fell back to the on-device reader. (2) That reader looked for an item tooltip and read the whole TV photo as one block, so it found no stat names. Tested on Nick's four photos: 0 stats before.",
+    "Claude reader: now returns plain rows, each the stat name as shown and the number to its right, with no optional or \"number or empty\" fields. The app matches the names to stats. Currency and PvP rows are skipped.",
+    "On-device reader (web edition): finds the Stats & Materials column, enlarges it, and keeps only the light text. It then reads every row on its own: the row's words, plus the number alone with digits only. It does this at three light levels and votes. Stat names are matched loosely, so OCR slips like \"Thoms\", \"Armor bo13241\", \"Liteon Kil\" and \"Pooncapecty\" still match. Two-line names (\"Lucky Hit Chance / Bonus\", \"Damage with / Lightning\") are read together. A number that lost its last digits (1,324 next to 13,241 in another photo) gives way to the full one. On Nick's four photos together: 44 of 45 column stats right, none wrong (Lucky Hit Chance, behind the cursor highlight, was missed). It takes about 15 seconds a photo.",
+    "Mac app: only text recognition lines inside the column count, so the middle panel and gear don't mix into the rows.",
+    "Scan screen: \"Take photo\" or \"Choose photos\" (several at once), in any order and as many as needed. Each photo shows how many stats it read and can be removed or retaken. Coverage is shown by section (Core Stats, Armor & Resistances, Offensive, Defensive, Utility) with the missing stat names, then the review. There are no numbered photo slots and no Currency or PvP. A framing guide made from Nick's photos shows the column outlined in each of four photos and which sections each one covers.",
+    "Tests run the real row parser on what the on-device reader read from Nick's photos (tests/samples/stats-materials-N.rows.json), and check the schema against the structured-output limits."
+   ]
+  },
   {
    "version": "0.40.1",
    "date": "2026-12-08",
@@ -78,14 +91,6 @@
     "Weapon in the character settings: Edit character and the new weapon box (Gear tab, and the Weapon / Offhand slots on the Equipment view) set One-handed weapon + offhand, Two-handed weapon (no offhand) or Automatic. Automatic reads the equipped weapon's type, then the build's planned weapon (\"Insight (2H scythe)\", or a unique looked up in the item list). The box also says when the build plans a different weapon than the one you wield.",
     "Classes without an offhand: Barbarian, Rogue and Spiritborn never expect one.",
     "Slot art ready: the Weapon slot uses assets/icons/slots/1h-weapon.webp or 2h-weapon.webp once they're added, and keeps the drawn icon until then. The local server, web/iPhone app and portable file all pick them up."
-   ]
-  },
-  {
-   "version": "0.36.2",
-   "date": "2026-12-08",
-   "summary": "Gold buttons back to the 0.36.0 look, label text a little darker",
-   "details": [
-    "Gold buttons (Nick, 2026-12-08): the 0.36.1 glow and halo are removed; the label colour is a shade darker than 0.36.0 (#0e0905 instead of #160f08)."
    ]
   }
  ]
