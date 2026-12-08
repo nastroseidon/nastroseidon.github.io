@@ -1,8 +1,16 @@
 {
- "version": "0.39.0",
+ "version": "0.39.1",
  "date": "2026-12-08",
- "summary": "Horadric items: two aspects (Talisman set aspect + Legendary aspect), never affixes; set aspect active only with the full Charm set",
+ "summary": "Season banner hidden once the season has started and nothing in the build is removed",
  "entries": [
+  {
+   "version": "0.39.1",
+   "date": "2026-12-08",
+   "summary": "Season banner hidden once the season has started and nothing in the build is removed",
+   "details": [
+    "Season banner (Nick, 2026-12-08): the \"Nothing in this build is removed in Season 16\" banner is gone from the Armory page now that Season 16 has started. It comes back by itself before the next season starts, or whenever a build item is removed by a season. The Season & history page is unchanged."
+   ]
+  },
   {
    "version": "0.39.0",
    "date": "2026-12-08",
@@ -79,18 +87,6 @@
     "Gold button text fits: \"Open crafting plan →\" stays inside the gold plate.",
     "Lighter images: the sprites ship as WebP (about 135 KB together instead of 8 MB); full-size originals are kept in assets/ui/source and not shipped.",
     "Embers and sprites reach every edition: the local server, the web/iPhone app and the portable file now include embers.mjs and the assets/ui images."
-   ]
-  },
-  {
-   "version": "0.35.1",
-   "date": "2026-12-08",
-   "summary": "Scanned legendaries and rares no longer say “Not matched”; unique name matching and unmatched-unique grading fixed",
-   "details": [
-    "Why “Not matched to a game item” showed so often: the game's item list only has Unique, Mythic and Set items, because those are the only items with fixed affixes. Legendaries (including Horadric ones like Juggernaut's Runic Skullcap) and rares roll every affix, so there's nothing to look up, yet every one of them showed the warning. They now say \"no fixed affixes to look up … every affix is read from the photo and graded as read\". Their grades were never lowered by it: matching only ever adds data for uniques.",
-    "Unknown rarity: asks you to set the rarity; changing the rarity to Unique or Mythic tries the item list again.",
-    "Unique name matching: titles with OCR slips (0/O, 1/l, rn/m), a run-on type line (\"HARLEQUIN CREST Unique Helm\"), a missing apostrophe, a \"(Crucible)\" tag or a title that wrapped onto two lines with only the first line read now find the right unique. Too little to tell two uniques apart (e.g. \"Hand of\") is left for you to pick. A plain Legendary or Rare only matches on an exact name.",
-    "Lost title or rarity: a unique is identified by its fixed affixes or by its unique power text even when the rarity wasn't read.",
-    "Unmatched uniques: their own fixed affixes (Stealth's Movement Speed, Insight's All Stats) are no longer flagged \"not an affix this item type can roll\" or snapped to a wrong affix name. A misread title close to the guide's unique (\"STEAITH\") still earns the Correct unique points instead of losing 30. The scan's decision marks the verdict provisional (\"unique not matched to a game item\") until you pick its name."
    ]
   }
  ]
