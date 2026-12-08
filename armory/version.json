@@ -1,8 +1,16 @@
 {
- "version": "0.37.0",
+ "version": "0.37.1",
  "date": "2026-12-08",
- "summary": "Two-handed weapons lock the offhand slot; weapon hands in character settings",
+ "summary": "Long labels on painted buttons stay on one line and end in \"…\"",
  "entries": [
+  {
+   "version": "0.37.1",
+   "date": "2026-12-08",
+   "summary": "Long labels on painted buttons stay on one line and end in \"…\"",
+   "details": [
+    "Button labels (Nick, 2026-12-08): crimson and gold buttons keep their label on one line inside the plate; a long one (e.g. \"Equip Overcharged Boneweave Faulds\") is cut off with \"…\" instead of running past the edge. Hovering or focusing a cut-off button shows the full label; screen readers still read all of it."
+   ]
+  },
   {
    "version": "0.37.0",
    "date": "2026-12-08",
@@ -76,21 +84,6 @@
     "Why it wins (or doesn't): gains and trade-offs listed even when the verdict favours the new item, including target affixes it loses and defensive stats (Armor, resistances, Life) it gives up.",
     "Incomplete scans: when values weren't read, fewer than 2 affixes were found or a Legendary has no aspect text, a note asks you to check the scan, the verdict is marked provisional and Edit scanned values becomes the main button. Unread values count as unknown, never as missing.",
     "Scans show their steps (Read item, Compare, Equip or stash) and the photo beside the decision; \"already have this item\" matches and ring/charm pickers stay above it. Full rolls and ranges, the crafting plan, how to get the guide's item and other uses sit underneath."
-   ]
-  },
-  {
-   "version": "0.33.0",
-   "date": "2026-12-08",
-   "summary": "Armory redesign, stage 1: equipment-first character view with a grouped upgrade queue",
-   "details": [
-    "New look: near-black base, oxblood for what's selected, amber for the next action, iron and brass framing on the main panels. Headings in a book serif.",
-    "New shell: Armory, Shared stash, Build library and Season & history across the top, with + Scan drop and Import build always in view. Build library holds Build progression and Season & history holds Change history, one tap apart. On a phone the ☰ menu opens a drawer with the same pages plus sync and backup (closes on the backdrop or Escape).",
-    "Character switcher: the left rail starts with the current character (portrait, class, level). Tap it to switch, see all characters or create one.",
-    "Equipment view: the character dashboard now opens on the character's portrait with every gear slot around it, each with its build fit and a status: On target, Craft next, Upgrade in stash, Missing target or Not recorded. Talisman shows the Seal and how many Charm slots it opens.",
-    "Upgrade queue, grouped: Already own (items in the stash or on another character that beat what's worn, from the stash scan), Craft (the first step of each item's crafting plan, such as \"Enchant your helm · +2,175 Maximum Life · Occultist\") and Farm (pieces to find, with where they drop). It's in the left rail on a computer and under the slots on a phone.",
-    "Inspector: tap a slot or a task to see the item, its fit to the build, the recommended action and the build's target affixes with your rolls (Matches, Missing, Alternative, Roll unread). The action button opens the real comparison, the crafting plan or where to get it. On a phone the inspector sits under the slots and scrolls into view.",
-    "Everything else is still there: Upgrades (the full priority list with filters), Farm, Gear, Talisman, Stats and Build (build fit, variant advice, source and progression) sit in tabs under the workspace on every screen size. Season and game-data alerts follow the workspace.",
-    "Stages 2 (drop comparison) and 3 (crafting workspace) follow."
    ]
   }
  ]
