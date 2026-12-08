@@ -1,8 +1,19 @@
 {
- "version": "0.36.2",
+ "version": "0.37.0",
  "date": "2026-12-08",
- "summary": "Gold buttons back to the 0.36.0 look, label text a little darker",
+ "summary": "Two-handed weapons lock the offhand slot; weapon hands in character settings",
  "entries": [
+  {
+   "version": "0.37.0",
+   "date": "2026-12-08",
+   "summary": "Two-handed weapons lock the offhand slot; weapon hands in character settings",
+   "details": [
+    "Two-handed weapons have no offhand (Nick, 2026-12-08): a Polearm, Staff, Bow, Crossbow, Glaive, Quarterstaff or any Two-Handed Axe, Mace, Scythe or Sword leaves no hand free, so the build's offhand (Shield, Focus or Totem) shows as Locked by your weapon instead of missing. Like the Seal's Charm slots, a locked offhand is left out of Upgrades, the queue, Farm, stash suggestions, scan verdicts (\"can't be equipped\"), progression and the build fit score. With a one-handed weapon the offhand counts as before. Hand types come from the game data (one-handed / two-handed item labels).",
+    "Weapon in the character settings: Edit character and the new weapon box (Gear tab, and the Weapon / Offhand slots on the Equipment view) set One-handed weapon + offhand, Two-handed weapon (no offhand) or Automatic. Automatic reads the equipped weapon's type, then the build's planned weapon (\"Insight (2H scythe)\", or a unique looked up in the item list). The box also says when the build plans a different weapon than the one you wield.",
+    "Classes without an offhand: Barbarian, Rogue and Spiritborn never expect one.",
+    "Slot art ready: the Weapon slot uses assets/icons/slots/1h-weapon.webp or 2h-weapon.webp once they're added, and keeps the drawn icon until then. The local server, web/iPhone app and portable file all pick them up."
+   ]
+  },
   {
    "version": "0.36.2",
    "date": "2026-12-08",
@@ -80,18 +91,6 @@
     "Inspector: tap a slot or a task to see the item, its fit to the build, the recommended action and the build's target affixes with your rolls (Matches, Missing, Alternative, Roll unread). The action button opens the real comparison, the crafting plan or where to get it. On a phone the inspector sits under the slots and scrolls into view.",
     "Everything else is still there: Upgrades (the full priority list with filters), Farm, Gear, Talisman, Stats and Build (build fit, variant advice, source and progression) sit in tabs under the workspace on every screen size. Season and game-data alerts follow the workspace.",
     "Stages 2 (drop comparison) and 3 (crafting workspace) follow."
-   ]
-  },
-  {
-   "version": "0.32.0",
-   "date": "2026-12-08",
-   "summary": "Talisman held to the equipped Seal: only the Charm slots it opens are expected",
-   "details": [
-    "The Seal sets the slots: a Magic Seal opens 3 Charm slots, Rare 4, Legendary 5, Ancestral Legendary, Unique (Annihilus) and Mythic 6, except Seal of the Severed Finger (5). One Unique Charm unless the Seal says otherwise (Golden Epiphany 3, Severed Finger 2). Seal of the Diamond Mind lowers each set bonus by one Charm (minimum 2). Mythic Charms aren't counted as Unique Charms (Maxroll's Season 16 planners wear one beside a Unique Charm on a Legendary Seal). Sources: game data 3.3.0 seal powers, d4guides.gg and u4n Season 16 Talisman guides.",
-    "Which Seal: worked out from the equipped Seal item (rarity, Ancestral, name, or a recorded slot count). The Talisman tab shows it at the top with Change / Set Seal to pick one by hand; scanning a Seal and equipping it sets it too. No Seal recorded: all 6 slots, as before. Never fewer slots than Charms already worn.",
-    "Locked, not missing: guide Charms past the Seal's slots show under Locked by your Seal in the Talisman tab, with what the next Seal opens. Which ones stay: highest priority first, then guide order; Unique Charms past the Seal's Unique limit are locked even with slots free.",
-    "Everywhere: the build fit score (locked slots don't count against it), Needs list, completion %, variant progression, farm tab (a note says how many are left out), found-Charm compare and its slot picker, upgrade check, stash upgrades, equip choice in scans, and bulk scan keep counts (the Seal's slots plus one spare, instead of 7). The season-end merge review has no character, so it still assumes 6.",
-    "New module src/talisman.mjs; tests in tests/talisman.test.mjs."
    ]
   }
  ]

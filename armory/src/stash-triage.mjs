@@ -10,6 +10,7 @@
 import {gradeItem,improvementPlan,affixQuality,affixKey,aspectMatch,upgradeCheck} from './item-grade.mjs';
 import {effectiveBuild} from './core.mjs';
 import {talismanLimits,limitTalisman} from './talisman.mjs';
+import {weaponHands,limitOffhand} from './weapon-hands.mjs';
 
 // ---------------------------------------------------------------- stash capacity
 // Diablo IV's shared stash: 7 tabs of 50 items once every tab is unlocked. The player's own inventory is
@@ -202,7 +203,8 @@ export function buildFits(item,builds=[],ctx={}){
     let best=null;
     for(const st of buildStages(b)){
       // ctx.talismanLimits: hold the stage to the character's Seal (a locked Unique Charm isn't a fit yet)
-      const eff=ctx.talismanLimits?limitTalisman(st.eff,ctx.talismanLimits):st.eff;
+      // ctx.weaponHands: no offhand under a two-handed weapon
+      const eff=(e=>ctx.weaponHands?limitOffhand(e,ctx.weaponHands):e)(ctx.talismanLimits?limitTalisman(st.eff,ctx.talismanLimits):st.eff);
       for(const slot of slotsFor(item.slot)){
         const t=triTarget(eff,slot);if(!t)continue;
         const g=gradeItem(item,t);if(g?.score==null)continue;
@@ -252,9 +254,10 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
   const talLimitsFor=character?talismanLimits(character,allItems):null,charmCap=talLimitsFor?talLimitsFor.charms:CHARMS.length;
   const active=thisBuildId?builds.find(b=>b.id===thisBuildId)||null:null;
   const mine=active?[active]:[];
+  const handsFor=character?weaponHands(character,allItems,active?effectiveBuild(active):null):null;
   const codexList=codex||ctx.codex||[];
   const fitCache=new Map();
-  const fitOf=it=>{const k=it.id||it;if(!fitCache.has(k))fitCache.set(k,buildFits(it,mine,talLimitsFor?{...ctx,talismanLimits:talLimitsFor}:ctx)[0]||null);return fitCache.get(k)};
+  const fitOf=it=>{const k=it.id||it;if(!fitCache.has(k))fitCache.set(k,buildFits(it,mine,character?{...ctx,talismanLimits:talLimitsFor,weaponHands:handsFor}:ctx)[0]||null);return fitCache.get(k)};
   const batchIds=new Set(items.map(i=>i.id).filter(Boolean));
   // What this character wears, plus what is kept in the stash, compete with the batch for this build
   const worn=Object.values(character?.equipment||{}).map(id=>allItems.find(i=>i.id===id)).filter(Boolean);
@@ -274,7 +277,7 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
     }
     f.better=better;f.redundant=better>=keepCount(f.family,charmCap);
   }
-  const activeEff=active?(character?limitTalisman(effectiveBuild(active),talLimitsFor):effectiveBuild(active)):null;
+  const activeEff=active?(character?limitOffhand(limitTalisman(effectiveBuild(active),talLimitsFor),handsFor):effectiveBuild(active)):null;
   return rated.map(({item,fit:thisBuild,general})=>{
     // Upgrade over what the character wears right now, on potential for the active build
     const upgrade=activeEff&&character?upgradeCheck({item,character,build:activeEff,items:allItems,ctx,slotNames}):null;
