@@ -2,7 +2,7 @@ import {applyPlannerAffixWeights,upgradeImportedTarget,commitBuildImport,effecti
 import {parseGuideText,parseItemText} from './src/extract.mjs';
 import {parseTooltip,extractTooltip} from './src/item-ocr.mjs';
 import {APP_VERSION} from './src/version.mjs';
-import {gradeItem,improvementPlan,recommendation,aspectMatch,upgradeVerdict,upgradeCheck,UPGRADE_LABEL} from './src/item-grade.mjs';
+import {gradeItem,improvementPlan,recommendation,aspectMatch,upgradeVerdict,upgradeCheck,UPGRADE_LABEL,itemPotential,scoreOutOf,outOfLabel,outOfTitle} from './src/item-grade.mjs';
 import {characterScore,variantAdvice} from './src/character-score.mjs';
 import {howToGet,nextStep,nextTargetFor,equippedMatches,catalogEntry} from './src/acquisition.mjs';
 import {githubClient,runSync} from './src/sync.mjs';
@@ -12,7 +12,7 @@ import {changeAlerts,dataFreshness,noteStatus,changeKey} from './src/change-aler
 import {farmingGuide} from './src/farming.mjs';
 import {stashScan,bestUses} from './src/stash-scan.mjs';
 import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDecision,retryRead,RECOVERY_KEY} from './src/storage-guard.mjs';
-import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
+import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,generalValue,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
 import {findUpgradeMatches,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
 import {assignEquipSlots,isEquippedOn} from './src/equip-plan.mjs';
 import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES,setAspectStatus,talIdentityText,talLabel,talAssignCopyNumbers,talSameName,talIsTalismanSlot} from './src/talisman.mjs';
@@ -246,7 +246,7 @@ function whatChangedDialog(id){
 function farmHtml(c,b){
   const season=seasonFor(SEASON_RULES,c);
   const g=farmingGuide({needs:priorityQueue(b,c.equipment,state.items),build:b,catalog:itemCatalog,classIndex:classIndexOf(c,b),seasonBlock:season?e=>unavailableReason(season,e,itemCatalog):null,codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c.id)});
-  const owned=new Map(stashScan({character:c,build:b,characters:state.characters,items:state.items}).upgrades.map(u=>[u.slot,u]));
+  const owned=new Map(stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c)}).upgrades.map(u=>[u.slot,u]));
   if(!g.pieces.length)return '<div class="empty">'+(Object.keys(b?.slots||{}).length?'Nothing left to farm: every target slot is on target.':'Import the build’s gear targets to get a farming guide.')+'</div>';
   const piece=p=>'<article class="farmpiece'+(p.source.unavailable?' blocked':'')+'"><div class="farmtop"><span>'+esc(slotNames[p.slot]||p.slot)+'</span><span class="pill '+(p.status==='missing'?'bad':'prov')+'">'+(p.status==='missing'?'Missing':'Upgrade')+'</span></div><strong>'+esc(p.name)+(p.aspect?' <small>with '+esc(p.aspect)+'</small>':'')+'</strong><p class="farmbest">'+esc(p.source.best)+'</p><p class="farmwhere">'+esc(p.source.where)+'</p>'+(p.source.extras.length?acqLines(p.source.extras):'')+(owned.get(p.slot)?'<button type="button" class="ownednote" data-action="stash-compare" data-id="'+esc(owned.get(p.slot).item.id+'|'+p.slot)+'">✓ You already own '+esc(owned.get(p.slot).item.name)+' (+'+owned.get(p.slot).delta+' for this slot, '+esc(stashFrom(owned.get(p.slot),c))+'). Compare ›</button>':'')+'<button type="button" class="linkish" data-action="item-detail" data-id="'+esc(p.slot)+'" data-slot="'+esc(p.slot)+'">Item details ›</button></article>';
   const routes=g.routes.length?'<h3 class="listgroup">Where to farm first</h3><div class="farmroutes">'+g.routes.map(r=>'<div class="farmroute"><div class="routehead"><strong>'+esc(r.label)+'</strong><b>'+r.pieces.length+' piece'+(r.pieces.length===1?'':'s')+'</b></div><p>'+esc(r.best)+'</p><div class="routechips">'+r.pieces.map(p=>'<span>'+esc(slotNames[p.slot]||p.slot)+': '+esc(p.name)+'</span>').join('')+'</div></div>').join('')+'</div>':'';
@@ -261,14 +261,14 @@ function farmHtml(c,b){
 // ----- Stash scan: items the player already owns that beat what this character wears
 function stashFrom(u,c){return u.from.kind==='worn'?'worn by '+u.from.name:u.from.kind==='stash'?'in the shared stash':'in '+c.name+'’s inventory'}
 function stashUpgradesHtml(c,b){
-  const r=stashScan({character:c,build:b,characters:state.characters,items:state.items});
+  const r=stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c)});
   if(!r.checked)return '';
   if(!r.upgrades.length)return '<p class="stashnone">Stash scan: none of the '+r.checked+' item'+(r.checked===1?'':'s')+' you own beats what '+esc(c.name)+' wears.</p>';
-  return '<section class="stashups"><h3 class="listgroup">Upgrades you already own <span>'+r.upgrades.length+'</span></h3>'+r.upgrades.map(u=>'<button type="button" class="stashup" data-action="stash-compare" data-id="'+esc(u.item.id+'|'+u.slot)+'"><span class="su-delta">+'+u.delta+'</span><span class="su-body"><strong>'+esc(tname(u.item))+'</strong>'+tid(u.item)+'<small>'+esc(slotNames[u.slot]||u.slot)+' · scores '+u.score+' vs '+(u.current?esc(tname(u.current))+' '+(u.currentScore??'—'):'an empty slot')+'</small><small>'+esc(stashFrom(u,c))+'</small></span><span class="su-go">Compare ›</span></button>').join('')+'</section>';
+  return '<section class="stashups"><h3 class="listgroup">Upgrades you already own <span>'+r.upgrades.length+'</span></h3>'+r.upgrades.map(u=>'<button type="button" class="stashup" data-action="stash-compare" data-id="'+esc(u.item.id+'|'+u.slot)+'"><span class="su-delta">+'+u.delta+'</span><span class="su-body"><strong>'+esc(tname(u.item))+'</strong>'+tid(u.item)+'<small>'+esc(slotNames[u.slot]||u.slot)+' · '+outOfLabel(u.score,u.potential)+' vs '+(u.current?esc(tname(u.current))+' '+outOfLabel(u.currentScore,u.currentPotential):'an empty slot')+'</small><small>'+esc(stashFrom(u,c))+'</small></span><span class="su-go">Compare ›</span></button>').join('')+'</section>';
 }
 function bestUseHtml(u){
   if(!u||u.delta==null)return '';
-  return '<small class="bestuse'+(u.upgrade?' up':'')+'">'+(u.upgrade?'▲ Upgrade for ':'Best fit: ')+esc(u.character.name)+' · '+esc(slotNames[u.slot]||u.slot)+' · '+u.score+'/100'+(u.upgrade?' (+'+u.delta+')':'')+'</small>';
+  return '<small class="bestuse'+(u.upgrade?' up':'')+'">'+(u.upgrade?'▲ Upgrade for ':'Best fit: ')+esc(u.character.name)+' · '+esc(slotNames[u.slot]||u.slot)+' · <span title="'+esc(outOfTitle(u.score,u.potential))+'">'+outOfLabel(u.score,u.potential)+'</span>'+(u.upgrade?' (+'+u.delta+')':'')+'</small>';
 }
 function stashScanSummary(uses,items){
   if(!items.length)return '';
@@ -523,7 +523,7 @@ function craftTitle(step,slot){
 function armoryTasks(c,b){
   const out={own:[],craft:[],farm:[],goal:[]};if(!c||!b)return out;
   const ownSlots=new Set(),ctx=planCtx(c);
-  for(const u of stashScan({character:c,build:b,characters:state.characters,items:state.items}).upgrades){
+  for(const u of stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c)}).upgrades){
     if(ownSlots.has(u.slot))continue;ownSlots.add(u.slot);
     out.own.push({key:'own:'+u.slot,kind:'own',slot:u.slot,title:'Compare '+u.item.name,sub:slotShort(u.slot)+' · '+stashFrom(u,c),delta:u.delta,u});
   }
@@ -576,10 +576,10 @@ function slotCardHtml(c,b,slot,tasks,sel){
   if(slot==='offhand'&&!target&&!item&&!lock)return '';
   if(lock){const on=sel.slot===slot;return '<button type="button" class="slotcard locked'+(on?' on':'')+'" data-action="arm-select" data-id="slot:offhand" aria-pressed="'+on+'" title="'+esc(lock.reason)+'">'+slotIcon(slot)+'<span class="slotbody"><strong>Offhand</strong><small>🔒 '+(b.weaponHands?.noOffhandClass?'Not for this class':'Locked · 2H')+'</small></span></button>'}
   const t=[...tasks.own,...tasks.craft,...tasks.farm].find(x=>x.slot===slot);
-  const fit=item&&target?gradeItem(item,target)?.score:null;
+  const fg=item&&target?gradeItem(item,target):null,fit=fg?.score??null,fcap=fit!=null?itemPotential(item,target,fg,planCtx(c)):null;
   const [label,cls]=t?.kind==='own'?['Upgrade in stash','st-gain']:!item?[target?'Not recorded':'No target set','st-miss']:!target?['Equipped · no target','']:t?.kind==='craft'?['Craft next','st-craft']:t?.kind==='farm'?['Missing target','st-miss']:['On target','st-match'];
   const on=sel.slot===slot;
-  return '<button type="button" class="slotcard'+(on?' on':'')+'" data-action="arm-select" data-id="slot:'+esc(slot)+'" aria-pressed="'+on+'" title="'+esc((item?.name||target?.name||'')+(slot==='weapon'&&hands?' · '+(hands==='2h'?'two-handed':'one-handed'):''))+'">'+slotIcon(slot,hands)+'<span class="slotbody"><strong>'+esc(slotShort(slot))+'</strong><small class="'+cls+'">'+label+'</small></span>'+(fit!=null?'<b class="slotfit '+scoreBand(fit)+'" title="Build fit '+fit+' / 100">'+fit+'</b>':'')+'</button>';
+  return '<button type="button" class="slotcard'+(on?' on':'')+'" data-action="arm-select" data-id="slot:'+esc(slot)+'" aria-pressed="'+on+'" title="'+esc((item?.name||target?.name||'')+(slot==='weapon'&&hands?' · '+(hands==='2h'?'two-handed':'one-handed'):''))+'">'+slotIcon(slot,hands)+'<span class="slotbody"><strong>'+esc(slotShort(slot))+'</strong><small class="'+cls+'">'+label+'</small></span>'+(fit!=null?'<b class="slotfit '+scoreBand(fit)+'" title="'+esc(outOfTitle(fit,fcap,generalOf(item)))+'">'+fit+'<small>/'+(scoreOutOf(fit,fcap).cap??'?')+'</small></b>':'')+'</button>';
 }
 function talismanCardHtml(c,b,sel){
   const charms=Object.keys(c.equipment||{}).filter(s=>/^charm\d$/.test(s)&&c.equipment[s]).length,seal=itemFor(c,'seal');
@@ -613,12 +613,12 @@ function inspectorHtml(c,b,sel){
   const slot=sel.slot,t=sel.task,target=b?.slots?.[targetSlot(b,slot)],own=t?.kind==='own'?t.u:null;
   const item=own?own.item:itemFor(c,slot);
   const where=own?(own.from.kind==='stash'?'Shared stash':own.from.kind==='worn'?'Worn by '+own.from.name:'Inventory'):item?'Equipped':'Not recorded';
-  const fit=item&&target?gradeItem(item,target):null,score=fit?.score;
+  const fit=item&&target?gradeItem(item,target):null,score=fit?.score,cap=score!=null?itemPotential(item,target,fit,planCtx(c)):null,gen=generalOf(item);
   const rarity=item?.rarity||target?.rarity||'';
   const sub=item?(rarity?'<span class="rar">'+esc(rarity)+'</span>':'')+(item.itemPower?(rarity?' · ':'')+'Item power '+esc(item.itemPower):''):target?'Build target'+(rarity?' · <span class="rar">'+esc(rarity)+'</span>':''):'';
   let action;
   const btn=(label,act,id,s='')=>'<button type="button" class="primary" data-action="'+act+'" data-id="'+esc(id)+'"'+(s?' data-slot="'+esc(s)+'"':'')+'>'+esc(label)+' →</button>';
-  if(own)action=['Compare before farming',own.item.name+' scores '+own.score+' for this slot, '+(own.current?own.current.name+' scores '+(own.currentScore??'—'):'and the slot is empty')+' (+'+own.delta+'). Compare the rolls before you equip it.',btn('Compare with equipped','stash-compare',own.item.id+'|'+slot)];
+  if(own)action=['Compare before farming',own.item.name+' scores '+outOfLabel(own.score,own.potential)+' (now / potential) for this slot, '+(own.current?own.current.name+' scores '+outOfLabel(own.currentScore,own.currentPotential):'and the slot is empty')+' (+'+own.delta+' now). Compare the rolls before you equip it.',btn('Compare with equipped','stash-compare',own.item.id+'|'+slot)];
   else if(t?.kind==='craft'){const st=t.plan.steps[0];action=[t.plan.verdict?.title||'Craft next','Step 1 of '+t.plan.steps.length+': '+st.station+' — '+st.action+'. '+st.detail,btn('Open crafting plan','item-detail',item.id,slot)]}
   else if(t?.kind==='farm')action=[t.title,(t.piece?.source?.best||'See where it drops and what to look for.')+(t.piece?.source?.where?' '+t.piece.source.where:''),btn('Acquisition & sources','item-detail',item?.id||slot,slot)];
   else if(!target)action=['No build target','The active build has no target for this slot, so it can’t be graded.',btn('Item details','item-detail',item?.id||slot,slot)];
@@ -626,7 +626,7 @@ function inspectorHtml(c,b,sel){
   else action=['On target','Every target affix is on this item. Re-scan it after crafting to keep the record current.',btn('Item details','item-detail',item.id,slot)];
   const bname=b?.name?esc(b.name.replace(/\s+(Necromancer|Barbarian|Druid|Rogue|Sorcerer|Sorceress|Spiritborn|Paladin|Warlock)$/i,'')):'the build';
   return '<div class="insmeta">'+esc(slotShort(slot).toUpperCase())+' · '+esc(where.toUpperCase())+'</div><h2 class="institle">'+esc(item?.name||target?.name||slotShort(slot))+'</h2>'+(sub?'<p class="inssub">'+sub+'</p>':'')+(slot==='weapon'||slot==='offhand'?handsBoxHtml(c,b):'')
-    +(score!=null?'<div class="insfit"><div class="insfitrow"><span>Fit to '+bname+'</span><strong class="'+scoreBand(score)+'">'+score+'<small>/ 100</small></strong></div><div class="fitbar" role="img" aria-label="Build fit '+score+' out of 100"><span style="width:'+score+'%"></span></div></div>':'')
+    +(score!=null?'<div class="insfit"><div class="insfitrow"><span>Fit to '+bname+' <small class="nowpot">now / potential</small></span>'+outOfHtml(score,cap,{general:gen})+'</div>'+fitBarHtml(score,cap)+(gen!=null?'<div class="insgen"><span>General value</span><b title="How good the item is for any build: stats, rolls, Greater Affixes, item power">'+gen+' / 100</b></div>':'')+'</div>':'')
     +'<div class="insaction"><div class="eyebrow">Recommended action</div><strong>'+esc(action[0])+'</strong><p>'+esc(action[1])+'</p>'+action[2]+'</div>'
     +targetTableHtml(item,target,fit)
     +(item&&!own?'<div class="insdelete"><span>Gone from your gear in game?</span>'+flameButton(item.id,{name:item.name})+'</div>':'')
@@ -671,7 +671,7 @@ function renderDashboard(){
 let stashSelect=null;   // Set of item ids while choosing items to remove
 function stashRowHtml(i,uses){
   const tab=Number(i.stashTab)||null,tri=i.triage?.tier;
-  const info='<div><strong>'+esc(tname(i))+'</strong>'+tid(i)+'<small>'+esc(/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(tab?'Tab '+tab:'No tab')+'</small>'+(tri?'<span class="rowtier tier-'+tri+'">'+esc(TIER_TAG[tri])+' · '+(i.triage.current??'—')+' → '+(i.triage.potential??'—')+'</span>':'')+bestUseHtml(uses.get(i.id))+'</div>';
+  const info='<div><strong>'+esc(tname(i))+'</strong>'+tid(i)+'<small>'+esc(/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(tab?'Tab '+tab:'No tab')+'</small>'+(tri?'<span class="rowtier tier-'+tri+'">'+esc(TIER_TAG[tri])+' · '+triageScoreText(i.triage)+'</span>':'')+bestUseHtml(uses.get(i.id))+'</div>';
   if(stashSelect)return '<label class="row selrow'+(stashSelect.has(i.id)?' on':'')+'"><input type="checkbox" data-stash-pick="'+esc(i.id)+'"'+(stashSelect.has(i.id)?' checked':'')+' aria-label="Select '+esc(tname(i))+'">'+info+'</label>';
   return '<div class="row'+(tri?' rowtier-'+tri:'')+'"><button type="button" class="rowopen" data-action="item-detail" data-id="'+esc(i.id)+'" aria-label="Open '+esc(tname(i))+'"></button>'+info.replace('<div>','<div class="rowinfo">')+'<div class="rowactions">'+button('Compare','compare-item',i.id,'secondary')+flameButton(i.id,{name:i.name})+'</div></div>';
 }
@@ -726,7 +726,7 @@ function renderInventory(){
   if(key)pools.set(key,scope);
   const people=state.characters.filter(c=>stashKey(c)===key);
   const unassigned=state.items.filter(i=>i.location==='stash'&&!stashKey(i));
-  const uses=bestUses({items:state.items,characters:people,resolveBuild:c=>build(c)});
+  const uses=bestUses({items:state.items,characters:people,resolveBuild:c=>build(c),ctxFor:planCtx});
   const options=[...pools].sort(([a],[b])=>a.localeCompare(b)).map(([k,r])=>'<option value="'+esc(k)+'" '+(k===key?'selected':'')+'>'+esc(poolLabel(r))+'</option>').join('');
   return '<div class="page"><div class="heading"><div><div class="eyebrow">SHARED STORAGE</div><h1>'+esc(poolLabel(scope))+' Stash</h1><p class="lead">Characters share storage by Seasonal or Eternal status. Seasonal storage is kept separate for each season.</p></div><div class="headbtns">'+button('Bulk scan','bulk-scan','','secondary')+button('Scan or Add Item','scan-item','','primary')+'</div></div><div class="headingcontrols"><label class="field"><span class="fieldlabel">Shared stash</span><select id="stashPool">'+options+'</select></label></div><div class="uselabel">Character:</div><div class="personlist">'+(alpha(people).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div>No saved characters in this stash</div>')+'</div><p class="muted">'+items.length+' stored items. All classes can share this stash; equipping still checks class restrictions.</p>'+(unassigned.length?'<div class="notice">'+unassigned.length+' stored items have unassigned character type or season. Set these fields in their item records before they can enter a shared stash.</div>':'')+'<div class="toolbar">'+button('Season Rollover & Withdrawals','open-seasons','','secondary')+button('Season-end merge review','merge-review',scope.realm==='seasonal'?scope.season:'','secondary')+(items.length&&!stashSelect?button('Select items to remove','stash-select','','quiet'):'')+'</div>'+capacityHtml(items)+stashScanSummary(uses,items)+(stashSelect?selectBarHtml(shown):'')+'<div class="list'+(stashSelect?' selecting':'')+'">'+(shown.length?[...alpha(shown).filter(i=>uses.get(i.id)?.upgrade),...alpha(shown).filter(i=>!uses.get(i.id)?.upgrade)].map(i=>stashRowHtml(i,uses)).join(''):'<div class="empty">'+(items.length?'No items recorded in this tab.':'No items in this stash. Scan an item and choose Store to add it here, or use Bulk scan for several at once.')+'</div>')+'</div>'+(unassigned.length?'<section class="sectionbox"><h2>Unassigned storage</h2>'+alpha(unassigned).map(i=>'<div class="row"><strong>'+esc(i.name)+'</strong><div class="rowactions">'+button('Inspect / Assign','item-detail',i.id,'quiet')+button('Remove','remove-item',i.id,'quiet removebtn')+'</div></div>').join('')+'</section>':'')+removedHtml()+'</div>';
 }
@@ -905,7 +905,7 @@ function upgradePlanHtml(plan,score,{intro=true}={}){
   const best=plan.potential!=null&&score!=null&&plan.potential>score;
   const bold=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
   const v=plan.verdict&&plan.verdict.kind!=='replace'?'<div class="planverdict '+plan.verdict.kind+'"><strong>'+esc(plan.verdict.title)+'.</strong> '+esc(plan.verdict.text)+'</div>':'';
-  const head=intro&&best?'<p class="muted small">Up to <strong>'+plan.potential+'/100</strong> if the green steps land top rolls.</p>':'';
+  const head=intro&&best?'<p class="muted small">Up to <strong>'+plan.potential+'</strong> for this build (from '+score+' now) if the green steps land top rolls.</p>':'';
   const steps=(plan.steps||[]).length?'<ol class="planlist">'+plan.steps.map(st=>'<li class="step'+(st.scored?' scored':'')+'"><span class="stepno">'+st.step+'</span><div><strong class="steptitle">'+esc(st.station)+' — '+esc(st.action)+'</strong>'+((st.bullets||[]).length?'<ul class="stepbul">'+st.bullets.map(x=>'<li>'+bold(x)+'</li>').join('')+'</ul>':st.detail?'<p>'+esc(st.detail)+'</p>':'')+'</div></li>').join('')+'</ol>':'';
   const out=(plan.notReachable||[]).length?'<details class="unreachable"><summary>Not reachable by crafting ('+plan.notReachable.length+')</summary><ul>'+plan.notReachable.map(n=>'<li>'+esc(n.what)+': '+esc(n.why)+'</li>').join('')+'</ul></details>':'';
   return v+head+steps+out;
@@ -951,7 +951,7 @@ function itemDetail(id,slot){
     :!target?'<section class="dcard"><header class="dcardhead"><h3>Crafting plan</h3></header><div class="dcardbody"><p class="muted">The active build has no target for this slot, so there’s nothing to plan against. Import or edit the build’s gear targets.</p></div></section>':'';
   const affixCard=target?'<section class="dcard"><header class="dcardhead"><h3>Affix comparison</h3><small>'+esc(b?.name||'')+' target</small></header><div class="dcardbody">'+targetTableHtml(item,target,fit)+'</div></section>':'';
   const acq='<section class="dcard"><header class="dcardhead"><h3>'+(item?'Acquisition':'How to get it')+'</h3></header><div class="dcardbody">'+(item?'<details class="inlinedetails"><summary>View sources and alternatives</summary>'+acquisitionHtml(c,b,slot,item)+'</details>':acquisitionHtml(c,b,slot,item))+'<p class="muted small">Source: game data item tables and the imported guide. Horadric Cube recipes and Codex unlock locations are not in the game data.</p></div></section>';
-  const impact=fit?.score!=null?'<section class="dcard"><header class="dcardhead"><h3>Crafting impact</h3></header><div class="dcardbody"><div class="fitpair"><div><small>Current fit</small><strong class="'+scoreBand(fit.score)+'">'+fit.score+'</strong></div><div><small>Potential fit</small><strong class="'+scoreBand(plan?.potential??fit.score)+'">'+(plan?.potential??fit.score)+'</strong></div></div><p class="muted small">Out of 100 for '+esc(target.name||slotNames[slot]||'this slot')+'. Current fit is what the item has now. Potential assumes the steps marked “counts toward potential” land top rolls; random rerolls, masterwork and sockets aren’t counted.</p></div></section>':'';
+  const impact=fit?.score!=null?'<section class="dcard"><header class="dcardhead"><h3>Crafting impact</h3></header><div class="dcardbody"><div class="fitpair"><div><small>Now / potential</small>'+outOfHtml(fit.score,plan?.potential??fit.score,{general:generalOf(item)})+'</div><div><small>General value</small><strong class="'+scoreBand(generalOf(item))+'">'+(generalOf(item)??'—')+'<small class="cap">/ 100</small></strong></div></div><p class="muted small">For '+esc(target.name||slotNames[slot]||'this slot')+' in this build: the first number is what the item scores today, the second is the most crafting can take it to (the steps marked “counts toward potential” at top rolls; random rerolls, masterwork and sockets aren’t counted). General value is out of 100 for any build.</p></div></section>':'';
   const record='<section class="dcard"><header class="dcardhead"><h3>Item record</h3></header><div class="dcardbody linkstack">'
     +'<details class="inlinedetails"><summary>Other build uses</summary>'+usesHtml(item||{})+'</details>'
     +(item?.versions?.length?versionsHtml(item).replace('class="sectionbox versionsbox"','class="inlinedetails versionsbox"'):'')
@@ -1209,7 +1209,7 @@ function slotOptions(candidate,c,b=build(c)){
   // Charms: every filled slot plus the first open one (open slots are interchangeable)
   let group=slotGroup(candidate.slot)||[];
   if(group===CHARM_SLOTS){group=charmSlotsFor(talLimits(c));const open=group.filter(s=>!itemFor(c,s)||itemFor(c,s).id===candidate.id);group=group.filter(s=>!open.includes(s)||s===open[0])}
-  const opts=group.map(s=>{const t=b?.slots?.[targetSlot(b,s)]||null,cur=itemFor(c,s),own=cur?.id===candidate.id,p=t?gradeItem(candidate,t)?.score:null,e=cur&&!own&&t?gradeItem(cur,t)?.score??null:null;return {s,current:own?null:cur,currentScore:e,delta:p!=null?p-(e??0):null,notes:setSwapNotes(c,b,candidate,s)}});
+  const opts=group.map(s=>{const t=b?.slots?.[targetSlot(b,s)]||null,cur=itemFor(c,s),own=cur?.id===candidate.id,p=t?gradeItem(candidate,t)?.score:null,eg=cur&&!own&&t?gradeItem(cur,t):null,e=eg?.score??null;return {s,current:own?null:cur,currentScore:e,currentPotential:e!=null?itemPotential(cur,t,eg,planCtx(c)):null,delta:p!=null?p-(e??0):null,notes:setSwapNotes(c,b,candidate,s)}});
   // Breaking a set bonus counts against a slot when picking the best swap
   const rank=o=>(o.delta??-999)-o.notes.filter(n=>n.bad).reduce((t,n)=>t+(n.soft?8:25),0)+10*o.notes.filter(n=>!n.bad).length;
   const best=[...opts].sort((x,y)=>rank(y)-rank(x)||(x.current?1:0)-(y.current?1:0))[0];
@@ -1219,7 +1219,7 @@ function slotOptions(candidate,c,b=build(c)){
 // All candidate slots side by side; the chosen one is what the rest of the screen compares against
 function slotPickerHtml(opts,selected,attrs){
   const fmt=d=>d==null?'':d>0?'+'+d:String(d),charm=opts[0]?.s.startsWith('charm');
-  return '<div class="ringpick'+(charm?' charmpick':'')+'"><div class="ringpick-label">Replace which '+(charm?'charm':'ring')+'?</div><div class="ringpick-opts">'+opts.map(o=>'<button type="button" class="ringopt'+(o.s===selected?' on':'')+'" '+attrs(o.s)+' aria-pressed="'+(o.s===selected)+'"><small>'+esc(slotNames[o.s])+(o.best?' · best swap':'')+'</small><strong>'+esc(o.current?tname(o.current):'Empty slot')+'</strong>'+(o.current?tid(o.current,'itemid setname'):'')+(o.current?.setName&&!talIdentityText(o.current)?'<small class="setname">'+esc(o.current.setName)+'</small>':'')+'<span><b class="'+scoreBand(o.currentScore)+'">'+(o.currentScore??'—')+'</b>'+(o.currentScore!=null?'/100':'')+(o.delta!=null?' <em class="'+(o.delta>0?'up':o.delta<0?'down':'')+'">'+fmt(o.delta)+' if swapped</em>':'')+'</span>'+o.notes.map(n=>'<i class="setnote '+(n.bad?'bad':'good')+'">'+(n.bad?'⚠ ':'✓ ')+esc(n.text)+'</i>').join('')+'</button>').join('')+'</div></div>';
+  return '<div class="ringpick'+(charm?' charmpick':'')+'"><div class="ringpick-label">Replace which '+(charm?'charm':'ring')+'?</div><div class="ringpick-opts">'+opts.map(o=>'<button type="button" class="ringopt'+(o.s===selected?' on':'')+'" '+attrs(o.s)+' aria-pressed="'+(o.s===selected)+'"><small>'+esc(slotNames[o.s])+(o.best?' · best swap':'')+'</small><strong>'+esc(o.current?tname(o.current):'Empty slot')+'</strong>'+(o.current?tid(o.current,'itemid setname'):'')+(o.current?.setName&&!talIdentityText(o.current)?'<small class="setname">'+esc(o.current.setName)+'</small>':'')+'<span><b class="'+scoreBand(o.currentScore)+'" title="'+esc(outOfTitle(o.currentScore,o.currentPotential))+'">'+(o.currentScore??'—')+'</b>'+(o.currentScore!=null?'/'+(scoreOutOf(o.currentScore,o.currentPotential).cap??'?'):'')+(o.delta!=null?' <em class="'+(o.delta>0?'up':o.delta<0?'down':'')+'">'+fmt(o.delta)+' if swapped</em>':'')+'</span>'+o.notes.map(n=>'<i class="setnote '+(n.bad?'bad':'good')+'">'+(n.bad?'⚠ ':'✓ ')+esc(n.text)+'</i>').join('')+'</button>').join('')+'</div></div>';
 }
 // ----- Decision-first comparison (0.34.0): the verdict and its reasons first, then equipped vs candidate, the
 // gain or loss on each affix, and what Equip / Keep will actually do. Used by stash compares and the scan result.
@@ -1275,18 +1275,21 @@ function decisionHtml(o){
   const extrasLost=(gc?.extras||[]).filter(a=>/armor|resist|life|damage reduction/i.test(a.name));
   for(const a of extrasLost.slice(0,2))reasons.push('<li><span class="status st-craft">Trade-off</span><p>'+esc(a.name)+' ('+esc(affixVal(a))+') isn’t a build target, but check your defenses in game before swapping.</p></li>');
   const whyTitle=tone==='good'?'Why this wins':tone==='bad'?'Why to keep what you wear':'What to weigh';
-  const fitNum=(s,p)=>'<strong class="'+scoreBand(s)+'">'+(s??'—')+'</strong>'+(p!=null&&s!=null&&p>s?'<small>up to '+p+' with crafting</small>':'');
+  // Now / potential for this build on both sides (0.43.0); general value as the any-build baseline
+  const potOf=(it,gr,known)=>known??(gr?.score!=null&&target?itemPotential(it,target,gr,planCtx(char())):null);
+  const pc=potOf(cand,g,upg?.candidate?.potential),pe=current&&gc?potOf(current,gc,upg?.equipped?.potential):null;
+  const fitNum=(s,p,it)=>outOfHtml(s,p,{general:generalOf(it)})+(it&&generalOf(it)!=null?'<small>General '+generalOf(it)+' / 100</small>':'');
   return '<div class="decision-layout"><div class="decision-main">'+(o.before||'')+(o.picker||'')
     +'<section class="dcard"><header class="dcardhead"><h3>'+esc(tname(cand)||'Unidentified item')+'</h3>'+tid(cand)+'<small>'+esc(o.origin)+'</small></header><div class="dcardbody">'
     +(o.gaps?'<div class="gapwarn" role="note"><strong>Check the scan before deciding.</strong> '+esc(o.gaps.join(' · '))+'. Unread values count as unknown, not as missing, so this verdict is provisional.</div>':'')
     +'<div class="verdictbar v-'+tone+'" role="status"><strong>'+(tone==='good'?'✓ ':'')+esc(o.gaps&&tone==='good'?label+' (provisional)':label)+'</strong><span>'+esc(upg?.headline||'No verdict.')+'</span>'+chip+'</div>'
-    +'<div class="vs"><div class="vsitem"><small>Equipped'+(o.slot?' · '+esc(slotNames[o.slot]||o.slot):'')+(gc?.score!=null?' · '+gc.score+' / 100':'')+'</small><strong>'+esc(current?tname(current):'Nothing recorded')+'</strong>'+tid(current)+'</div><div class="vsitem cand"><small>'+esc(o.candLabel)+(g?.score!=null?' · '+g.score+' / 100':'')+'</small><strong>'+esc(tname(cand)||'Unidentified')+'</strong>'+tid(cand)+'</div></div>'
+    +'<div class="vs"><div class="vsitem"><small>Equipped'+(o.slot?' · '+esc(slotNames[o.slot]||o.slot):'')+(gc?.score!=null?' · '+outOfLabel(gc.score,pe):'')+'</small><strong>'+esc(current?tname(current):'Nothing recorded')+'</strong>'+tid(current)+'</div><div class="vsitem cand"><small>'+esc(o.candLabel)+(g?.score!=null?' · '+outOfLabel(g.score,pc):'')+'</small><strong>'+esc(tname(cand)||'Unidentified')+'</strong>'+tid(cand)+'</div></div>'
     +'<div class="toolbar dactions">'+o.actions+'</div>'+(o.consequence?'<div class="consequence">'+o.consequence+'</div>':'')
     +'</div></section>'
     +'<section class="dcard"><header class="dcardhead"><h3>What changes</h3><small>Against '+esc(b?.name||'the active build')+'</small></header><div class="dcardbody">'+changeTableHtml(cand,current,target,g,gc)+'</div></section>'
     +(o.after||'')+'</div>'
     +'<aside class="decision-side">'+(o.side||'')
-    +'<section class="dcard"><header class="dcardhead"><h3>Build fit</h3></header><div class="dcardbody"><div class="fitpair"><div><small>Equipped</small>'+fitNum(gc?.score,upg?.equipped?.potential)+'</div><div><small>'+esc(o.candLabel)+'</small>'+fitNum(g?.score,upg?.candidate?.potential)+'</div></div><p class="muted small">Scores measure fit to the active build out of 100. A higher score is a closer match to the guide, not a damage calculation.</p></div></section>'
+    +'<section class="dcard"><header class="dcardhead"><h3>Build fit</h3></header><div class="dcardbody"><div class="fitpair"><div><small>Equipped</small>'+fitNum(gc?.score,pe,current)+'</div><div><small>'+esc(o.candLabel)+'</small>'+fitNum(g?.score,pc,cand)+'</div></div><p class="muted small">Each score is <strong>now / potential</strong> for the active build: what the item scores today over the most crafting can take it to. General value is out of 100 for any build. A higher score is a closer match to the guide, not a damage calculation.</p></div></section>'
     +(reasons.length?'<section class="dcard"><header class="dcardhead"><h3>'+whyTitle+'</h3></header><div class="dcardbody"><ul class="whylist">'+reasons.join('')+'</ul></div></section>':'')
     +'</aside></div>';
 }
@@ -1766,8 +1769,24 @@ function scanVerify(){
   };
 }
 const scoreBand=s=>s==null?'unknown':s>=80?'a3':s>=60?'a2':s>=40?'a1':'a0';
+// ----- 0.43.0 Item scores read "now / potential": what the item scores for the active build today over the most
+// crafting can take it to for that build (src/item-grade.mjs scoreOutOf). The 0-100 general value is the
+// any-build baseline next to it.
+function outOfHtml(score,potential,{general=null}={}){
+  const o=scoreOutOf(score,potential),t=esc(outOfTitle(score,potential,general));
+  return '<strong class="outof '+scoreBand(o.now)+'" title="'+t+'" aria-label="'+t+'">'+(o.now??'—')+(o.now!=null?'<small class="cap">/ '+(o.known?o.cap:'?')+'</small>':'')+'</strong>';
+}
+/** Bar on the 0-100 scale: solid to the score now, lighter up to the potential. */
+function fitBarHtml(score,potential){
+  const o=scoreOutOf(score,potential);if(o.now==null)return '';
+  return '<div class="fitbar" role="img" aria-label="'+esc(outOfTitle(score,potential))+'"><span style="width:'+o.now+'%"></span>'+(o.known&&o.room>0?'<i class="fitpot" style="left:'+o.now+'%;width:'+o.room+'%"></i>':'')+'</div>';
+}
+/** The item's 0-100 general value (any build). */
+function generalOf(item){return item&&typeof item==='object'?generalValue(item).score??null:null}
+/** Saved triage scores on a stash row: "32 / 74" for the build it was scanned for, else "General 58 / 100". */
+function triageScoreText(t){return t?.basis==='this build'?outOfLabel(t.current,t.potential):'General '+(t?.current??t?.general??'—')+' / 100'}
 function scoreCard(label,name,grade,potential){
-  return '<div class="scorecard"><small>'+esc(label)+'</small><strong class="'+scoreBand(grade?.score)+'">'+(grade?.score??'—')+'<span>/100</span></strong><div>'+esc(name||'Nothing recorded')+'</div>'+(potential!=null&&grade?.score!=null&&potential>grade.score?'<small class="muted">best '+potential+' with crafting</small>':'')+'</div>';
+  return '<div class="scorecard"><small>'+esc(label)+'</small><strong class="'+scoreBand(grade?.score)+'">'+(grade?.score??'—')+'<span>/'+(scoreOutOf(grade?.score,potential).cap??'?')+'</span></strong><div>'+esc(name||'Nothing recorded')+'</div></div>';
 }
 // Is the scanned item an upgrade on what the selected character wears, for its active build (potential vs potential)
 function upgradeHtml(v,{compact=false,who=''}={}){
@@ -1832,7 +1851,7 @@ function scanGrade(){
     +'<p><strong>'+(strongMatch?'Keep as a new item':'Keep in stash')+':</strong> saves it to the '+esc(stashName)+(current?'; '+esc(c.name)+' keeps '+esc(tfull(current)):'')+'.'+(strongMatch?' To update the saved item instead, use <em>Update this item</em> above.':'')+'</p>';
   const steps='<ol class="scansteps"><li class="done">✓ Read item</li><li class="on" aria-current="step">Compare</li><li>Equip or stash</li></ol>';
   const side=((scan.cropData||scan.imageData)?'<section class="dcard scanphoto"><header class="dcardhead"><h3>Your photo</h3></header><div class="dcardbody"><img src="'+esc(scan.cropData||scan.imageData)+'" alt="Scanned item"></div></section>':'');
-  const more=(it.setAspect?'<section class="dcard"><header class="dcardhead"><h3>Horadric aspects</h3></header><div class="dcardbody">'+setAspectHtml(it,c)+'</div></section>':'')+(planHtml?'<section class="dcard"><header class="dcardhead"><h3>Improve this item</h3><small>'+(plan.potential!=null&&plan.potential>(g?.score??0)?'up to '+plan.potential+' / 100':'')+'</small></header><div class="dcardbody">'+planHtml+'</div></section>':'')
+  const more=(it.setAspect?'<section class="dcard"><header class="dcardhead"><h3>Horadric aspects</h3></header><div class="dcardbody">'+setAspectHtml(it,c)+'</div></section>':'')+(planHtml?'<section class="dcard"><header class="dcardhead"><h3>Improve this item</h3><small>'+(plan.potential!=null&&plan.potential>(g?.score??0)?'up to '+plan.potential+' (now '+g.score+')':'')+'</small></header><div class="dcardbody">'+planHtml+'</div></section>':'')
     +(target?'<details class="dcard dmore"><summary>Full rolls and ranges</summary><div class="dcardbody"><p class="muted small">Graded for <strong>'+esc(b?.name||'no build')+(b?.variantName?' · '+esc(b.variantName):'')+'</strong> · '+esc(slotNames[slot]||slot)+' · guide item: <strong>'+esc(target.name||'any')+'</strong>'+(target.aspect?' with '+esc(target.aspect):'')+'</p><div class="tablewrap"><table class="gradetable"><thead><tr><th></th><th>This item</th><th>Equipped</th></tr></thead><tbody>'+compRows+'</tbody></table></div><div class="tablewrap"><table class="gradetable"><thead><tr><th>Guide affix</th><th>Guide value</th><th>This item<small>'+esc(it.name||'')+'</small></th><th>Equipped<small>'+esc(current?.name||'nothing equipped')+'</small></th></tr></thead><tbody>'+affixRows+'</tbody></table></div>'+(extras?'<p class="muted">Not used by the guide:</p><ul class="compactlist">'+extras+'</ul>':'')+'</div></details>':'')
     +(target?'<details class="dcard dmore"><summary>'+(equippedMatches(it,target)?'This is the guide’s item · next steps':'How to get the guide’s item')+'</summary><div class="dcardbody">'+acquisitionHtml(c,b,slot,equippedMatches(it,target)?it:current)+'</div></details>':'')
     +'<details class="dcard dmore"><summary>Other uses before salvage</summary><div class="dcardbody">'+usesHtml(it)+'</div></details>';
@@ -2106,14 +2125,14 @@ const TIER_TAG={any:'Keep · good gear',build:'Keep · this build',salvage:'Salv
 const MERGE_TAG={any:'Keep',build:'Keep',salvage:'Salvage'};
 function triageCardHtml(r){
   const it=r.item,img=r.entry.scan.cropData||r.entry.thumb,d=r.entry.decision;
-  const sc=(n,label)=>'<div class="tscore"><small>'+label+'</small><strong class="'+scoreBand(n)+'">'+(n??'—')+'</strong></div>';
-  const line=(label,f)=>'<li><span>'+esc(label)+'</span><b>'+f.score+(f.potential>f.score?' → '+f.potential:'')+'</b>'+(f.redundant?'<em>better kept</em>':'')+'</li>';
+  const sc=(n,label,cap='')=>'<div class="tscore"><small>'+label+'</small><strong class="'+scoreBand(n)+'">'+(n??'—')+(cap&&n!=null?'<small class="cap">'+cap+'</small>':'')+'</strong></div>';
+  const line=(label,f)=>'<li><span>'+esc(label)+'</span><b title="'+esc(outOfTitle(f.score,f.potential))+'">'+outOfLabel(f.score,f.potential)+'</b>'+(f.redundant?'<em>better kept</em>':'')+'</li>';
   const merge=Boolean(bulk?.merge);
   // General value first; the build score only for the character this scan is for (never other characters)
-  const fits='<li><span>General value</span><b>'+r.general.score+(r.general.potential>r.general.score?' → '+r.general.potential:'')+'</b></li>'
+  const fits='<li><span>General value</span><b>'+r.general.score+' / 100'+(r.general.potential>r.general.score?' <small>(→ '+r.general.potential+' after an enchant)</small>':'')+'</b></li>'
     +(merge?'':r.thisBuild?line('This build · '+(slotNames[r.thisBuild.slot]||r.thisBuild.slot),r.thisBuild):'<li><span>This build</span><b class="muted">no target for this slot</b></li>');
-  return '<article class="tcard '+TIER_CLASS[r.tier]+'"><div class="tcardtop">'+(img?'<img src="'+esc(img)+'" alt="">':'')+'<div class="tcardname"><span class="ttag">'+esc(r.entry.decision==='equip'?'Equip':(bulk?.merge?MERGE_TAG:TIER_TAG)[r.tier])+'</span><strong>'+esc(it.name)+'</strong>'+tid(it)+'<small>Photo '+r.photo+' · '+esc(it.rarity&&it.rarity!=='Unknown'?it.rarity+' · ':'')+esc(slotNames[it.slot]||it.slot)+'</small></div><div class="tscores">'+sc(r.current,'Now')+sc(r.potential,'Potential')+'</div></div>'
-    +'<p class="tbasis muted small">'+(r.basis==='this build'?'Scores for this build':'General value: stats, rolls, Greater Affixes, item power')+'</p>'
+  return '<article class="tcard '+TIER_CLASS[r.tier]+'"><div class="tcardtop">'+(img?'<img src="'+esc(img)+'" alt="">':'')+'<div class="tcardname"><span class="ttag">'+esc(r.entry.decision==='equip'?'Equip':(bulk?.merge?MERGE_TAG:TIER_TAG)[r.tier])+'</span><strong>'+esc(it.name)+'</strong>'+tid(it)+'<small>Photo '+r.photo+' · '+esc(it.rarity&&it.rarity!=='Unknown'?it.rarity+' · ':'')+esc(slotNames[it.slot]||it.slot)+'</small></div><div class="tscores">'+(r.basis==='this build'?'<div class="tscore wide"><small>Now / potential</small>'+outOfHtml(r.current,r.potential,{general:r.general.score})+'</div>':'')+sc(r.general.score,'General','/ 100')+'</div></div>'
+    +'<p class="tbasis muted small">'+(r.basis==='this build'?'Now / potential for this build (the most crafting can reach). General is out of 100 for any build.':'General value out of 100: stats, rolls, Greater Affixes, item power')+'</p>'
     +(r.worn?'<p class="matchnote small">Already equipped on '+esc(char()?.name||'this character')+'. Skipped.</p>':r.duplicate?'<p class="matchwarn">Already saved as '+esc(tfull(r.duplicate))+' ('+esc(itemWhere(r.duplicate))+'). '+(r.canEquip?'Equip uses that saved item; nothing is saved twice.':'Skipped so it isn’t saved twice.')+'</p>':'')
     +(r.existing?'<p class="matchnote small">Recorded as '+esc(tname(r.existing))+' ('+esc(r.existing.location==='withdrawal'?'withdrawal storage':'Season '+(r.existing.season||r.existing.originSeason||'?')+' stash')+'). Keep moves that record to Eternal; Salvage marks it salvaged.</p>':'')
     +(r.general.standouts?.length?'<div class="tstats" aria-label="Standout stats">'+(r.strongStats?'<span class="tstatlabel">Strong stats</span>':'')+r.general.standouts.map(st=>'<span class="tstat'+(st.greaterAffix?' ga':'')+(st.played?.length?' main':'')+'">'+esc(describeStat(st))+'</span>').join('')+'</div>':'')

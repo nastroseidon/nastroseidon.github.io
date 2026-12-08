@@ -1,7 +1,7 @@
 // Stash scan (browser + Node, pure): score every item the player already owns against a character's build
 // and list the ones that beat what is equipped. Uses the same 0-100 item grade as the rest of the app
 // (src/item-grade.mjs gradeItem), so "+12" here means the same as "+12 if swapped" in Compare.
-import {gradeItem} from './item-grade.mjs';
+import {gradeItem,itemPotential} from './item-grade.mjs';
 import {effectiveBuild,compatibleCharacters,stashKey} from './core.mjs';
 
 // Same threshold as recommendation() in item-grade.mjs: under 3 points is "about the same"
@@ -34,10 +34,12 @@ export function ownedCandidates(character,characters,items){
 
 /**
  * Upgrades the player already owns for one character's active build variant.
- * @returns {upgrades:[{item,from,slot,score,current,currentScore,delta}], checked, scored}
+ * Each entry also carries potential / currentPotential: the best score crafting can reach for this build (0.43.0),
+ * shown as "now / potential". ctx: improvementPlan's context (codex, crafting rules, season).
+ * @returns {upgrades:[{item,from,slot,score,potential,current,currentScore,currentPotential,delta}], checked, scored}
  *   One entry per item (its best slot). Sorted by points gained, biggest first.
  */
-export function stashScan({character,build,characters=[],items=[],threshold=UPGRADE_AT}={}){
+export function stashScan({character,build,characters=[],items=[],threshold=UPGRADE_AT,ctx={}}={}){
   const b=build&&build.slots?build:effectiveBuild(build);
   const out={upgrades:[],checked:0,scored:0,close:[]};
   if(!character||!b)return out;
@@ -47,7 +49,8 @@ export function stashScan({character,build,characters=[],items=[],threshold=UPGR
   const gradeOf=slot=>{
     if(equippedGrade.has(slot))return equippedGrade.get(slot);
     const t=stashTargetFor(b,slot),cur=items.find(i=>i.id===character.equipment?.[slot])||null;
-    const g={item:cur,score:cur&&t?gradeItem(cur,t)?.score??null:null};
+    const cg=cur&&t?gradeItem(cur,t):null;
+    const g={item:cur,score:cg?.score??null,potential:cg?.score!=null?itemPotential(cur,t,cg,ctx):null};
     equippedGrade.set(slot,g);return g;
   };
   for(const {item,from} of candidates){
@@ -59,11 +62,13 @@ export function stashScan({character,build,characters=[],items=[],threshold=UPGR
       const t=stashTargetFor(b,slot);if(!t)continue;
       // Charm slots past the ones the character has (and the build lists) aren't real options
       if(/^charm\d$/.test(slot)&&!character.equipment?.[slot]&&!b.slots?.[slot]&&slot!==STASH_CHARMS.find(s=>!character.equipment?.[s]))continue;
-      const score=gradeItem(item,t)?.score;if(score==null)continue;
+      const grade=gradeItem(item,t),score=grade?.score;if(score==null)continue;
       const cur=gradeOf(slot),delta=score-(cur.score??0);
-      if(!best||delta>best.delta)best={item,from,slot,score,current:cur.item,currentScore:cur.score,delta,target:t.name||null};
+      if(!best||delta>best.delta)best={item,from,slot,score,current:cur.item,currentScore:cur.score,currentPotential:cur.potential,delta,target:t.name||null,_t:t,_g:grade};
     }
     if(!best)continue;
+    // Potential only for the slot shown (an improvement plan per item, not per slot)
+    best.potential=itemPotential(item,best._t,best._g,ctx);delete best._t;delete best._g;
     out.scored++;
     if(best.delta>=threshold)out.upgrades.push(best);
     else if(best.delta>-threshold)out.close.push(best);
@@ -76,16 +81,16 @@ export function stashScan({character,build,characters=[],items=[],threshold=UPGR
 /**
  * For the Shared Stash page: each stored item's best use among the characters that share the stash.
  * resolveBuild(character) returns that character's effective build.
- * @returns Map(itemId -> {character, slot, score, delta, upgrade})
+ * @returns Map(itemId -> {character, slot, score, potential, delta, upgrade})
  */
-export function bestUses({items=[],characters=[],resolveBuild}={}){
+export function bestUses({items=[],characters=[],resolveBuild,ctxFor}={}){
   const uses=new Map();
   for(const c of characters){
     const b=resolveBuild?.(c);if(!b)continue;
-    const r=stashScan({character:c,build:b,characters,items,threshold:-Infinity});
+    const r=stashScan({character:c,build:b,characters,items,threshold:-Infinity,ctx:ctxFor?.(c)||{}});
     for(const u of r.upgrades){
       const have=uses.get(u.item.id);
-      if(!have||u.delta>have.delta)uses.set(u.item.id,{character:c,slot:u.slot,score:u.score,delta:u.delta,upgrade:u.delta>=UPGRADE_AT});
+      if(!have||u.delta>have.delta)uses.set(u.item.id,{character:c,slot:u.slot,score:u.score,potential:u.potential,delta:u.delta,upgrade:u.delta>=UPGRADE_AT});
     }
   }
   return uses;

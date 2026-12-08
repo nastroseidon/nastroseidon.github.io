@@ -926,3 +926,13 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .row:has(.rowopen) .rowactions{position:relative;z-index:2}
 .row:has(.rowopen):hover{border-color:#5a4a36}
 @media(max-width:700px){.list .row .rowactions .flamebtn{flex:0 0 auto;min-width:104px}.crafthead .craftactions{flex-wrap:wrap}.crafthead .craftactions .flamebtn{flex:1 1 100%}}
+/* 0.43.0 Item scores read "now / potential" for the active build; general value (any build) stays out of 100 */
+.outof small.cap,.tscore strong small.cap,.fitpair strong small.cap,.insfitrow strong small.cap{display:inline;font:600 .5em Inter,system-ui,sans-serif;color:var(--muted);margin-left:3px;letter-spacing:0;text-transform:none}
+.slotfit small{font-size:.68em;color:var(--muted);font-weight:500;margin-left:1px}
+.nowpot{color:var(--muted);font-size:.72rem;margin-left:4px}
+.fitbar{position:relative}.fitbar .fitpot{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(90deg,#f4cd8566 0 4px,#f4cd8526 4px 7px)}
+.insgen{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px;font-size:.8rem;color:var(--muted)}.insgen b{color:var(--text);font-weight:600}
+.fitpair>div>small+strong+small{font-size:.75rem}
+.tscore.wide{min-width:84px}
+@media(max-width:700px){.tscore strong small.cap{font-size:.6em}}
+.insfitrow strong.outof{white-space:nowrap}.insfitrow .nowpot{display:block;margin:2px 0 0}
