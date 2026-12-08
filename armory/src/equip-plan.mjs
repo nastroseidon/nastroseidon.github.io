@@ -18,10 +18,12 @@ export function equipFamily(slot){
  * taken in this batch. Two picks for one single slot: the first gets it, the later one gets slot null.
  * Returns [{key, slot, replaces}] where replaces is the item id now in that slot (null when empty).
  */
-export function assignEquipSlots(character,picks){
+export function assignEquipSlots(character,picks,{charmSlots=null}={}){
   const equipment=character?.equipment||{},taken=new Set(),out=[];
   for(const p of picks){
-    const family=equipFamily(p.slot).filter(s=>!taken.has(s));
+    // charmSlots: the Charm slots the equipped Seal opens (src/talisman.mjs); default all six
+    const fam=equipFamily(p.slot),open=fam===CHARM_FAMILY&&charmSlots?.length?charmSlots:fam;
+    const family=open.filter(s=>!taken.has(s));
     let slot=null;
     if(family.length===1)slot=family[0];
     else if(family.length){

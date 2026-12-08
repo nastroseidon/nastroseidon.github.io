@@ -9,6 +9,7 @@
 // Scores use the same 0-100 build-fit grade as the rest of the app (src/item-grade.mjs).
 import {gradeItem,improvementPlan,affixQuality,affixKey,aspectMatch,upgradeCheck} from './item-grade.mjs';
 import {effectiveBuild} from './core.mjs';
+import {talismanLimits,limitTalisman} from './talisman.mjs';
 
 // ---------------------------------------------------------------- stash capacity
 // Diablo IV's shared stash: 7 tabs of 50 items once every tab is unlocked. The player's own inventory is
@@ -177,7 +178,8 @@ function slotsFor(slot){
 }
 const triFamily=slot=>/^ring\d?$/.test(slot||'')?'ring':/^charms?\d*$/.test(slot||'')?'charm':String(slot||'');
 // How many of one kind are worth holding for a build: the ones worn plus one spare
-const keepCount=family=>family==='ring'?3:family==='charm'?CHARMS.length+1:2;
+// Charms: the slots the character's Seal opens (all six when there's no character, e.g. the merge review)
+const keepCount=(family,charmSlots=CHARMS.length)=>family==='ring'?3:family==='charm'?charmSlots+1:2;
 const triTarget=(b,slot)=>b?.slots?.[slot]||(/^charm\d$/.test(slot)?b?.slots?.charms:null)||null;
 
 /** Every stage of a saved build as its own effective build (a build without variants is one stage). */
@@ -199,8 +201,10 @@ export function buildFits(item,builds=[],ctx={}){
     if(!classFits(item,b.classId))continue;
     let best=null;
     for(const st of buildStages(b)){
+      // ctx.talismanLimits: hold the stage to the character's Seal (a locked Unique Charm isn't a fit yet)
+      const eff=ctx.talismanLimits?limitTalisman(st.eff,ctx.talismanLimits):st.eff;
       for(const slot of slotsFor(item.slot)){
-        const t=triTarget(st.eff,slot);if(!t)continue;
+        const t=triTarget(eff,slot);if(!t)continue;
         const g=gradeItem(item,t);if(g?.score==null)continue;
         const potential=improvementPlan(item,t,g,ctx).potential??g.score;
         const fit={buildId:b.id,buildName:b.name,classId:b.classId||null,characterId:b.characterId||null,variantId:st.variantId,variantName:st.variantName,slot,family:triFamily(slot),score:g.score,potential,target:t.name||null};
@@ -245,11 +249,12 @@ const goodFit=f=>!f.redundant&&fitsWell(f);
  */
 export function triageItems({items=[],character=null,builds=[],stashItems=[],allItems=[],ctx={},codex=null,slotNames={}}={}){
   const thisBuildId=character?.activeBuildId||null;
+  const talLimitsFor=character?talismanLimits(character,allItems):null,charmCap=talLimitsFor?talLimitsFor.charms:CHARMS.length;
   const active=thisBuildId?builds.find(b=>b.id===thisBuildId)||null:null;
   const mine=active?[active]:[];
   const codexList=codex||ctx.codex||[];
   const fitCache=new Map();
-  const fitOf=it=>{const k=it.id||it;if(!fitCache.has(k))fitCache.set(k,buildFits(it,mine,ctx)[0]||null);return fitCache.get(k)};
+  const fitOf=it=>{const k=it.id||it;if(!fitCache.has(k))fitCache.set(k,buildFits(it,mine,talLimitsFor?{...ctx,talismanLimits:talLimitsFor}:ctx)[0]||null);return fitCache.get(k)};
   const batchIds=new Set(items.map(i=>i.id).filter(Boolean));
   // What this character wears, plus what is kept in the stash, compete with the batch for this build
   const worn=Object.values(character?.equipment||{}).map(id=>allItems.find(i=>i.id===id)).filter(Boolean);
@@ -267,9 +272,9 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
       if(o===r||!o.fit||o.fit.family!==f.family)continue;
       if(value(o.fit)>mineV||value(o.fit)===mineV&&rated.indexOf(o)<rated.indexOf(r))better++;
     }
-    f.better=better;f.redundant=better>=keepCount(f.family);
+    f.better=better;f.redundant=better>=keepCount(f.family,charmCap);
   }
-  const activeEff=active?effectiveBuild(active):null;
+  const activeEff=active?(character?limitTalisman(effectiveBuild(active),talLimitsFor):effectiveBuild(active)):null;
   return rated.map(({item,fit:thisBuild,general})=>{
     // Upgrade over what the character wears right now, on potential for the active build
     const upgrade=activeEff&&character?upgradeCheck({item,character,build:activeEff,items:allItems,ctx,slotNames}):null;

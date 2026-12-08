@@ -355,8 +355,9 @@ export function upgradeCheck({item,character,build,items=[],ctx={},slotNames={}}
   if(!build?.slots)return {verdict:'unknown',headline:'Pick an active build for '+who+' to see if this is an upgrade.',reasons:[]};
   const s=String(item.slot||'');
   const eq=character.equipment||{},worn=slot=>items.find(i=>i.id===eq[slot])||null;
-  let slots=/^ring\d?$/.test(s)?['ring1','ring2']:/^charms?\d*$/.test(s)?UPGRADE_CHARMS:s?[s]:[];
-  if(slots===UPGRADE_CHARMS){const open=slots.filter(x=>!worn(x));slots=slots.filter(x=>!open.includes(x)||x===open[0])}
+  const charmSlots=build.talismanLimits?.slots?.length?build.talismanLimits.slots:UPGRADE_CHARMS;   // the Seal's open Charm slots
+  let slots=/^ring\d?$/.test(s)?['ring1','ring2']:/^charms?\d*$/.test(s)?charmSlots:s?[s]:[];
+  if(slots===charmSlots){const open=slots.filter(x=>!worn(x));slots=slots.filter(x=>!open.includes(x)||x===open[0])}
   let best=null;
   for(const slot of slots){
     const target=build.slots[slot]||(/^charm\d$/.test(slot)?build.slots.charms:null)||null;

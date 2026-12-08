@@ -485,3 +485,6 @@ input.invalid,.affixedit input.invalid{border-color:var(--red);box-shadow:0 0 0 
 .apiform .field{flex:1 1 190px}
 .apih{font-size:.71rem;color:var(--gold);letter-spacing:.14em;text-transform:uppercase;margin:18px 0 8px}
 @media(max-width:650px){.apistats{grid-template-columns:1fr 1fr}.apiform button{width:100%}}
+/* 0.32.0 Talisman limited by the equipped Seal */
+.sealbox{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 11px;border:1px solid #7a5a48;background:#2a1f1c}.sealbox.unknown{border-style:dashed}.sealbox strong{display:block;font:600 .92rem Cinzel}.sealbox small{display:block;color:var(--muted);font-size:.72rem;line-height:1.35}.sealbox button{flex:none;padding:5px 10px;font-size:.75rem}
+.lockedcharms{display:grid;gap:7px;margin-top:4px}.lockedcharms .listgroup{margin:6px 0 0}.lockedcharms>p{margin:0;font-size:.72rem}.entry.locked{opacity:.62;border-left-color:#6d6260;background:repeating-linear-gradient(135deg,#231a1a,#231a1a 8px,#1d1617 8px,#1d1617 16px);cursor:default}.entry.locked:hover{border-color:#6a4c43;background:repeating-linear-gradient(135deg,#231a1a,#231a1a 8px,#1d1617 8px,#1d1617 16px)}

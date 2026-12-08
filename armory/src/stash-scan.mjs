@@ -52,7 +52,10 @@ export function stashScan({character,build,characters=[],items=[],threshold=UPGR
   };
   for(const {item,from} of candidates){
     let best=null;
+    // Only the Charm slots the equipped Seal opens (build from limitTalisman carries talismanLimits)
+    const open=b.talismanLimits?.slots;
     for(const slot of slotsForItem(item.slot)){
+      if(open&&/^charm\d$/.test(slot)&&!open.includes(slot))continue;
       const t=stashTargetFor(b,slot);if(!t)continue;
       // Charm slots past the ones the character has (and the build lists) aren't real options
       if(/^charm\d$/.test(slot)&&!character.equipment?.[slot]&&!b.slots?.[slot]&&slot!==STASH_CHARMS.find(s=>!character.equipment?.[s]))continue;
