@@ -398,7 +398,13 @@ function select(label,name,options,value){return '<label class="field"><span cla
 function panel(title,subtitle,body,tab=''){return '<section class="panel'+(tab?' dashtab'+(tab===dashTab?' on':'')+'" data-tab="'+tab:'')+'"><div class="panelhead"><div class="eyebrow">SANCTUARY RECORD</div><h2>'+esc(title)+'</h2><p>'+esc(subtitle)+'</p></div><div class="panelbody">'+body+'</div></section>'}
 function openModal(title,eyebrow,content){if($('modal').open)$('modal').close();delete $('modal').dataset.detail;$('modal').classList.remove('wide');$('modalTitle').textContent=title;$('modalEyebrow').textContent=eyebrow;$('modalContent').innerHTML=content;$('modal').showModal()}
 function closeModal(){$('modal').close()}
-function render(){showApiUsage();document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===view));$('crumb').textContent=({home:'CHARACTER ARCHIVE',dashboard:'CHARACTER DASHBOARD',inventory:'SHARED INVENTORY',builds:'BUILD LIBRARY',history:'CHANGE HISTORY',seasons:'SEASON ROLLOVER',progression:'BUILD PROGRESSION'})[view];$('main').innerHTML=({home:renderHome,dashboard:renderDashboard,inventory:renderInventory,builds:renderBuilds,history:renderHistory,seasons:renderSeasons,progression:renderProgression})[view]()}
+// Build library and Season & history each hold two pages: a small switch between them
+function subnavHtml(){
+  const groups=[[['builds','Build library'],['progression','Build progression']],[['seasons','Season rollover'],['history','Change history']]];
+  const g=groups.find(g=>g.some(([v])=>v===view));if(!g)return '';
+  return '<nav class="subnav" aria-label="Section">'+g.map(([v,l])=>'<button type="button" data-view="'+v+'" class="'+(v===view?'on':'')+'"'+(v===view?' aria-current="page"':'')+'>'+l+'</button>').join('')+'</nav>';
+}
+function render(){showApiUsage();document.querySelectorAll('.nav').forEach(n=>{const on=(n.dataset.views||n.dataset.view).split(' ').includes(view);n.classList.toggle('active',on);if(on)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});$('railContext').innerHTML=railHtml();$('crumb').textContent=({home:'CHARACTER ARCHIVE',dashboard:'CHARACTER DASHBOARD',inventory:'SHARED INVENTORY',builds:'BUILD LIBRARY',history:'CHANGE HISTORY',seasons:'SEASON ROLLOVER',progression:'BUILD PROGRESSION'})[view];$('main').innerHTML=subnavHtml()+({home:renderHome,dashboard:renderDashboard,inventory:renderInventory,builds:renderBuilds,history:renderHistory,seasons:renderSeasons,progression:renderProgression})[view]()}
 function charCard(c){
   const b=build(c),q=priorityQueue(b,c.equipment,state.items),high=q.find(x=>x.status!=='ready');
   const cls=String(c.classId||'').toLowerCase(),pct=completion(c),glyph=glyphs[cls]||'✦',{fit,advice}=charFit(c);
@@ -458,9 +464,139 @@ function priorityHtml(target,score,item){
   const line=(k,v)=>'<div class="prioline"><span class="pk">'+k+'</span><span>'+v+'</span></div>';
   return '<div class="prio">'+(list?'<ol>'+list+'</ol>':'')+(target.temper?line('Temper',esc(target.temper)):'')+(sockets.length?line('Sockets',sockets.map(x=>'<span class="sock" title="'+esc(x.text||'')+'">'+esc(x.name)+(x.text?' <small>'+esc(short(x.text))+'</small>':'')+'</span>').join('')):'')+(target.aspect&&!['Unique','Mythic'].includes(target.rarity)?line('Aspect',esc(target.aspect)):'')+'</div>';
 }
+// ----- Armory workspace (0.33.0): equipment-first character view. A grouped upgrade queue (Already own / Craft /
+// Farm), the character with labelled gear slots, and an inspector for the selected slot or task. Every name and
+// number comes from the same calculations as before: stashScan, gradeItem, improvementPlan, farmingGuide.
+const ARM_LEFT=['helm','chest','gloves','pants','boots'],ARM_RIGHT=['weapon','offhand','amulet','ring1','ring2'];
+const SLOT_ICON={
+  helm:'<path d="M5 14a7 7 0 0 1 14 0v6h-4v-5H9v5H5z"/><path d="M12 7v4"/>',
+  chest:'<path d="M8 3l4 2 4-2 4 4-3 3v11H7V10L4 7z"/>',
+  gloves:'<path d="M8 21v-6L6 10V6h2v4h1V3h2v7h1V3h2v7h1V5h2v9l-2 2v5z"/>',
+  pants:'<path d="M6 3h12l1 18h-5l-2-11-2 11H5z"/>',
+  boots:'<path d="M8 3h6v10l6 3v5H6v-3l2-1z"/>',
+  weapon:'<path d="M20 4L9 15M20 4h-4M20 4v4M6 13l5 5M4 20l4-4"/>',
+  offhand:'<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/>',
+  amulet:'<path d="M6 3c0 5 3 8 6 9 3-1 6-4 6-9M12 12l4 4-4 5-4-5z"/>',
+  ring:'<circle cx="12" cy="14" r="6"/><path d="M10 4h4l1 3H9z"/>',
+  talisman:'<path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/>'
+};
+function slotIcon(slot){const k=/^ring/.test(slot)?'ring':/^(seal|charm|talisman)/.test(slot)?'talisman':slot;return '<span class="sloticon" aria-hidden="true"><svg viewBox="0 0 24 24">'+(SLOT_ICON[k]||SLOT_ICON.talisman)+'</svg></span>'}
+const slotShort=slot=>slot==='chest'?'Chest':slotNames[slot]||slot;
+function planCtx(c){return {codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c?.id),craftingRules:state.craftingRules||[],season:seasonFor(SEASON_RULES,c)}}
+const boldOf=step=>{for(const line of [...(step?.bullets||[])].reverse()){const m=String(line).match(/\*\*(.+?)\*\*/);if(m)return m[1]}return ''};
+function craftTitle(step,slot){
+  const s=slotShort(slot).toLowerCase();
+  return ({'Enchant Item':'Enchant your '+s,'Imprint Aspect':'Imprint your '+s,'Tempering':'Temper your '+s,'Masterworking':'Masterwork your '+s,'Add Sockets':'Socket your '+s,'Socket':'Socket your '+s})[step.action]||(step.station==='Horadric Cube'?'Reroll your '+s:step.action+': '+s);
+}
+// The queue: real actions only. A slot with an owned upgrade is listed once, under Already own.
+function armoryTasks(c,b){
+  const out={own:[],craft:[],farm:[],goal:[]};if(!c||!b)return out;
+  const ownSlots=new Set(),ctx=planCtx(c);
+  for(const u of stashScan({character:c,build:b,characters:state.characters,items:state.items}).upgrades){
+    if(ownSlots.has(u.slot))continue;ownSlots.add(u.slot);
+    out.own.push({key:'own:'+u.slot,kind:'own',slot:u.slot,title:'Compare '+u.item.name,sub:slotShort(u.slot)+' · '+stashFrom(u,c),delta:u.delta,u});
+  }
+  const needs=priorityQueue(b,c.equipment,state.items);let guide=null;
+  const piece=slot=>{guide??=farmingGuide({needs,build:b,catalog:itemCatalog,classIndex:classIndexOf(c,b),seasonBlock:(s=>s?e=>unavailableReason(s,e,itemCatalog):null)(seasonFor(SEASON_RULES,c)),codex:ctx.codex});return guide.pieces.find(p=>p.slot===slot)||null};
+  for(const n of needs){
+    if(n.status==='ready'||ownSlots.has(n.slot))continue;
+    const target=b.slots?.[targetSlot(b,n.slot)];if(!target)continue;
+    if(n.item){
+      const fit=gradeItem(n.item,target),plan=fit?.score!=null?improvementPlan(n.item,target,fit,ctx):null,step=plan?.steps?.[0];
+      if(step&&plan.verdict?.kind!=='replace'){out.craft.push({key:'craft:'+n.slot,kind:'craft',slot:n.slot,title:craftTitle(step,n.slot),sub:[boldOf(step),step.station].filter(Boolean).join(' · '),plan,fit});continue}
+    }
+    const p=piece(n.slot);
+    out.farm.push({key:'farm:'+n.slot,kind:'farm',slot:n.slot,title:n.item?'Find '+(/^(gloves|pants|boots)$/.test(n.slot)?'better ':'a better ')+slotShort(n.slot).toLowerCase():'Find '+(target.name||slotShort(n.slot)),sub:slotShort(n.slot)+(p?.source?.label?' · '+p.source.label:''),piece:p});
+  }
+  for(const x of (b.priorityQueue||[]).filter(x=>x.status!=='completed'))out.goal.push({key:'goal:'+x.id,kind:'goal',slot:null,id:x.id,title:x.name,sub:x.group||x.status||'Goal'});
+  return out;
+}
+let armSel=null;   // {char, key}: key is 'slot:<slot>' or a task key
+try{const t=sessionStorage.getItem('armory-sel');if(t)armSel=JSON.parse(t)}catch{}
+function rememberSel(){try{sessionStorage.setItem('armory-sel',JSON.stringify(armSel))}catch{}}
+function armSelection(c,b,tasks){
+  const all=[...tasks.own,...tasks.craft,...tasks.farm,...tasks.goal];
+  let key=armSel?.char===c.id?armSel.key:null;
+  if(key&&!key.startsWith('slot:')&&!all.some(t=>t.key===key))key=null;
+  if(!key)key=all[0]?.key||'slot:'+(ARM_LEFT.find(s=>b?.slots?.[s]||c.equipment?.[s])||'helm');
+  const picked=all.find(t=>t.key===key)||null,slot=picked?picked.slot:key.slice(5);
+  return {key,slot,picked,task:picked||all.find(t=>t.slot===slot)||null};
+}
+function switcherHtml(c){
+  if(!c)return '<div class="switcher none"><p class="muted small">No characters yet.</p>'+button('+ Create character','create-character','','secondary')+'</div>';
+  const others=alpha(state.characters.filter(x=>!x.archived&&x.id!==c.id));
+  const who=x=>'<span class="avatar class-'+esc(String(x.classId||'').toLowerCase())+'" aria-hidden="true"></span><span class="who"><strong>'+esc(x.name)+'</strong><small>'+esc(classLabel(x.classId))+' · Lv. '+esc(fmt(x.level))+'</small></span>';
+  return '<details class="switcher"><summary aria-label="Character: '+esc(c.name)+'. Switch character">'+who(c)+'<span class="chev" aria-hidden="true">▾</span></summary><div class="switchmenu">'+others.map(o=>'<button type="button" data-action="open-character" data-id="'+esc(o.id)+'">'+who(o)+'</button>').join('')+'<button type="button" class="switchlink" data-view="home">All characters</button><button type="button" class="switchlink" data-action="create-character" data-id="">+ Create character</button></div></details>';
+}
+function queueHtml(c,b,tasks,sel){
+  const groups=[['own','Already own'],['craft','Craft'],['farm','Farm'],['goal','Goals']];
+  const total=groups.reduce((n,[k])=>n+tasks[k].length,0);
+  const body=total?groups.map(([k,l])=>tasks[k].length?'<div class="qgroup q-'+k+'"><div class="qlabel"><span>'+l+'</span><b>'+tasks[k].length+'</b></div>'+tasks[k].map(t=>'<button type="button" class="qtask'+(t.key===sel?.key?' on':'')+'" data-action="arm-select" data-id="'+esc(t.key)+'" aria-pressed="'+(t.key===sel?.key)+'"><strong>'+esc(t.title)+'</strong><small>'+(t.delta!=null?'<span class="gain">+'+t.delta+' fit</span> ':'')+esc(t.sub)+'</small></button>').join('')+'</div>':'').join('')
+    :'<p class="muted small qempty">'+(Object.keys(b?.slots||{}).length?'Nothing queued: every target slot is on target.':'Import a build to see what to upgrade.')+'</p>';
+  return '<section class="queue" aria-label="Upgrade queue"><h2 class="queuehead">Upgrade queue</h2>'+body+'</section>';
+}
+function railHtml(){
+  const c=char();if(!c)return switcherHtml(null);
+  const b=build(c),tasks=armoryTasks(c,b);
+  return switcherHtml(c)+'<div class="railqueue">'+queueHtml(c,b,tasks,armSelection(c,b,tasks))+'</div>';
+}
+function slotCardHtml(c,b,slot,tasks,sel){
+  const target=b?.slots?.[targetSlot(b,slot)],item=itemFor(c,slot);
+  if(slot==='offhand'&&!target&&!item)return '';
+  const t=[...tasks.own,...tasks.craft,...tasks.farm].find(x=>x.slot===slot);
+  const fit=item&&target?gradeItem(item,target)?.score:null;
+  const [label,cls]=t?.kind==='own'?['Upgrade in stash','st-gain']:!item?[target?'Not recorded':'No target set','st-miss']:!target?['Equipped · no target','']:t?.kind==='craft'?['Craft next','st-craft']:t?.kind==='farm'?['Missing target','st-miss']:['On target','st-match'];
+  const on=sel.slot===slot;
+  return '<button type="button" class="slotcard'+(on?' on':'')+'" data-action="arm-select" data-id="slot:'+esc(slot)+'" aria-pressed="'+on+'" title="'+esc(item?.name||target?.name||'')+'">'+slotIcon(slot)+'<span class="slotbody"><strong>'+esc(slotShort(slot))+'</strong><small class="'+cls+'">'+label+'</small></span>'+(fit!=null?'<b class="slotfit '+scoreBand(fit)+'" title="Build fit '+fit+' / 100">'+fit+'</b>':'')+'</button>';
+}
+function talismanCardHtml(c,b,sel){
+  const charms=Object.keys(c.equipment||{}).filter(s=>/^charm\d$/.test(s)&&c.equipment[s]).length,seal=itemFor(c,'seal');
+  const open=b?.talismanLimits?.slots?.length,locked=b?.lockedSlots?.length||0,on=sel.slot==='talisman';
+  const label=(seal?'Seal':'No Seal')+' · '+charms+(open?' of '+open:'')+' Charm'+(charms===1&&!open?'':'s')+(locked?' · '+locked+' locked':'');
+  return '<button type="button" class="slotcard'+(on?' on':'')+'" data-action="arm-select" data-id="slot:talisman" aria-pressed="'+on+'">'+slotIcon('talisman')+'<span class="slotbody"><strong>Talisman</strong><small>'+esc(label)+'</small></span></button>';
+}
+const rollText=a=>a?.value==null||a.value===''?'not read':(typeof a.value==='number'&&a.unit!=='%'&&!/%/.test(a.unit||'')?'+':'')+a.value+(a.unit&&a.unit!=='flat'?a.unit:'');
+function targetTableHtml(item,target,fit){
+  if(!target)return '';
+  let rows=[];
+  if(fit?.identity)rows.push([target.name,fit.identity.matched?'This item':'Different item',fit.identity.matched?['Matches','st-match']:['Missing','st-miss']]);
+  if(fit?.aspect)rows.push([target.aspect,fit.aspect.matched?(item.power?.value!=null?item.power.value+(item.power.unit||''):'imprinted'):'—',fit.aspect.matched?['Matches','st-match']:['Missing','st-miss']]);
+  if(fit)for(const r of fit.affixRows.filter(r=>r.target))rows.push([r.target.name,r.item?rollText(r.item):'—',r.status==='present'?(r.item?.value==null?['Roll unread','st-unread']:['Matches','st-match']):r.status==='alternative'?['Alternative','st-craft']:r.substitute?['Alternative used','st-craft']:['Missing','st-miss']]);
+  else{if(target.aspect&&!['Unique','Mythic'].includes(target.rarity))rows.push([target.aspect,'—',['Needed','st-miss']]);for(const a of affixPlan(target).primary)rows.push([a.name,'—',['Needed','st-miss']])}
+  if(!rows.length)return '';
+  return '<table class="targettable"><thead><tr><th scope="col">Build target</th><th scope="col">Roll</th><th scope="col">Status</th></tr></thead><tbody>'+rows.map(([n,r,[s,cl]])=>'<tr><td>'+esc(n)+'</td><td>'+esc(r)+'</td><td><span class="status '+cl+'">'+esc(s)+'</span></td></tr>').join('')+'</tbody></table>';
+}
+function inspectorHtml(c,b,sel){
+  if(sel.slot==='talisman'){
+    const n=Object.keys(c.equipment||{}).filter(s=>/^charm\d$/.test(s)&&c.equipment[s]).length;
+    return '<div class="insmeta">TALISMAN</div><h2 class="institle">'+esc(itemFor(c,'seal')?.name||'Seal & Charms')+'</h2>'+sealBoxHtml(c,b)
+      +'<div class="insaction"><div class="eyebrow">Next</div><strong>Review your Charms</strong><p>'+n+' Charm'+(n===1?'':'s')+' recorded'+(b?.lockedSlots?.length?', '+b.lockedSlots.length+' of the guide’s locked until your Seal has room':'')+'.</p><button type="button" class="primary" data-action="dash-tab" data-id="talisman">Open Talisman →</button></div>';
+  }
+  if(sel.picked?.kind==='goal'){const g=sel.picked;return '<div class="insmeta">GOAL</div><h2 class="institle">'+esc(g.title)+'</h2><div class="insaction"><p>'+esc(g.sub)+'</p><button type="button" class="primary" data-action="queue-detail" data-id="'+esc(g.id)+'">Open goal →</button></div>'}
+  const slot=sel.slot,t=sel.task,target=b?.slots?.[targetSlot(b,slot)],own=t?.kind==='own'?t.u:null;
+  const item=own?own.item:itemFor(c,slot);
+  const where=own?(own.from.kind==='stash'?'Shared stash':own.from.kind==='worn'?'Worn by '+own.from.name:'Inventory'):item?'Equipped':'Not recorded';
+  const fit=item&&target?gradeItem(item,target):null,score=fit?.score;
+  const rarity=item?.rarity||target?.rarity||'';
+  const sub=item?(rarity?'<span class="rar">'+esc(rarity)+'</span>':'')+(item.itemPower?(rarity?' · ':'')+'Item power '+esc(item.itemPower):''):target?'Build target'+(rarity?' · <span class="rar">'+esc(rarity)+'</span>':''):'';
+  let action;
+  const btn=(label,act,id,s='')=>'<button type="button" class="primary" data-action="'+act+'" data-id="'+esc(id)+'"'+(s?' data-slot="'+esc(s)+'"':'')+'>'+esc(label)+' →</button>';
+  if(own)action=['Compare before farming',own.item.name+' scores '+own.score+' for this slot, '+(own.current?own.current.name+' scores '+(own.currentScore??'—'):'and the slot is empty')+' (+'+own.delta+'). Compare the rolls before you equip it.',btn('Compare with equipped','stash-compare',own.item.id+'|'+slot)];
+  else if(t?.kind==='craft'){const st=t.plan.steps[0];action=[t.plan.verdict?.title||'Craft next','Step 1 of '+t.plan.steps.length+': '+st.station+' — '+st.action+'. '+st.detail,btn('Open crafting plan','item-detail',item.id,slot)]}
+  else if(t?.kind==='farm')action=[t.title,(t.piece?.source?.best||'See where it drops and what to look for.')+(t.piece?.source?.where?' '+t.piece.source.where:''),btn('Acquisition & sources','item-detail',item?.id||slot,slot)];
+  else if(!target)action=['No build target','The active build has no target for this slot, so it can’t be graded.',btn('Item details','item-detail',item?.id||slot,slot)];
+  else if(!item)action=['Record this slot','Nothing is recorded here yet. Scan the item you wear to grade it.',btn('Item details','item-detail',slot,slot)];
+  else action=['On target','Every target affix is on this item. Re-scan it after crafting to keep the record current.',btn('Item details','item-detail',item.id,slot)];
+  const bname=b?.name?esc(b.name.replace(/\s+(Necromancer|Barbarian|Druid|Rogue|Sorcerer|Sorceress|Spiritborn|Paladin|Warlock)$/i,'')):'the build';
+  return '<div class="insmeta">'+esc(slotShort(slot).toUpperCase())+' · '+esc(where.toUpperCase())+'</div><h2 class="institle">'+esc(item?.name||target?.name||slotShort(slot))+'</h2>'+(sub?'<p class="inssub">'+sub+'</p>':'')
+    +(score!=null?'<div class="insfit"><div class="insfitrow"><span>Fit to '+bname+'</span><strong class="'+scoreBand(score)+'">'+score+'<small>/ 100</small></strong></div><div class="fitbar" role="img" aria-label="Build fit '+score+' out of 100"><span style="width:'+score+'%"></span></div></div>':'')
+    +'<div class="insaction"><div class="eyebrow">Recommended action</div><strong>'+esc(action[0])+'</strong><p>'+esc(action[1])+'</p>'+action[2]+'</div>'
+    +targetTableHtml(item,target,fit)
+    +'<div class="inslinks">'+(own?'<button type="button" class="linkish" data-action="item-detail" data-id="'+esc(itemFor(c,slot)?.id||slot)+'" data-slot="'+esc(slot)+'">Equipped item details →</button>':'')+'<button type="button" class="linkish" data-action="open-stash" data-id="">Open shared stash →</button><button type="button" class="linkish" data-action="item-detail" data-id="'+esc(item&&!own?item.id:slot)+'" data-slot="'+esc(slot)+'">Acquisition, other builds &amp; history →</button></div>';
+}
 function renderDashboard(){
-  const c=char();if(!c)return '<div class="page"><div class="empty">Create a character to begin.</div></div>';
-  const b=build(c),q=getQueue(c,b);
+  const c=char();if(!c)return '<div class="page"><h1>Armory</h1><div class="empty"><p>Create a character to see its equipment, upgrades and build guidance.</p>'+button('+ Create character','create-character','','primary')+'</div></div>';
+  const b=build(c),q=getQueue(c,b),tasks=armoryTasks(c,b),sel=armSelection(c,b,tasks);
   const ranked=priorityQueue(b,c.equipment,state.items).map(x=>x.slot);
   const slots=[...ranked.filter(s=>c.equipment[s]),...Object.keys(c.equipment||{}).filter(s=>!ranked.includes(s))];
   const gear=slots.filter(x=>x!=='seal'&&!x.startsWith('charm'));
@@ -476,9 +612,20 @@ function renderDashboard(){
   const needGroups=[['Equipment',x=>x.slot&&!/^(ring\d|amulet|seal|charm\d*|charms)$/.test(x.slot)],['Jewelry',x=>/^(ring\d|amulet)$/.test(x.slot||'')],['Charms & Seals',x=>/^(seal|charm\d*|charms)$/.test(x.slot||'')],['Other goals',x=>!x.slot]];
   const indexedNeeds=q.map((x,i)=>({x,i}));
   const queueBody=q.length?needGroups.map(([label,test])=>{const list=indexedNeeds.filter(({x})=>test(x));if(!list.length)return '';const kinds=[...new Set(list.map(({x})=>kindOf(x)))];return '<section class="needgroup '+kinds.map(k=>'has-'+k).join(' ')+'"><h3 class="listgroup">'+esc(label)+' <span>'+list.length+'</span></h3>'+list.map(({x,i})=>needHtml(x,i)).join('')+'</section>'}).join(''):'';
-  const notice='<div class="notice dashnotice">'+(c.buildReviewRequired?'Season rollover recorded: review seasonal powers, skills and saved build requirements for Eternal. ':'')+'Build targets and farming routes follow this saved profile. Check its source status and game version before investing materials.</div>';
-  const tabs=dashTabsHtml([['needs','Needs',q.length],['farm','Farm',null],['gear','Gear',gear.length],['talisman','Talisman',talisman.length],['stats','Stats',null],['build','Build',null]]);
-  return '<div class="page dash dash-filter-'+needFilter+'"><div class="eyebrow">'+esc(c.classId)+' · '+esc(poolLabel(c))+' · '+esc(b?.stage||'No stage')+'</div><div class="heading"><div><h1>'+esc(c.name)+'</h1><p class="lead">Current build: <strong>'+esc(b?.name||'None')+'</strong> · Shared stash: '+esc(poolLabel(c))+'</p><p class="lead">Level '+fmt(c.level)+' · Paragon '+fmt(c.paragon)+' · '+esc(c.patch||'Patch unverified')+' · '+completion(c)+'% target slots ready</p></div><div class="headingcontrols">'+button('Scan Character','scan-character',c.id,'secondary')+button('Edit Stats','edit-stats',c.id,'quiet')+button('Switch Build','switch-build',c.id,'secondary')+button('Share','share-character',c.id,'quiet')+button('Scan New Drop','scan-item',c.id,'primary')+'</div></div>'+changesStrip(c)+seasonPanel(c)+fitPanel(c)+notice+tabs+'<div class="four">'+panel('Missing & Upgrades','Highest impact first',stashUpgradesHtml(c,b)+(q.length?needFiltersHtml(counts):'')+(queueBody||'<div class="empty">'+(Object.keys(b?.slots||{}).length?'No open targets.':'Equipment targets have not been imported for this variant.')+'</div>'),'needs')+panel('Character Stats','Snapshot and progression',stats+'<p class="muted" style="font-size:.73rem">Stats snapshot: '+esc(c.statsSnapshot||'not recorded')+'</p>','stats')+panel('Equipped Gear','Equipment and jewelry in priority order',gear.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'gear')).join('')||'<div class="empty">No equipped gear.'+(EDITION==='portable'?'':' '+button('Scan equipped gear','scan-gear',c.id,'quiet small'))+'</div>','gear')+panel('Talisman','Seal and Charms in priority order',sealBoxHtml(c,b)+(talisman.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'talisman')).join('')||'<div class="empty">No Talisman recorded.</div>')+lockedCharmsHtml(b),'talisman')+'</div><section class="dashtab dashfarm sectionbox'+(dashTab==='farm'?' on':'')+'" data-tab="farm"><div class="eyebrow">FARMING GUIDE</div><h2>Where to find what you need</h2>'+farmHtml(c,b)+'</section><div class="dashtab dashbuild'+(dashTab==='build'?' on':'')+'" data-tab="build">'+notice.replace('notice dashnotice','notice buildnotice')+'<section class="sectionbox"><h2>Build source & state</h2><p>'+esc(b?.sourceStatus||'No build source recorded')+'</p><div class="toolbar">'+button('Edit Build Targets','edit-build',b?.id||'','secondary')+button('Refresh Build','refresh-build',b?.id||'','quiet')+'</div></section>'+progressionSummary(c)+dashboardExtras(c,b)+'</div></div>';
+  const notice='<div class="notice buildnotice">'+(c.buildReviewRequired?'Season rollover recorded: review seasonal powers, skills and saved build requirements for Eternal. ':'')+'Build targets and farming routes follow this saved profile. Check its source status and game version before investing materials.</div>';
+  const tabs=dashTabsHtml([['needs','Upgrades',q.length],['farm','Farm',null],['gear','Gear',gear.length],['talisman','Talisman',talisman.length],['stats','Stats',null],['build','Build',null]]);
+  const cls=String(c.classId||'').toLowerCase(),{fit}=charFit(c);
+  const head='<div class="armhead"><div><div class="eyebrow">'+esc(c.name)+' · '+esc(classLabel(c.classId))+' · Level '+esc(fmt(c.level))+'</div><h1>Equipment</h1><p class="lead">'+esc(poolLabel(c))+' · Paragon '+esc(fmt(c.paragon))+' · '+completion(c)+'% target slots ready</p></div>'
+    +'<button type="button" class="variantchip" data-action="switch-build" data-id="'+esc(c.id)+'" aria-label="Build: '+esc(b?.name||'none')+'. Switch build"><strong>'+esc(b?.name||'No build')+'</strong><small>'+esc(fit?.variant?.name||b?.stage||'Choose a build')+' ▾</small></button></div>'
+    +'<div class="toolbar charactions">'+button('Scan character','scan-character',c.id,'quiet')+button('Edit stats','edit-stats',c.id,'quiet')+button('Share','share-character',c.id,'quiet')+'</div>';
+  const frame='<section class="equipframe class-'+esc(cls)+'" aria-label="Equipment slots"><div class="portrait" aria-hidden="true"></div><div class="slotcol">'+ARM_LEFT.map(s=>slotCardHtml(c,b,s,tasks,sel)).join('')+'</div><div class="slotcol">'+ARM_RIGHT.map(s=>slotCardHtml(c,b,s,tasks,sel)).join('')+talismanCardHtml(c,b,sel)+'</div></section>'
+    +'<div class="equiplinks"><button type="button" data-action="dash-tab" data-id="build"><strong>Build fit · '+(fit?.score??'—')+' / 100</strong><small>Compare variants →</small></button><button type="button" data-action="dash-tab" data-id="farm"><strong>Farming routes</strong><small>Find missing gear →</small></button><button type="button" data-action="dash-tab" data-id="stats"><strong>Character stats</strong><small>Review recorded setup →</small></button></div>';
+  const alerts=changesStrip(c)+seasonPanel(c);
+  return '<div class="page dash armory dash-filter-'+needFilter+'"><div class="phoneswitch">'+switcherHtml(c)+'</div>'+head
+    +'<div class="armgrid"><div class="armcenter">'+frame+'</div><aside class="inspector" id="armInspector" aria-label="Selected slot">'+inspectorHtml(c,b,sel)+'</aside></div>'
+    +'<div class="phonequeue">'+queueHtml(c,b,tasks,sel)+'</div>'
+    +(alerts?'<div class="armalerts">'+alerts+'</div>':'')
+    +tabs+'<div class="four">'+panel('Missing & Upgrades','Highest impact first',stashUpgradesHtml(c,b)+(q.length?needFiltersHtml(counts):'')+(queueBody||'<div class="empty">'+(Object.keys(b?.slots||{}).length?'No open targets.':'Equipment targets have not been imported for this variant.')+'</div>'),'needs')+panel('Character Stats','Snapshot and progression',stats+'<p class="muted" style="font-size:.73rem">Stats snapshot: '+esc(c.statsSnapshot||'not recorded')+'</p>','stats')+panel('Equipped Gear','Equipment and jewelry in priority order',gear.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'gear')).join('')||'<div class="empty">No equipped gear.'+(EDITION==='portable'?'':' '+button('Scan equipped gear','scan-gear',c.id,'quiet small'))+'</div>','gear')+panel('Talisman','Seal and Charms in priority order',sealBoxHtml(c,b)+(talisman.map((slot,i)=>entryHtml(itemFor(c,slot),slot,b,i+1,'talisman')).join('')||'<div class="empty">No Talisman recorded.</div>')+lockedCharmsHtml(b),'talisman')+'</div><section class="dashtab dashfarm sectionbox'+(dashTab==='farm'?' on':'')+'" data-tab="farm"><div class="eyebrow">FARMING GUIDE</div><h2>Where to find what you need</h2>'+farmHtml(c,b)+'</section><div class="dashtab dashbuild'+(dashTab==='build'?' on':'')+'" data-tab="build">'+fitPanel(c)+notice+'<section class="sectionbox"><h2>Build source & state</h2><p>'+esc(b?.sourceStatus||'No build source recorded')+'</p><div class="toolbar">'+button('Switch build','switch-build',c.id,'secondary')+button('Edit Build Targets','edit-build',b?.id||'','secondary')+button('Refresh Build','refresh-build',b?.id||'','quiet')+'</div></section>'+progressionSummary(c)+dashboardExtras(c,b)+'</div></div>';
 }
 // ----- Removing items: one at a time (Remove on each row and in the item view), or several with Select.
 // Nothing is lost by accident: Undo on the toast puts them back exactly (photos too), and the last
@@ -1156,7 +1303,7 @@ function nextInBatch(){
 // ----- Phone uploads: QR link + inbox (the phone page is served by the server's separate upload listener)
 let phonePollTimer=null,phoneSignature='',phoneBadgeTimer=null;
 function stopPhonePoll(){clearInterval(phonePollTimer);phonePollTimer=null}
-function updateScanBadge(count){$('scanBtn').textContent='Scan Item'+(count?' ('+count+' from phone)':'')}
+function updateScanBadge(count){$('scanBtn').textContent='+ Scan drop'+(count?' ('+count+' from phone)':'')}
 function watchPhoneBadge(){
   if(phoneBadgeTimer)return;
   phoneBadgeTimer=setInterval(async()=>{try{const st=await (await fetch('api/phone/status')).json();updateScanBadge(st.inbox?.length||0);if(!st.running&&!st.inbox?.length){clearInterval(phoneBadgeTimer);phoneBadgeTimer=null}}catch{}},8000);
@@ -2025,10 +2172,19 @@ window.addEventListener('message',event=>{
 document.addEventListener('toggle',event=>{const frame=event.target.open&&event.target.querySelector?.('iframe[data-src]');if(frame&&!frame.getAttribute('src'))frame.setAttribute('src',frame.dataset.src)},true);
 document.addEventListener('click',async event=>{
   const nav=event.target.closest('[data-view]');
-  if(nav){view=nav.dataset.view;stashSelect=null;document.querySelector('.rail').classList.remove('open');render();return}
+  if(nav){view=nav.dataset.view;stashSelect=null;nav.closest('details')?.removeAttribute('open');setMenuOpen(false);render();$('main').focus({preventScroll:true});scrollTo(0,0);return}
   const button=event.target.closest('[data-action]');if(!button)return;
   const action=button.dataset.action,id=button.dataset.id,slot=button.dataset.slot;
   try{
+    if(action==='arm-select'){
+      armSel={char:char()?.id,key:id};rememberSel();setMenuOpen(false);
+      if(view!=='dashboard'){view='dashboard';render();scrollTo(0,0)}else render();
+      [...document.querySelectorAll('[data-action="arm-select"][data-id="'+CSS.escape(id)+'"]')].find(el=>el.offsetParent)?.focus({preventScroll:true});
+      // Inspector sits below the slots when the screen is narrow: bring it into view
+      const ins=$('armInspector');if(ins&&matchMedia('(max-width:1250px)').matches)ins.scrollIntoView({block:'start',behavior:'smooth'});
+      return;
+    }
+    if(action==='open-stash'){view='inventory';render();scrollTo(0,0);return}
     if(action==='dash-tab'){dashTab=id;rememberDash();render();const bar=document.querySelector('.dashtabs'),four=document.querySelector('.dash .four');if(bar&&four){const top=four.getBoundingClientRect().top+scrollY-bar.offsetHeight-($('menuBtn').closest('.topbar')?.offsetHeight||0);if(scrollY>top)scrollTo(0,top)}return}
     if(action==='need-filter'){needFilter=id;rememberDash();render();return}
     if(action==='fit-toggle'){const strip=button.closest('.fitstrip'),open=strip.classList.toggle('open');button.setAttribute('aria-expanded',open);button.textContent=open?'Hide':'Why?';return}
@@ -2094,12 +2250,15 @@ document.addEventListener('click',async event=>{
   }catch(error){toast(error.message)}
 });
 $('modalClose').onclick=closeModal;
-$('syncBtn').onclick=()=>{document.querySelector('.rail').classList.remove('open');syncDialog()};
-$('apiUsageBtn').onclick=()=>{document.querySelector('.rail').classList.remove('open');apiUsageDialog()};
+$('syncBtn').onclick=()=>{setMenuOpen(false);syncDialog()};
+$('apiUsageBtn').onclick=()=>{setMenuOpen(false);apiUsageDialog()};
 $('modal').addEventListener('close',()=>{if(renderAfterModal){renderAfterModal=false;render()}});
-$('menuBtn').onclick=()=>document.querySelector('.rail').classList.toggle('open');
+function setMenuOpen(open){$('navigationRail').classList.toggle('open',open);document.body.classList.toggle('menuopen',open);$('menuBtn').setAttribute('aria-expanded',String(open))}
+$('menuBtn').onclick=()=>setMenuOpen($('menuBtn').getAttribute('aria-expanded')!=='true');
+$('menuBackdrop').onclick=()=>{setMenuOpen(false);$('menuBtn').focus()};
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('modal').open&&$('menuBtn').getAttribute('aria-expanded')==='true'){setMenuOpen(false);$('menuBtn').focus()}});
 $('scanBtn').onclick=scanDialog;$('importGuideBtn').onclick=()=>guideDialog();
-$('backupBtn').onclick=()=>{document.querySelector('.rail').classList.remove('open');backupDialog()};
+$('backupBtn').onclick=()=>{setMenuOpen(false);backupDialog()};
 $('restoreBtn').onclick=()=>$('restoreFile').click();
 $('restoreFile').onchange=async()=>{const file=$('restoreFile').files[0];if(!file)return;try{await importAnyFile(file)}catch(error){toast('Import failed: '+error.message)}finally{$('restoreFile').value=''}};
 document.addEventListener('input',event=>{if(event.target.id==='homeSearch'){homeSearch=event.target.value;const pos=event.target.selectionStart;render();$('homeSearch').focus();$('homeSearch').setSelectionRange(pos,pos)}});

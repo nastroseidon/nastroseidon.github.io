@@ -1,8 +1,23 @@
 {
- "version": "0.32.0",
+ "version": "0.33.0",
  "date": "2026-12-08",
- "summary": "Talisman held to the equipped Seal: only the Charm slots it opens are expected",
+ "summary": "Armory redesign, stage 1: equipment-first character view with a grouped upgrade queue",
  "entries": [
+  {
+   "version": "0.33.0",
+   "date": "2026-12-08",
+   "summary": "Armory redesign, stage 1: equipment-first character view with a grouped upgrade queue",
+   "details": [
+    "New look: near-black base, oxblood for what's selected, amber for the next action, iron and brass framing on the main panels. Headings in a book serif.",
+    "New shell: Armory, Shared stash, Build library and Season & history across the top, with + Scan drop and Import build always in view. Build library holds Build progression and Season & history holds Change history, one tap apart. On a phone the ☰ menu opens a drawer with the same pages plus sync and backup (closes on the backdrop or Escape).",
+    "Character switcher: the left rail starts with the current character (portrait, class, level). Tap it to switch, see all characters or create one.",
+    "Equipment view: the character dashboard now opens on the character's portrait with every gear slot around it, each with its build fit and a status: On target, Craft next, Upgrade in stash, Missing target or Not recorded. Talisman shows the Seal and how many Charm slots it opens.",
+    "Upgrade queue, grouped: Already own (items in the stash or on another character that beat what's worn, from the stash scan), Craft (the first step of each item's crafting plan, such as \"Enchant your helm · +2,175 Maximum Life · Occultist\") and Farm (pieces to find, with where they drop). It's in the left rail on a computer and under the slots on a phone.",
+    "Inspector: tap a slot or a task to see the item, its fit to the build, the recommended action and the build's target affixes with your rolls (Matches, Missing, Alternative, Roll unread). The action button opens the real comparison, the crafting plan or where to get it. On a phone the inspector sits under the slots and scrolls into view.",
+    "Everything else is still there: Upgrades (the full priority list with filters), Farm, Gear, Talisman, Stats and Build (build fit, variant advice, source and progression) sit in tabs under the workspace on every screen size. Season and game-data alerts follow the workspace.",
+    "Stages 2 (drop comparison) and 3 (crafting workspace) follow."
+   ]
+  },
   {
    "version": "0.32.0",
    "date": "2026-12-08",
@@ -81,18 +96,6 @@
     "Empty slot: any item the build can use is an Upgrade. Rings compare with the weaker of your two rings, charms with the weakest charm or an open charm slot. An item the character's class can't use says so; one it already wears says Equipped.",
     "Where: the single scan result (replacing the old \"Replace / Keep the equipped item\" line, which used today's score only; Equip is the highlighted button when it is an Upgrade), and each bulk scan and season-end merge review card. Only the selected character and its active build are compared; other characters are still never compared (0.27.0).",
     "Bulk triage: \"Keep · this build\" for beating the equipped item now uses the same potential-based Upgrade verdict. New functions upgradeVerdict / upgradeCheck in src/item-grade.mjs (tests in tests/upgrade-check.test.mjs)."
-   ]
-  },
-  {
-   "version": "0.27.0",
-   "date": "2026-12-07",
-   "summary": "Bulk scans and the season-end merge review rate items as gear in general, never against other characters' builds",
-   "details": [
-    "No more comparing against other characters: scanned items are no longer scored for every other saved character and build. Cards don't list \"Good for <character> · <build>\" lines any more, and an item isn't kept just because some other character's build could use it.",
-    "Keep · good gear (was \"Keep · any build\"): an item is kept when the gear itself is good: a Mythic, a high general value (70+, or 80+ after crafting), or two or more strong stats, for example a high main stat with crit chance and crit damage, each rolled in the top half of its range or a Greater Affix. Every main stat (Strength, Intelligence, Willpower, Dexterity) now counts as a widely wanted stat, whichever classes you have saved. Good gear is kept even if better copies are already stored.",
-    "Season-end merge review: rated on general value only: Keep or Salvage. The cards show the general value and the item's strong stats.",
-    "Normal bulk scan from a character: the character the scan is for still gets its own build score (\"Keep · this build\" for items that aren't special on their own but suit that build), and Equip and \"beats what's equipped\" work as before.",
-    "Aspects: the Codex advice no longer names other builds. It says to extract an aspect at the Occultist when it isn't in your Codex yet or rolls higher than your Codex copy."
    ]
   }
  ]
