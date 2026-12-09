@@ -1,8 +1,22 @@
 {
- "version": "0.45.1",
- "date": "2026-12-08",
- "summary": "Horadric set aspects: exact Charm requirement, rule setting (2-piece or whole set), gold scan counts as active",
+ "version": "0.46.0",
+ "date": "2026-12-09",
+ "summary": "Crafting plan steps can be ticked done with the roll you got; the plan respects the one enchanted affix",
  "entries": [
+  {
+   "version": "0.46.0",
+   "date": "2026-12-09",
+   "summary": "Crafting plan steps can be ticked done with the roll you got; the plan respects the one enchanted affix",
+   "details": [
+    "Why the plan was wrong (Nick, 2026-12-09): Nick enchanted \"+3 to Blood Howl\" into Critical Strike Chance +8.5% and typed the change into *Edit item details*. That form rebuilt every affix from the text box and dropped the marks the tooltip doesn't show (enchanted, tempered, Greater Affix), so the plan forgot which affix was enchanted and told him to enchant Damage Over Time Multiplier, which the game won't allow. Edits now keep those marks on the lines you keep, and when you replace exactly one affix it's taken as the enchant (a toast says so). The form also has an *Enchanted affix* choice.",
+    "Tick a step once it's done (crafting plan): every step has Done? Record it. Enchant: pick the affix you enchanted (locked to the enchanted one once there is one) and what it became, with the value and the range from the tooltip bracket. Tempering: the tempered affix, its value and range, and which temper it replaced when both are used. Imprint: the aspect, value and range. Affix Value Reroll and Cube recipes: every current affix with its value and range, so several can change at once. Masterworking: the rank (12 finishes it) and the raised values. Sockets: marks them done. What you enter is the item's record until it changes again, and the plan is worked out from it: finished steps drop out, and the next one follows.",
+    "One enchanted affix: the plan shows which affix is enchanted (\"Mark which affix\" when none is), only offers that affix at the Occultist, and offers to enchant it again for a higher roll when it's already the right affix (\"Enchant it again for 49% Vulnerable Damage Multiplier, now 41%\"). When the enchanted affix is one the guide also uses, the plan swaps it only for a more important target, otherwise the missing one is listed as out of reach with the reason. The game refuses an enchant on a second affix, on a temper, or into an affix the item already has, and so does the record.",
+    "Done so far: under the steps, the recorded steps with what changed, and Undo the last entry.",
+    "Re-scans don't overwrite your entries silently: when *Update this item* would replace a value you entered by hand with a different reading, a box lists them (You entered / Scan reads) with Keep my entries (default) or Use the scan. The enchanted mark and the crafting record always carry over.",
+    "What a scan can tell: Greater Affixes (the star bullet), tempered affixes (their larger bullet icons) and an imprinted aspect (\"Imprinted:\") are read already. Which affix was enchanted usually isn't visible in a photo, so the Claude reader now reports it only when the line itself shows an enchant marker, and never guesses; the record on the plan is the reliable way.",
+    "Lower item power: the enchant step says when the guide's value is for higher item power gear than yours (\"The guide's value is for item power 800; at 650 the top roll is lower\"). Rolls are scored against the item's own range, as before."
+   ]
+  },
   {
    "version": "0.45.1",
    "date": "2026-12-08",
@@ -78,16 +92,6 @@
    "details": [
     "Scan error (Nick, 2026-12-08): every item scan showed \"Claude couldn't read this photo: … too many parameters with union types (20 …) limit: 16\" and fell back to the much weaker on-device reader. The Claude API refuses an answer shape with more than 16 fields that may be empty (null), and 0.39.0's Horadric set aspect took the item reader from 16 to 20. The item reader now asks for 0 or empty text where a number or line isn't shown (base stats, the aspect and the set aspect) and turns those back into \"not shown\", so it has 6 such fields. Nothing changes in what is read or how it is graded.",
     "Guard: a new test counts these fields in every request sent to Claude (item reader and character sheet) and fails above 12, so a later addition can't silently break scanning again."
-   ]
-  },
-  {
-   "version": "0.40.0",
-   "date": "2026-12-08",
-   "summary": "Charms and Seals show their base affixes and a copy number wherever they're named, so copies with the same name can be told apart",
-   "details": [
-    "Which Fer of Survival? (Nick, 2026-12-08): with two or three scanned Charms of the same name you couldn't tell which one a suggestion meant. Every Charm and Seal now shows its base affixes with values under its name (\"Lightning Resistance 2,211 · Movement Speed 14%\"; Seals also their Charm slots), and when you have more than one with that name, a copy number (\"Fer of Survival · copy 2\"). The number is saved on the item the first time it's seen, so copy 2 stays copy 2 after copy 1 is salvaged; an unsaved scan of a name you already have reads \"new copy\".",
-    "Where: bulk-scan and merge-review cards (plus \"Already saved as …\", \"Recorded as …\" and \"Equips as Charm 2 · Fer of Survival · copy 1 (…) goes to the stash\"), the bulk check list, the single-scan compare (title, Equipped vs Scanned, \"… goes to the stash\", \"keeps …\"), Compare from the stash, the \"Replace which charm?\" picker, \"Upgrades you already own\", stash rows (stash Charms say \"Charm\", not \"Charm 2\"), Recently removed, the Talisman and Gear tabs, the Talisman inspector and the item view.",
-    "Same name as your saved copies: a scanned Charm or Seal whose name you already have lists those copies with their affixes and where they are (equipped on Nastro, in the Season 15 stash), so it's clear the scan is a different one."
    ]
   }
  ]

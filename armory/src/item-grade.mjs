@@ -142,7 +142,7 @@ export function gradeItem(item,target){
 // ---------------------------------------------------------------- improvement plan
 
 const PLAIN=s=>String(s).replace(/\*\*/g,'');
-const fmtNum=(v,unit)=>{const n=parseNumber(v);if(n==null)return String(v??'');const s=n.toLocaleString('en-US',{maximumFractionDigits:1});return unit==='%'||/%/.test(String(v))?s+'%':s};
+const fmtNum=(v,unit)=>{const n=parseNumber(v);if(n==null)return String(v??'');const s=n.toLocaleString('en-US',{maximumFractionDigits:1});return /^%/.test(unit||'')||/%/.test(String(v))?s+'%':s};
 const listText=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a.at(-1);
 /** The season's crafting facts: ctx.season when given (null = none), else the newest season that has started. */
 function seasonOf(ctx){
@@ -175,38 +175,52 @@ export function improvementPlan(item,target,grade,ctx={}){
   if(!target||!grade||grade.score==null)return {steps,potential:null,notReachable,verdict:null};
   const season=seasonOf(ctx);
   const sim=structuredClone(item);sim.affixes=[...(sim.affixes||[])];
-  const add=(station,action,bullets,scored)=>{bullets=bullets.filter(Boolean);steps.push({step:steps.length+1,station,action,bullets,detail:bullets.map(PLAIN).join(' '),scored})};
+  const add=(station,action,bullets,scored,meta={})=>{bullets=bullets.filter(Boolean);steps.push({step:steps.length+1,station,action,bullets,detail:bullets.map(PLAIN).join(' '),scored,...meta})};
   const wrongUnique=grade.identity&&!grade.identity.matched;
   if(wrongUnique){
-    add('Drops','Find '+target.name,['The guide uses **'+target.name+'** here. Crafting can’t turn '+(item.name||'this item')+' into it.'],false);
+    add('Drops','Find '+target.name,['The guide uses **'+target.name+'** here. Crafting can’t turn '+(item.name||'this item')+' into it.'],false,{kind:'drops'});
     return {steps,potential:grade.score,notReachable,verdict:{kind:'replace',title:'Replace this item',text:'It isn’t the guide’s '+target.name+', so don’t spend materials on it for this build.'}};
   }
   const rarity=item.rarity||'';
   const mythic=/mythic/i.test(rarity),unique=/unique|mythic/i.test(rarity);
+  // Guide gear is endgame gear: a lower item power can't roll the guide's top values yet (0.46.0)
+  const ip=parseNumber(item.itemPower),tip=parseNumber(target.itemPower);
+  const lowPower=ip&&tip&&ip<tip-10?'The guide’s value is for item power '+tip+'; at '+ip+' the top roll is lower.':null;
   // 1. Occultist: enchant one affix (an item keeps one enchanted affix; only that one can be changed again)
   const missing=grade.affixRows.filter(r=>r.status==='missing'&&!r.substitute).sort((a,b)=>(Number(b.target.weight)||1)-(Number(a.target.weight)||1));
   const enchanted=(item.affixes||[]).find(a=>a.enchanted);
+  const enchantedRow=enchanted?grade.affixRows.find(r=>r.item===enchanted&&(r.status==='present'||r.status==='alternative')):null;
   let enchantedNow=enchanted||null;
-  if(!mythic&&missing.length){
-    const replace=enchanted||grade.extras.filter(a=>a.kind!=='temper')[0]||null;
-    if(replace){
-      const want=missing[0].target,goal=want.idealValue!=null?'+'+fmtNum(want.idealValue)+' '+want.name:want.name+' (a high roll)';
-      const idx=sim.affixes.findIndex(a=>a.name===replace.name&&a.value===replace.value);
-      if(idx>=0){sim.affixes[idx]={name:want.name,value:null,kind:'base',enchanted:true,assumed:'best'};enchantedNow=sim.affixes[idx]}
-      add('Occultist','Enchant Item',['Select **'+replace.name+'**.'+(enchanted?' It’s already the enchanted affix, the only one you can change.':''),'Reroll until you get **'+goal+'**.'],true);
-      for(const r of missing.slice(1))notReachable.push({what:r.target.name,why:'Only one affix per item can be enchanted, and it goes to '+want.name+'.'});
-    }else{
-      for(const r of missing)notReachable.push({what:r.target.name,why:'Every affix on this item is already one the guide uses, so enchanting would trade one target affix for another.'});
-    }
-  }else if(!mythic&&enchanted){
-    // No affix to swap: re-enchanting the enchanted affix can still raise its roll
+  const reEnchantRoll=()=>{
+    // No affix worth swapping: re-enchanting the enchanted affix can still raise its roll
     const row=grade.affixRows.find(r=>r.item===enchanted&&r.status==='present');
     if(row&&row.quality?.roll!=null&&row.quality.roll<0.95){
       const idx=sim.affixes.indexOf(sim.affixes.find(a=>a.name===enchanted.name&&a.value===enchanted.value));
       if(idx>=0)sim.affixes[idx]={...sim.affixes[idx],assumed:'best'};
       const goal=wantedValue(row.target,enchanted);
-      add('Occultist','Enchant Item',['Select **'+enchanted.name+'** (your enchanted affix).','Reroll it until it’s near **'+(goal!=null?fmtNum(goal,enchanted.unit):'the top of its range')+'** (now '+fmtNum(enchanted.value,enchanted.unit)+').'],true);
+      add('Occultist','Enchant Item',['Select **'+enchanted.name+'** (your enchanted affix).','Reroll it until it’s near **'+(goal!=null?fmtNum(goal,enchanted.unit):'the top of its range')+'** (now '+fmtNum(enchanted.value,enchanted.unit)+').'],true,{kind:'enchant',from:enchanted.name,to:enchanted.name,goal:goal??null});
     }
+  };
+  if(!mythic&&missing.length){
+    // The enchanted affix is the only one that can change. When it's already a target affix, swap it only for a
+    // more important one; otherwise keep it and the missing ones are out of reach.
+    const enchantedWeight=enchantedRow?Number(enchantedRow.target?.weight)||1:0;
+    const swapEnchanted=enchanted&&(!enchantedRow||(Number(missing[0].target.weight)||1)>enchantedWeight);
+    const replace=enchanted?(swapEnchanted?enchanted:null):grade.extras.filter(a=>a.kind!=='temper'&&a.kind!=='implicit').sort((a,b)=>(a.greaterAffix?1:0)-(b.greaterAffix?1:0))[0]||null;
+    if(replace){
+      const want=missing[0].target,goal=want.idealValue!=null?'+'+fmtNum(want.idealValue)+' '+want.name:want.name+' (a high roll)';
+      const idx=sim.affixes.findIndex(a=>a.name===replace.name&&a.value===replace.value);
+      if(idx>=0){sim.affixes[idx]={name:want.name,value:null,kind:'base',enchanted:true,assumed:'best'};enchantedNow=sim.affixes[idx]}
+      add('Occultist','Enchant Item',['Select **'+replace.name+'**.'+(enchanted?' It’s already the enchanted affix, the only one you can change.':''),'Reroll until you get **'+goal+'**.',enchantedRow?'You lose '+enchanted.name+', which the guide uses less.':null,lowPower],true,{kind:'enchant',from:replace.name,to:want.name,goal:want.idealValue??null});
+      for(const r of missing.slice(1))notReachable.push({what:r.target.name,why:'Only one affix per item can be enchanted, and it goes to '+want.name+'.'});
+    }else if(enchanted){
+      for(const r of missing)notReachable.push({what:r.target.name,why:enchanted.name+' is this item’s enchanted affix, the only one that can change, and the guide needs it too.'});
+      reEnchantRoll();
+    }else{
+      for(const r of missing)notReachable.push({what:r.target.name,why:'Every affix on this item is already one the guide uses, so enchanting would trade one target affix for another.'});
+    }
+  }else if(!mythic&&enchanted){
+    reEnchantRoll();
   }else if(mythic&&missing.length){
     for(const r of missing)notReachable.push({what:r.target.name,why:'Mythic Uniques can’t be enchanted.'});
   }
@@ -216,32 +230,33 @@ export function improvementPlan(item,target,grade,ctx={}){
     const low=grade.affixRows.filter(r=>r.status==='present'&&r.item&&r.item!==enchanted&&!r.item.enchanted&&!r.item.greaterAffix&&r.item.kind!=='temper'&&r.quality?.roll!=null&&r.quality.roll<0.9);
     if(low.length){
       const parts=low.map(r=>{const goal=wantedValue(r.target,r.item);return r.target.name+' '+fmtNum(r.item.value,r.item.unit)+(goal!=null?' → '+fmtNum(goal,r.item.unit):'')});
-      add('Horadric Cube',avr.name,['Rerolls the values: **'+listText(parts)+'**.',(enchantedNow?'Keeps your enchanted '+enchantedNow.name+'. ':'Keeps the affix types. ')+'Cost: '+avr.cost+' per roll.'],false);
+      add('Horadric Cube',avr.name,['Rerolls the values: **'+listText(parts)+'**.',(enchantedNow?'Keeps your enchanted '+enchantedNow.name+'. ':'Keeps the affix types. ')+'Cost: '+avr.cost+' per roll.'],false,{kind:'reroll',affixes:low.map(r=>r.item.name)});
     }
   }
   // 3. Horadric Cube: recipes the player has recorded
   const cube=(ctx.craftingRules||[]).filter(r=>/cube/i.test(r.station||''));
-  if(cube.length)add('Horadric Cube',cube.map(r=>r.name||r.description).join('; '),['From your recorded crafting rules; confirm it in game.'],false);
+  if(cube.length)add('Horadric Cube',cube.map(r=>r.name||r.description).join('; '),['From your recorded crafting rules; confirm it in game.'],false,{kind:'cube'});
   // 4. Occultist: imprint the guide's aspect on a legendary
   if(grade.aspect&&!grade.aspect.matched&&!unique){
     const entry=(ctx.codex||[]).find(c=>sameItemName(c.name,target.aspect));
     const ready=entry?.unlocked;
     sim.power={name:target.aspect,description:target.aspectText||'',assumed:ready?'best':true};
     const ideal=target.aspectValue??((target.aspectText||'').match(/\[\s*[\d.]+\s*[-–]\s*([\d.]+)\s*\]\s*%/)||[])[1];
-    add('Occultist','Imprint Aspect',['Select **'+target.aspect+'**.',!entry?'Not in your Codex of Power yet: find it on a drop first.':!ready?'Unlock it in your Codex of Power first.':entry.actualRoll!=null?'Your Codex has '+entry.actualRoll+'%'+(ideal?' (ideal '+ideal+'%)':'')+'.':ideal?'Ideal is '+ideal+'%.':null],true);
+    add('Occultist','Imprint Aspect',['Select **'+target.aspect+'**.',!entry?'Not in your Codex of Power yet: find it on a drop first.':!ready?'Unlock it in your Codex of Power first.':entry.actualRoll!=null?'Your Codex has '+entry.actualRoll+'%'+(ideal?' (ideal '+ideal+'%)':'')+'.':ideal?'Ideal is '+ideal+'%.':null],true,{kind:'imprint',aspect:target.aspect,ideal:ideal??null});
   }
   // 5. Blacksmith: tempers the guide uses
   const tempers=temperTargets(target),haveTemper=(item.affixes||[]).filter(a=>a.kind==='temper');
   for(const t of tempers.filter(t=>!haveTemper.some(a=>affixNameMatch(a.name,t.name)))){
     sim.affixes.push({name:t.name,value:null,kind:'temper',assumed:'best'});
-    add('Blacksmith','Tempering',[t.recipe?'Use the **'+t.recipe+'** manual.':'Use a manual that rolls '+t.name+'.','Aim for **'+(t.value!=null?'+'+fmtNum(t.value)+' ':'')+t.name+'**.'+(haveTemper.length>=2?' Check it still has temper charges.':'')],true);
+    add('Blacksmith','Tempering',[t.recipe?'Use the **'+t.recipe+'** manual.':'Use a manual that rolls '+t.name+'.','Aim for **'+(t.value!=null?'+'+fmtNum(t.value)+' ':'')+t.name+'**.'+(haveTemper.length>=2?' Check it still has temper charges.':'')],true,{kind:'temper',to:t.name,goal:t.value??null});
   }
-  // 6. Blacksmith: masterwork capstone (after tempers, so they are boosted too)
+  // 6. Blacksmith: masterwork capstone (after tempers, so they are boosted too). Skipped once recorded as done.
+  const mwRank=parseNumber(item.crafted?.masterwork?.rank??item.masterwork);
   const mw=(target.masterworkPriority||[]).filter(n=>(sim.affixes||[]).some(a=>affixNameMatch(a.name,n)));
-  if(target.masterworkPriority?.length)add('Blacksmith','Masterworking',[mw.length?'Aim the capstone at **'+mw.join(' / ')+'**.':'Upgrade it fully.','After tempering, so the tempers get the boost too.'],false);
+  if(target.masterworkPriority?.length&&!(mwRank>=12))add('Blacksmith','Masterworking',[mw.length?'Aim the capstone at **'+mw.join(' / ')+'**.':'Upgrade it fully.',mwRank?'Rank '+mwRank+' of 12 now.':'After tempering, so the tempers get the boost too.'],false,{kind:'masterwork'});
   // 7. Jeweler: sockets, gems and runes from the guide
   const want=(target.sockets||[]).filter(s=>s.name),have=(item.sockets||[]);
-  if(want.length){
+  if(want.length&&!item.crafted?.sockets){
     const filled=have.filter(s=>!s.empty&&s.name);
     const todo=want.filter(w=>!filled.some(f=>sameItemName(f.name,w.name)));
     const runes=todo.filter(s=>/rune/i.test(s.kind||''));
@@ -249,7 +264,7 @@ export function improvementPlan(item,target,grade,ctx={}){
     const addN=Math.max(0,want.length-have.length);
     if(addN||todo.length)add('Jeweler',addN?'Add Sockets':'Socket',[addN?'Add '+(addN===1?'a socket':addN+' sockets')+'.':null,
       noRunewords?'The guide’s **'+runes.map(s=>s.name).join(' + ')+'** runeword isn’t in Season '+season.season+': socket gems for now.':null,
-      todo.length>(noRunewords?runes.length:0)?'Insert **'+listText(todo.filter(s=>!noRunewords||!runes.includes(s)).map(s=>s.name))+'**.':null],false);
+      todo.length>(noRunewords?runes.length:0)?'Insert **'+listText(todo.filter(s=>!noRunewords||!runes.includes(s)).map(s=>s.name))+'**.':null],false,{kind:'socket'});
   }
   // Greater Affixes only come on drops
   const gas=gaTargets(target).filter(n=>!(item.affixes||[]).some(a=>a.greaterAffix&&affixNameMatch(a.name,n)));

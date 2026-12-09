@@ -784,6 +784,32 @@ details.dcard[open]>summary{border-bottom:1px solid var(--line)}
 .linkstack .toolbar{margin-top:10px}
 .minihead{font-size:.7rem;color:var(--gold);letter-spacing:.14em;text-transform:uppercase;margin:14px 0 6px}
 .versionsbox>summary span{margin-left:6px;color:var(--muted)}
+/* Crafting record (0.46.0) */
+.stephead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.stephead strong{display:block;font-size:.98rem}.stephead small{display:block;color:var(--muted);font-size:.8rem;margin-bottom:6px}
+.stepdone{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;border:1px solid var(--line2);background:#110d0c;color:var(--amber2);padding:6px 10px;font-size:.8rem;font-weight:600;border-radius:2px;min-height:34px;cursor:pointer}
+.stepdone:hover{border-color:#9a6a2a}
+.stepbox{display:inline-block;width:15px;height:15px;border:1.5px solid var(--amber);border-radius:2px;flex:0 0 15px}
+.stepbox.on{background:var(--green);border-color:var(--green);position:relative}
+.stepbox.on::after{content:"";position:absolute;left:4px;top:0;width:4px;height:9px;border:solid #0d0b0b;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.enchantmark{margin:0 0 14px;padding:8px 10px;border:1px dashed var(--line2);line-height:1.5}
+.enchtag,.tmptag,.gatag{display:inline-block;font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;padding:1px 6px;border-radius:2px;vertical-align:1px}
+.enchtag{background:#2a1838;color:#d9b8f2;border:1px solid #6b4a8a}.tmptag{background:#1a2420;color:var(--green);border:1px solid #3d5a49}.gatag{background:#2a200c;color:var(--amber2);border:1px solid #9a6a2a}
+.linkbtn{background:none;border:0;padding:0;color:var(--amber2);text-decoration:underline;font:inherit;cursor:pointer}
+.craftdone{margin-top:16px;border-top:1px solid var(--line);padding-top:6px}
+.craftdone>summary{cursor:pointer;padding:8px 0;color:var(--green);font-weight:600}
+.craftdone ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.craftdone li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;align-items:start}
+.craftdone li small{color:var(--muted)}
+.craftform{display:grid;gap:12px}.craftform .field input,.craftform .field select{width:100%}
+.craftnums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.craftrows{display:grid;gap:10px}
+.craftrow{border:1px solid var(--line);padding:8px 10px 10px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;min-width:0}
+.craftrow legend{color:var(--gold2);font-weight:600;padding:0 4px}
+.conflictbox{margin-top:12px;border:1px solid #9a6a2a;background:#17110a;padding:10px 12px}
+.conflictbox h4{margin:0 0 8px;color:var(--amber2);font-size:.9rem}
+.radiolist{display:grid;gap:8px;margin:12px 0}.radiorow{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);cursor:pointer}.radiorow input{width:auto}.radiorow small{color:var(--muted);margin-left:6px}
+@media(max-width:650px){.stephead{flex-direction:column}.stepdone{align-self:flex-start}.craftnums,.craftrow{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:650px){.swap{grid-template-columns:1fr}.swaparrow{transform:rotate(90deg);justify-self:center}.crafthead .craftactions{width:100%}.crafthead .craftactions button{flex:1}}
 
 /* ==========================================================================
