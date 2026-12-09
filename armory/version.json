@@ -1,8 +1,18 @@
 {
- "version": "0.47.1",
+ "version": "0.47.2",
  "date": "2026-12-09",
- "summary": "What changed card leaves after a season's first week; each character's Codex of Power comes from its own build",
+ "summary": "Mobile header actions and build-library buttons reflow without clipping; navigation and stash controls retain practical touch targets.",
  "entries": [
+  {
+   "version": "0.47.2",
+   "date": "2026-12-09",
+   "summary": "Mobile header actions and build-library buttons reflow without clipping; navigation and stash controls retain practical touch targets.",
+   "details": [
+    "Shared Stash browsing, sorting, item details and return-to-list context are refined across phone, tablet and desktop layouts.",
+    "Manual item entry and editing use compact sections, preserve affix drafts through row changes, and keep validation and save actions accessible in dialogs.",
+    "Portable builds use explicit UTF-8 text I/O on Windows; missing optional weapon-slot art now falls back to the existing drawn icon."
+   ]
+  },
   {
    "version": "0.47.1",
    "date": "2026-12-09",
@@ -88,16 +98,6 @@
     "Sort the stash (Nick, 2026-12-08): a Sort menu above the stash list orders items by Current score (what the item scores now for its best use on a character here), Potential score (the most crafting can take it to for that use), General score (the 0-100 any-build value) or Item type (Helms, Chest Armor, Gloves, Pants, Boots, Weapons, Offhands, Amulets, Rings, Seals, Charms, each with a heading and count). The button next to it flips the direction (High → low / Low → high; Helm → Charm / Charm → Helm). Upgrades first (▲ upgrades, then A to Z) is still the default. The choice is remembered on the device.",
     "Ties and gaps: equal scores sort alphabetically, and items with no score for that sort (no character here can use them) go to the bottom in either direction. Items scanned with Bulk scan fall back to their saved scan score. Every stash row now also shows its General value next to the tab.",
     "Flame Delete everywhere in storage: every stash row already had Delete (gear, Charms and Seals alike). Items in Withdrawal-only storage (Season Rollover page) now have it next to Review / Transfer, and Unassigned storage rows swap the old grey Remove for it. Undo and Recently deleted work the same, and an undone withdrawal item goes back to withdrawal storage. Scan results keep their Salvage buttons."
-   ]
-  },
-  {
-   "version": "0.43.0",
-   "date": "2026-12-08",
-   "summary": "Item scores read now / potential for the build (32 / 74), general value kept out of 100",
-   "details": [
-    "Grading (Nick, 2026-12-08): an item's build score used to read \"32 / 100\". It now reads now / potential: what the item scores for the active build today over the most crafting can take it to for that build (the same potential the Upgrade / Sidegrade check uses), so \"32 / 74\" means 42 points are still reachable with enchanting, imprinting and tempering, and \"74 / 74\" means there's nothing left to craft. The general value (0-100 for any build: stats, rolls, Greater Affixes, item power) stays next to it as the baseline for comparing any two items.",
-    "Where: the Armory slot cards and inspector (bar: solid to now, hatched up to potential, general value under it), Compare and single-scan results (\"Equipped · Pants · 29 / 61\", \"This item · 32 / 74\", Build fit card with General under each), the \"Replace which ring/charm?\" picker, \"Upgrades you already own\", stash rows (best use \"55 / 66\"; saved scan tags \"41 / 68\" for this build or \"General 63 / 100\"), the item view's Crafting impact (Now / potential beside General value), \"Improve this item\", and bulk-scan / merge-review cards (Now / potential box plus General / 100).",
-    "Edge cases: potential is never shown below the score (rounded the same way); a unique that isn't the guide's item, or one with nothing left to craft, reads e.g. \"11 / 11\"; if the potential can't be worked out the score shows \"32 / ?\". Hover or long-press a score for the words (\"Now 32 · potential 74 with crafting for this build · General value 58 / 100\")."
    ]
   }
  ]

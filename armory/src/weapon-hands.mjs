@@ -22,8 +22,8 @@ export const HAND_CHOICES=[
   {key:'2h',label:'Two-handed weapon (no offhand)',hands:'2h'},
 ];
 
-/** Slot art Nick paints (WebP). The app falls back to the drawn icon when a file is missing. */
-export const HAND_SLOT_ART={'1h':'assets/icons/slots/1h-weapon.webp','2h':'assets/icons/slots/2h-weapon.webp'};
+/** Optional painted slot art. No asset is currently shipped, so the app uses the drawn fallback. */
+export const HAND_SLOT_ART={};
 
 const TWO=/\b(two[- ]?hand(ed)?|2[- ]?h(and(ed)?)?|polearm|quarter ?staff|staff|glaive|bow|crossbow)\b/i;
 const ONE=/\b(one[- ]?hand(ed)?|1[- ]?h(and(ed)?)?|axe|dagger|flail|mace|phase blade|scythe|sword|wand)\b/i;
