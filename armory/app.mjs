@@ -24,7 +24,7 @@ import {compareVersions,updateInfo} from './src/updates.mjs';
 import {importSavedGuide} from './src/importers/guide-pages.mjs';
 import {isExtensionExport,readExtensionExport} from './src/importers/extension-export.mjs';
 import {apiSummary,usageRecord,fundingRecord,money,PRICES_CHECKED} from './src/api-usage.mjs';
-import {searchItems,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect} from './src/catalog-match.mjs';
+import {searchItems,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect} from './src/catalog-match.mjs';
 
 const $=id=>document.getElementById(id);
 // Editions: 'server' (local Node server on the Mac), 'portable' (single file, no server), 'web' (GitHub Pages / home screen app)
@@ -1067,7 +1067,7 @@ function craftDoneHtml(item){
 function craftAffixChoices(item,target){
   const c=char(),b=build(c);
   let pool=[];
-  try{if(itemCatalog){const type=scanTypeKey(item);pool=type?affixChoices(itemCatalog,type,classIndexOf(c,b)):[];if(!pool.length)pool=allAffixChoices(itemCatalog,classIndexOf(c,b))}}catch{pool=[]}
+  try{if(itemCatalog){const type=scanTypeKey(item);const ci=scanClassFor(itemCatalog,item,classIndexOf(c,b));pool=type?affixChoices(itemCatalog,type,ci):[];if(!pool.length)pool=allAffixChoices(itemCatalog,ci)}}catch{pool=[]}
   const guide=(target?.affixes||[]).map(a=>a.name).concat((target?.tempers||[]).map(t=>t.name));
   return [...new Set([...guide,...pool])].filter(Boolean);
 }
@@ -1629,7 +1629,8 @@ async function readWithClaude(file){
   const reader=await import('./src/claude-reader.mjs');
   await loadCatalog();
   const c=claudeConfig(),model=c.model||reader.DEFAULT_MODEL;
-  const knownAffixes=itemCatalog?allAffixChoices(itemCatalog,scanClassIndex()):[];
+  // Before the photo is read the item's class is unknown, so the reader gets every class's affix names
+  const knownAffixes=itemCatalog?allAffixChoices(itemCatalog,null):[];
   const image=await reader.prepareImage(file);
   let reading;
   if(ON_SERVER){
@@ -1792,9 +1793,10 @@ function scanDefaultSlot(){const b=build();return Object.keys(b?.slots||{}).find
 /** Match a scanned item to the game's item list: fixed affixes, slot, rarity and power come from the game data. */
 function withCatalog(item){
   if(!itemCatalog||!item?.name&&!item?.affixes?.length)return item;
-  const ci=scanClassIndex();
+  const ci=scanClassIndexFor(item);
   const entry=matchItemName(itemCatalog,item.name,{classIndex:ci,slot:item.slot,itemType:item.itemType,rarity:item.rarity})||identifyItem(itemCatalog,{name:item.name,rarity:item.rarity,itemType:item.itemType,slot:item.slot,classIndex:ci,affixes:item.affixes,power:item.power});
-  if(entry)return applyCatalogItem(item,entry,itemCatalog,{classIndex:ci});
+  // A game item for another class (a cache can drop any class's gear) is read against its own class's lists
+  if(entry)return applyCatalogItem(item,entry,itemCatalog,{classIndex:scanClassIndexFor({...item,catalogMatch:entry})});
   // No catalog item (legendaries, rares): snap the type line and the affix names to that type's pool
   return snapToTypePool(item,itemCatalog,{classIndex:ci});
 }
@@ -1833,7 +1835,9 @@ function affixCountHtml(it){
 // A bulk scan can hold items for any class (the stash is shared), so its affix lists and game-data matching
 // aren't limited to the selected character's class
 let bulkReadingNow=false;
-function scanClassIndex(){return scan?.bulkId||bulkReadingNow?null:classIndexOf(char(),build())}
+// The class a scan is read against: the character's, widened to every class when the item belongs to another one
+function scanClassIndexFor(item){return scan?.bulkId||bulkReadingNow?null:scanClassFor(itemCatalog,item,classIndexOf(char(),build()))}
+function scanClassIndex(){return scanClassIndexFor(scan?.item)}
 function scanAffixPool(it){return itemCatalog?affixChoices(itemCatalog,scanTypeKey(it),scanClassIndex()):[]}
 function rowChoices(row){
   if(!itemCatalog)return {choices:[],strict:false};
@@ -1953,7 +1957,7 @@ function scanVerify(){
   f.elements.rarity.onchange=()=>{readVerifyForm();if(!scan.item.catalogMatch&&catalogRarity(scan.item.rarity))scan.item=withCatalog(scan.item);scanVerify()};
   if(f.elements.itemType?.tagName==='SELECT')f.elements.itemType.onchange=()=>{readVerifyForm();scanVerify()};
   const nameInput=f.elements.name,ci=scanClassIndex();
-  if(itemCatalog)attachPicker(nameInput,{search:q=>searchItems(itemCatalog,q,{classIndex:ci,slot:scan.item.slot,limit:25}).map(i=>({value:i.name,note:i.rarity+' '+i.typeName})),strict:false});
+  if(itemCatalog)attachPicker(nameInput,{search:q=>searchItems(itemCatalog,q,{classIndex:ci,slot:scan.item.slot,limit:25}).map(i=>({value:i.name,note:i.rarity+' '+i.typeName+(i.offClass?' · '+i.offClass+' only':'')})),strict:false});
   // Affix names: a searchable list of the affixes this item type can roll (tempers: any affix for the class)
   f.querySelectorAll('[data-affix-row]:not([data-fixed]) [data-f="name"]').forEach(input=>{
     const row=input.closest('[data-affix-row]');
