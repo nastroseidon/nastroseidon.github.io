@@ -2,7 +2,7 @@ import {applyPlannerAffixWeights,upgradeImportedTarget,commitBuildImport,effecti
 import {parseGuideText,parseItemText} from './src/extract.mjs';
 import {parseTooltip,extractTooltip} from './src/item-ocr.mjs';
 import {APP_VERSION} from './src/version.mjs';
-import {gradeItem,improvementPlan,recommendation,aspectMatch,upgradeVerdict,upgradeCheck,UPGRADE_LABEL,itemPotential,scoreOutOf,outOfLabel,outOfTitle} from './src/item-grade.mjs';
+import {affixNameMatch,gradeItem,improvementPlan,recommendation,aspectMatch,upgradeVerdict,upgradeCheck,UPGRADE_LABEL,itemPotential,scoreOutOf,outOfLabel,outOfTitle} from './src/item-grade.mjs';
 import {characterScore,variantAdvice} from './src/character-score.mjs';
 import {howToGet,nextStep,nextTargetFor,equippedMatches,catalogEntry} from './src/acquisition.mjs';
 import {githubClient,runSync} from './src/sync.mjs';
@@ -14,6 +14,7 @@ import {stashScan,bestUses,ownedCandidates} from './src/stash-scan.mjs';
 import {STASH_SORTS,normalizeStashSort,sortStashItems,groupByType} from './src/stash-sort.mjs';
 import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDecision,retryRead,RECOVERY_KEY} from './src/storage-guard.mjs';
 import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,generalValue,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
+import {recordCraft,undoLastCraft,markEnchanted,mergeEditedAffixes,manualConflicts,keepManualEntries,enchantedAffix,enchantable,craftLogLines,craftValueText,CRAFT_KINDS,MAX_TEMPERS} from './src/crafting-log.mjs';
 import {findUpgradeMatches,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
 import {assignEquipSlots,isEquippedOn} from './src/equip-plan.mjs';
 import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES,setAspectStatus,TAL_HORADRIC_RULES,talSetHoradricRule,talGetHoradricRule,talIdentityText,talLabel,talAssignCopyNumbers,talSameName,talIsTalismanSlot,talCharmPlan,talScanAdvice,talPlanSlots,talSameNameWorn,talCharmValue,talSetOf} from './src/talisman.mjs';
@@ -1037,14 +1038,112 @@ function versionsHtml(item){
 }
 // ----- Item details as a crafting workspace (0.35.0): the plan first (station, the affix to replace and what to
 // roll), current fit and conditional potential kept apart, then acquisition, other builds and history.
-function craftStepHtml(st,first){
+const PLAINTXT=t=>String(t).replace(/\*\*/g,'');
+function craftStepHtml(st,first,itemId=null,index=0){
   const bolds=[...(st.bullets||[]).join(' ').matchAll(/\*\*(.+?)\*\*/g)].map(m=>m[1]);
   const bold=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+  const again=st.kind==='enchant'&&st.from&&st.from===st.to;
   const swap=st.action==='Enchant Item'&&bolds.length>=2
-    ?'<div class="swap"><div class="swapfrom"><small>Replace this affix</small><strong>'+esc(bolds[0])+'</strong></div><span class="swaparrow" aria-hidden="true">→</span><div class="swapto"><small>Roll for</small><strong>'+esc(bolds[1])+'</strong></div></div><p class="muted small">An item keeps one enchanted affix, and only that one can be changed again. Re-scan after the change to update the record.</p>'
+    ?'<div class="swap"><div class="swapfrom"><small>'+(again?'Your enchanted affix':'Replace this affix')+'</small><strong>'+esc(bolds[0])+'</strong></div><span class="swaparrow" aria-hidden="true">→</span><div class="swapto"><small>'+(again?'Enchant it again for':'Roll for')+'</small><strong>'+esc(again?bolds[1]+' '+st.to:bolds[1])+'</strong>'+(again?'<small>'+esc(PLAINTXT((st.bullets||[])[1]||'').replace(/^.*\(now /,'now ').replace(/\)\.?$/,''))+'</small>':'')+'</div></div><p class="muted small">An item keeps one enchanted affix, and only that one can be changed again. Re-scan after the change to update the record.</p>'
     :'';
   const where=st.station==='Horadric Cube'?'Use the Horadric Cube':st.station==='Drops'?'Look for it on drops':'Visit the '+st.station;
-  return '<li class="craftstep'+(first?' first':'')+(st.scored?' scored':'')+'"><span class="stepno">'+st.step+'</span><div class="stepbody"><strong>'+esc(st.action)+'</strong><small>'+esc(where)+(st.scored?' · counts toward potential':'')+'</small>'+(swap||((st.bullets||[]).length?'<ul class="stepbul">'+st.bullets.map(x=>'<li>'+bold(x)+'</li>').join('')+'</ul>':''))+'</div></li>';
+  const done=itemId&&st.kind&&st.kind!=='drops'?'<button type="button" class="stepdone" data-action="craft-step" data-id="'+esc(itemId+'|'+index)+'" aria-label="Mark step '+st.step+' done and record the result"><span class="stepbox" aria-hidden="true"></span>Done? Record it</button>':'';
+  const swapNote=swap?swap.replace('Re-scan after the change to update the record.','Tick Done after the change and enter what you got.'):'';
+  return '<li class="craftstep'+(first?' first':'')+(st.scored?' scored':'')+'"><span class="stepno">'+st.step+'</span><div class="stepbody"><div class="stephead"><div><strong>'+esc(st.action)+'</strong><small>'+esc(where)+(st.scored?' · counts toward potential':'')+'</small></div>'+done+'</div>'+((itemId?swapNote:swap)||((st.bullets||[]).length?'<ul class="stepbul">'+st.bullets.map(x=>'<li>'+bold(x)+'</li>').join('')+'</ul>':''))+'</div></li>';
+}
+// ----- Crafting record (0.46.0): tick a plan step once it's done in game and type in what it rolled. The entry is
+// the item's truth until it changes again; the plan is worked out from it (src/crafting-log.mjs).
+function enchantMarkHtml(item){
+  const list=enchantable(item);if(!list.length)return '';
+  const e=enchantedAffix(item);
+  if(e)return '<p class="enchantmark small"><span class="enchtag">Enchanted</span> <strong>'+esc(e.a.name)+'</strong> is this item’s enchanted affix, the only one the Occultist can change. <button type="button" class="linkbtn" data-action="mark-enchanted" data-id="'+esc(item.id)+'">Change</button></p>';
+  return '<p class="enchantmark small muted">Already enchanted this item in game? <button type="button" class="linkbtn" data-action="mark-enchanted" data-id="'+esc(item.id)+'">Mark which affix</button> so the plan only offers that one.</p>';
+}
+function craftDoneHtml(item){
+  const log=craftLogLines(item);if(!log.length)return '';
+  const day=at=>new Date(at).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+  return '<details class="craftdone"'+(log.length?' open':'')+'><summary>Done so far ('+log.length+')</summary><ul>'+log.slice(0,6).map((e,i)=>'<li><span class="stepbox on" aria-hidden="true"></span><div><strong>'+esc(e.label)+'</strong> <small>'+esc(day(e.at))+'</small><br><span class="small">'+esc(e.changes.join(' · '))+'</span></div></li>').join('')+'</ul><div class="toolbar">'+button('Undo the last entry','undo-craft',item.id,'quiet')+'</div></details>';
+}
+function craftAffixChoices(item,target){
+  const c=char(),b=build(c);
+  let pool=[];
+  try{if(itemCatalog){const type=scanTypeKey(item);pool=type?affixChoices(itemCatalog,type,classIndexOf(c,b)):[];if(!pool.length)pool=allAffixChoices(itemCatalog,classIndexOf(c,b))}}catch{pool=[]}
+  const guide=(target?.affixes||[]).map(a=>a.name).concat((target?.tempers||[]).map(t=>t.name));
+  return [...new Set([...guide,...pool])].filter(Boolean);
+}
+function craftDatalist(id,names){return '<datalist id="'+id+'">'+names.map(n=>'<option value="'+esc(n)+'"></option>').join('')+'</datalist>'}
+const craftNum=(name,label,value,ph='')=>'<label class="field"><span class="fieldlabel">'+esc(label)+'</span><input name="'+esc(name)+'" inputmode="decimal" value="'+esc(value??'')+'" placeholder="'+esc(ph)+'"></label>';
+function craftAffixRows(item,{only=null,note=''}={}){
+  const rows=(item.affixes||[]).map((a,i)=>({a,i})).filter(({a})=>!only||only(a));
+  return '<div class="craftrows">'+(note?'<p class="muted small">'+esc(note)+'</p>':'')+rows.map(({a,i})=>'<fieldset class="craftrow"><legend>'+esc(a.name)+(a.enchanted?' <span class="enchtag">Enchanted</span>':'')+(a.kind==='temper'?' <span class="tmptag">Tempered</span>':'')+(a.greaterAffix?' <span class="gatag">Greater</span>':'')+'</legend><input type="hidden" name="idx" value="'+i+'">'+craftNum('val'+i,'Value now',a.value)+craftNum('min'+i,'Range min',a.min,'low')+craftNum('max'+i,'Range max',a.max,'high')+'</fieldset>').join('')+'</div>';
+}
+/** The dialog for one ticked plan step: what it became, the roll and its range. */
+function craftRecordDialog(itemId,index){
+  const item=state.items.find(i=>i.id===itemId);if(!item)return;
+  const c=char(),b=build(c),target=b?.slots?.[targetSlot(b,item.slot)];
+  const fit=target?gradeItem(item,target):null,plan=fit?.score!=null?improvementPlan(item,target,fit,planCtx(c)):null;
+  const st=plan?.steps?.[Number(index)];if(!st){toast('That step is no longer in the plan.');itemDetail(itemId);return}
+  const names=craftAffixChoices(item,target);
+  const affixOpt=(sel)=>(item.affixes||[]).map((a,i)=>({a,i})).filter(({a})=>a.kind!=='temper'&&a.kind!=='implicit').map(({a,i})=>'<option value="'+i+'"'+(sel===i?' selected':'')+'>'+esc(a.name+' '+craftValueText(a))+(a.enchanted?' (enchanted)':'')+'</option>').join('');
+  let body='',kind=st.kind;
+  const e=enchantedAffix(item);
+  if(kind==='enchant'){
+    const fromIdx=e?e.i:(item.affixes||[]).findIndex(a=>a.name===st.from);
+    body='<p class="muted small">'+(e?'Only <strong>'+esc(e.a.name)+'</strong> can be enchanted again on this item.':'The affix you pick becomes the item’s one enchanted affix. After that, only it can be enchanted again.')+'</p>'
+      +'<label class="field"><span class="fieldlabel">Affix you enchanted</span><select name="from"'+(e?' disabled':'')+'>'+affixOpt(fromIdx)+'</select></label>'
+      +'<label class="field"><span class="fieldlabel">It’s now</span><input name="toName" list="craftNames" value="'+esc(st.to||'')+'" autocomplete="off" required></label>'+craftDatalist('craftNames',names)
+      +'<div class="craftnums">'+craftNum('toValue','Value you got','', st.goal!=null?'guide '+st.goal:'')+craftNum('toMin','Range min','','low')+craftNum('toMax','Range max','','high')+'</div>'
+      +'<p class="muted small">Copy the range from the bracket in the tooltip ([min - max]). Lower item power has a lower range than the guide’s endgame gear.</p>';
+  }else if(kind==='temper'){
+    const tempers=(item.affixes||[]).map((a,i)=>({a,i})).filter(({a})=>a.kind==='temper');
+    body='<label class="field"><span class="fieldlabel">Tempered affix you got</span><input name="toName" list="craftNames" value="'+esc(st.to||'')+'" autocomplete="off" required></label>'+craftDatalist('craftNames',names)
+      +(tempers.length?'<label class="field"><span class="fieldlabel">Where it went</span><select name="replace"><option value=""'+(tempers.length>=MAX_TEMPERS?' disabled':'')+'>A new temper slot'+(tempers.length>=MAX_TEMPERS?' (both used)':'')+'</option>'+tempers.map(({a,i},k)=>'<option value="'+i+'"'+(tempers.length>=MAX_TEMPERS&&k===0?' selected':'')+'>Replaced '+esc(a.name+' '+craftValueText(a))+'</option>').join('')+'</select></label>':'')
+      +'<div class="craftnums">'+craftNum('toValue','Value you got','',st.goal!=null?'guide '+st.goal:'')+craftNum('toMin','Range min','','low')+craftNum('toMax','Range max','','high')+'</div>';
+  }else if(kind==='imprint'){
+    const codex=(state.codex||[]).filter(a=>!a.characterId||a.characterId===c?.id).map(a=>a.name);
+    body='<label class="field"><span class="fieldlabel">Aspect you imprinted</span><input name="aspect" list="craftAspects" value="'+esc(st.aspect||'')+'" autocomplete="off" required></label>'+craftDatalist('craftAspects',[...new Set([st.aspect,...codex].filter(Boolean))])
+      +'<div class="craftnums">'+craftNum('aspValue','Value you got','',st.ideal!=null?'ideal '+st.ideal:'')+craftNum('aspMin','Range min','','low')+craftNum('aspMax','Range max','','high')+'</div>';
+  }else if(kind==='masterwork'){
+    const rank=item.crafted?.masterwork?.rank??item.masterwork??'';
+    body='<label class="field"><span class="fieldlabel">Masterwork rank now</span><select name="rank">'+Array.from({length:13},(_,n)=>'<option'+(String(n)===String(rank===''?12:rank)?' selected':'')+'>'+n+'</option>').join('')+'</select></label>'
+      +'<p class="muted small">Masterworking raises every affix. Update the values that changed (rank 12 finishes this step).</p>'+craftAffixRows(item);
+  }else if(kind==='socket'){
+    body='<p>Marks the sockets as done for this item. Nothing else changes.</p>';
+  }else{
+    body=craftAffixRows(item,{only:kind==='reroll'?a=>a.kind!=='temper'&&a.kind!=='implicit':null,note:kind==='reroll'?'A reroll can change several values at once. Update every affix that changed. Enchanted, tempered and Greater affixes keep theirs.':'Update every affix that changed.'});
+  }
+  openModal('Record: '+st.action,(st.station+' · step '+st.step).toUpperCase(),'<form id="craftForm" class="craftform">'+body+'<div class="toolbar"><button type="submit" class="primary">Save what I got</button><button type="button" class="quiet" id="craftCancel">Back to the plan</button></div></form><p class="muted small">What you enter becomes this item’s record until you change it again. A later re-scan that reads something different asks before replacing it.</p>');
+  $('craftCancel').onclick=()=>itemDetail(itemId);
+  $('craftForm').onsubmit=async ev=>{
+    ev.preventDefault();const f=new FormData(ev.target);
+    const entry={kind,stepKey:kind+':'+(st.to||st.aspect||''),label:st.action};
+    if(kind==='enchant'){entry.from=e?e.i:Number(f.get('from'));entry.to={name:f.get('toName'),value:f.get('toValue'),min:f.get('toMin'),max:f.get('toMax'),unit:unitFor(f.get('toName'),item)}}
+    else if(kind==='temper'){entry.to={name:f.get('toName'),value:f.get('toValue'),min:f.get('toMin'),max:f.get('toMax'),unit:unitFor(f.get('toName'),item)};entry.replace=f.get('replace')??''}
+    else if(kind==='imprint'){entry.aspect={name:f.get('aspect'),value:f.get('aspValue'),min:f.get('aspMin'),max:f.get('aspMax')}}
+    else if(kind==='masterwork')entry.rank=f.get('rank');
+    if(kind!=='enchant'&&kind!=='temper'&&kind!=='imprint'&&kind!=='socket')entry.affixes=f.getAll('idx').map(i=>({index:Number(i),value:f.get('val'+i),min:f.get('min'+i),max:f.get('max'+i)}));
+    try{
+      const at=state.items.findIndex(i=>i.id===itemId),before=structuredClone(state.items[at]);
+      state.items[at]=recordCraft(state.items[at],entry);
+      state.history.push({id:crypto.randomUUID(),at:new Date().toISOString(),type:'item_crafted',itemId,characterId:state.items[at].ownerCharacterId||null,note:(before.name||'Item')+' · '+st.action+': '+state.items[at].craftLog[0].changes.join('; ')});
+      for(const ch of state.characters||[])if(Object.values(ch.equipment||{}).includes(itemId))ch.statsSnapshot='Stale after item upgrade';
+      await save();itemDetail(itemId);render();toast(st.action+' recorded.');
+    }catch(err){toast(err.message)}
+  };
+}
+// Unit for an affix name: the item's own line, else the guide's value, else flat
+function unitFor(name,item){
+  const own=(item.affixes||[]).find(a=>affixNameMatch(a.name,name));if(own?.unit)return own.unit;
+  const b=build(),t=b?.slots?.[targetSlot(b,item.slot)],g=[...(t?.affixes||[]),...(t?.tempers||[])].find(a=>affixNameMatch(a.name,name));
+  if(g?.idealValue!=null)return /%/.test(String(g.idealValue))?(/multiplier/i.test(String(name))?'%[x]':'%'):'flat';
+  return /multiplier/i.test(String(name))?'%[x]':/chance|reduction|speed|generation|percent/i.test(String(name))?'%':'flat';
+}
+function markEnchantedDialog(itemId){
+  const item=state.items.find(i=>i.id===itemId);if(!item)return;
+  const e=enchantedAffix(item);
+  openModal('Which affix is enchanted?','OCCULTIST','<form id="enchForm"><p class="muted">An item keeps one enchanted affix, and only that one can be enchanted again. Pick the one you changed at the Occultist (its value stays as recorded).</p><div class="radiolist">'+enchantable(item).map(({a,i})=>'<label class="radiorow"><input type="radio" name="ench" value="'+i+'"'+(e?.i===i?' checked':'')+'> <span>'+esc(a.name)+' <small>'+esc(craftValueText(a))+'</small></span></label>').join('')+'<label class="radiorow"><input type="radio" name="ench" value=""'+(!e?' checked':'')+'> <span>None yet</span></label></div><div class="toolbar"><button class="primary" type="submit">Save</button><button type="button" class="quiet" id="enchCancel">Back</button></div></form>');
+  $('enchCancel').onclick=()=>itemDetail(itemId);
+  $('enchForm').onsubmit=async ev=>{ev.preventDefault();const v=new FormData(ev.target).get('ench');try{const at=state.items.findIndex(i=>i.id===itemId);state.items[at]=markEnchanted(state.items[at],v===''?null:Number(v));await save();itemDetail(itemId);render();toast(v===''?'No enchanted affix marked.':state.items[at].affixes[Number(v)].name+' marked as the enchanted affix.')}catch(err){toast(err.message)}};
 }
 function itemDetail(id,slot){
   // Boss loot tables come from the item catalog: redraw once it arrives if it was not ready yet
@@ -1066,7 +1165,9 @@ function itemDetail(id,slot){
   const steps=plan?.steps||[];
   const planCard=item&&target?'<section class="dcard"><header class="dcardhead"><h3>Crafting plan</h3><small>'+(steps.length?steps.length+' recommended step'+(steps.length===1?'':'s')+', in order':'Nothing to craft')+'</small></header><div class="dcardbody">'
       +(v&&vt?'<div class="verdictbar v-'+vt[0]+'"><strong>'+esc(vt[1])+'</strong><span>'+esc(v.kind==='rework'||v.kind==='replace'?v.title+'. '+v.text:v.text)+'</span></div>':'')
-      +(steps.length?'<ol class="craftsteps">'+steps.map((st,i)=>craftStepHtml(st,i===0)).join('')+'</ol>':'')
+      +enchantMarkHtml(item)
+      +(steps.length?'<ol class="craftsteps">'+steps.map((st,i)=>craftStepHtml(st,i===0,item.id,i)).join('')+'</ol>':'')
+      +craftDoneHtml(item)
       +((plan?.notReachable||[]).length?'<details class="unreachable"><summary>Not reachable by crafting ('+plan.notReachable.length+')</summary><ul>'+plan.notReachable.map(n=>'<li>'+esc(n.what)+': '+esc(n.why)+'</li>').join('')+'</ul></details>':'')
       +'</div></section>'
     :!target?'<section class="dcard"><header class="dcardhead"><h3>Crafting plan</h3></header><div class="dcardbody"><p class="muted">The active build has no target for this slot, so there’s nothing to plan against. Import or edit the build’s gear targets.</p></div></section>':'';
@@ -1297,8 +1398,8 @@ function buildEditor(id=null,variantId=null){
 }
 function itemEditor(id){
   const item=state.items.find(x=>x.id===id);if(!item)return;
-  openModal('Edit Item',item.slot.toUpperCase(),'<form id="itemForm">'+field('Item name','name',item.name)+(item.location!=='equipped'?select('Shared stash type','realm',[{value:'',label:'Unassigned'},{value:'seasonal',label:'Seasonal'},{value:'eternal',label:'Eternal'}],item.realm||'')+field('Season (Seasonal stash only)','season',item.season||''):'')+field('Item power','itemPower',item.itemPower??'','number')+field('Aspect / unique power','powerName',item.power?.name||'')+field('Power value','powerValue',item.power?.value??'','number')+'<label class="field"><span><input type="checkbox" name="seasonalOnly" '+(item.seasonalOnly?'checked':'')+'> Season-only item (cannot transfer to Eternal)</span></label><label class="field"><span class="fieldlabel">Affixes (one per line: name | value | min | max)</span><textarea name="affixes">'+esc((item.affixes||[]).map(a=>[a.name,a.value??'',a.min??'',a.max??''].join(' | ')).join('\n'))+'</textarea></label><div class="toolbar" style="margin-top:15px"><button type="submit" class="primary">Save Item</button></div></form>');
-  $('itemForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),before=structuredClone(item);item.name=String(f.get('name')).trim();item.seasonalOnly=f.has('seasonalOnly');if(item.seasonalOnly)item.transferEligibility='blocked';if(item.location!=='equipped'){item.realm=String(f.get('realm'))||null;item.season=item.realm==='eternal'?null:String(f.get('season')).trim()||null}item.itemPower=Number(f.get('itemPower'))||null;item.power={...(item.power||{}),name:String(f.get('powerName')),value:Number(f.get('powerValue'))||null};item.affixes=parseAffixLines(String(f.get('affixes')));state.history.push({id:crypto.randomUUID(),at:new Date().toISOString(),type:'item_edited',itemId:id,characterId:item.ownerCharacterId,before,after:structuredClone(item)});await save();closeModal();render()};
+  openModal('Edit Item',item.slot.toUpperCase(),'<form id="itemForm">'+field('Item name','name',item.name)+(item.location!=='equipped'?select('Shared stash type','realm',[{value:'',label:'Unassigned'},{value:'seasonal',label:'Seasonal'},{value:'eternal',label:'Eternal'}],item.realm||'')+field('Season (Seasonal stash only)','season',item.season||''):'')+field('Item power','itemPower',item.itemPower??'','number')+field('Aspect / unique power','powerName',item.power?.name||'')+field('Power value','powerValue',item.power?.value??'','number')+'<label class="field"><span><input type="checkbox" name="seasonalOnly" '+(item.seasonalOnly?'checked':'')+'> Season-only item (cannot transfer to Eternal)</span></label><label class="field"><span class="fieldlabel">Affixes (one per line: name | value | min | max)</span><textarea name="affixes">'+esc((item.affixes||[]).map(a=>[a.name,a.value??'',a.min??'',a.max??''].join(' | ')).join('\n'))+'</textarea></label>'+select('Enchanted affix (only this one can be enchanted again)','enchanted',[{value:'__auto',label:enchantedAffix(item)?'Keep: '+enchantedAffix(item).a.name:'Work it out from my edit'},{value:'',label:'None'},...enchantable(item).map(({a})=>({value:a.name,label:a.name}))],'__auto')+'<p class="muted small">Tempered, Greater and enchanted marks stay on lines you keep. To record an enchant, temper or reroll with its range, use <em>Done? Record it</em> on the crafting plan.</p><div class="toolbar" style="margin-top:15px"><button type="submit" class="primary">Save Item</button></div></form>');
+  $('itemForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),before=structuredClone(item);item.name=String(f.get('name')).trim();item.seasonalOnly=f.has('seasonalOnly');if(item.seasonalOnly)item.transferEligibility='blocked';if(item.location!=='equipped'){item.realm=String(f.get('realm'))||null;item.season=item.realm==='eternal'?null:String(f.get('season')).trim()||null}item.itemPower=Number(f.get('itemPower'))||null;item.power={...(item.power||{}),name:String(f.get('powerName')),value:Number(f.get('powerValue'))||null};const pick=String(f.get('enchanted'));const merged=mergeEditedAffixes(item.affixes,parseAffixLines(String(f.get('affixes'))),{enchantedName:pick==='__auto'?undefined:pick});item.affixes=merged.affixes;if(pick==='__auto'&&enchantedAffix(before)&&!item.affixes.some(a=>a.enchanted)){const lost=enchantedAffix(before).a;const same=item.affixes.find(a=>affixNameMatch(a.name,lost.name));if(same)same.enchanted=true}item.manualEditedAt=new Date().toISOString();if(merged.guessedEnchant)setTimeout(()=>toast(merged.guessedEnchant+' marked as the enchanted affix (you replaced one affix). Change it in Edit item details.'),50);state.history.push({id:crypto.randomUUID(),at:new Date().toISOString(),type:'item_edited',itemId:id,characterId:item.ownerCharacterId,before,after:structuredClone(item)});await save();closeModal();render()};
 }
 function parseAffixLines(text){return text.split(/\n/).map(line=>line.split('|').map(x=>x.trim())).filter(a=>a[0]).map(([name,value,min,max])=>({name,value:value===''?null:Number(value),min:min===''?null:Number(min),max:max===''?null:Number(max),kind:'unknown',sourceStatus:'manual correction'}))}
 async function readAsDataURL(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.readAsDataURL(file)})}
@@ -1991,7 +2092,18 @@ function scanGrade(){
   };
   document.querySelectorAll('[data-scan-upgrade]').forEach(btn=>btn.onclick=async()=>{
     const targetId=btn.dataset.scanUpgrade,before=state.items.find(i=>i.id===targetId);if(!before)return;
-    const record=scanRecord(),changes=describeItemChanges(before,record);
+    let record=scanRecord();
+    // Values the player typed in on the crafting plan win until they confirm the scan's (0.46.0)
+    const conflicts=manualConflicts(before,record);
+    if(conflicts.length&&btn.dataset.resolved==null){
+      const box=document.createElement('div');box.className='conflictbox';box.setAttribute('role','alertdialog');
+      box.innerHTML='<h4>The scan reads some things differently from what you entered</h4><table class="changetable"><thead><tr><th>Affix</th><th>You entered</th><th>Scan reads</th></tr></thead><tbody>'+conflicts.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.manual)+'</td><td>'+esc(x.scanned)+'</td></tr>').join('')+'</tbody></table><p class="muted small">Your entries stay unless you choose the scan.</p><div class="toolbar"><button type="button" class="primary" data-resolve="keep">Keep my entries</button><button type="button" class="secondary" data-resolve="scan">Use the scan</button></div>';
+      btn.closest('.matchitem').querySelector('.conflictbox')?.remove();btn.closest('.matchitem').appendChild(box);
+      box.querySelectorAll('[data-resolve]').forEach(r=>r.onclick=()=>{btn.dataset.resolved=r.dataset.resolve;btn.click()});
+      box.scrollIntoView({block:'nearest'});return;
+    }
+    if(btn.dataset.resolved==='keep')record=keepManualEntries(before,record);
+    const changes=describeItemChanges(before,record);
     state=applyItemUpgrade(state,targetId,record,{images:record.images.length?record.images:null});
     const oldImages=before.images;
     await afterScanSave(before.name+' updated'+(changes.length?': '+changes.length+' change'+(changes.length===1?'':'s')+'.':', nothing changed.'),{label:'Undo',run:async()=>{state=revertItemUpgrade(state,targetId);const it=state.items.find(i=>i.id===targetId);if(it&&oldImages)it.images=oldImages;await save();render();toast(before.name+' is back to the saved version.')}},before.location==='equipped'?'dashboard':'inventory');
@@ -2630,6 +2742,9 @@ document.addEventListener('click',async event=>{
     else if(action==='stash-sort-dir'){setStashSort({key:stashSort.key,dir:stashSort.dir==='asc'?'desc':'asc'})}
     else if(action==='stash-tab'){stashTabFilter=id==='all'?null:Number(id);render()}
     else if(action==='rescan-item')scanDialog(id);
+    else if(action==='craft-step'){const [iid,ix]=id.split('|');craftRecordDialog(iid,Number(ix))}
+    else if(action==='mark-enchanted')markEnchantedDialog(id);
+    else if(action==='undo-craft'){const at=state.items.findIndex(i=>i.id===id);try{const label=state.items[at].craftLog?.[0]?.label;state.items[at]=undoLastCraft(state.items[at]);await save();itemDetail(id);render();toast((label||'Entry')+' undone.')}catch(err){toast(err.message)}}
     else if(action==='revert-item'){const it=state.items.find(i=>i.id===id);state=revertItemUpgrade(state,id);await save();itemDetail(id);render();toast(it.name+' is back to the version before its last update.')}
     else if(action==='remove-item')await removeWithUndo([id]);
     else if(action==='charm-stash')await stashCharm(id);
