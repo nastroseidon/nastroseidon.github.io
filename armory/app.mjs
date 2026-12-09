@@ -8,7 +8,8 @@ import {howToGet,nextStep,nextTargetFor,equippedMatches,catalogEntry} from './sr
 import {githubClient,runSync} from './src/sync.mjs';
 import {seasonFor,unavailableReason,seasonImpact,diffSize} from './src/season.mjs';
 import {SEASON_RULES} from './src/season-rules.mjs';
-import {changeAlerts,dataFreshness,noteStatus,changeKey} from './src/change-alerts.mjs';
+import {changeAlerts,dataFreshness,noteStatus,changeKey,changesBannerDue} from './src/change-alerts.mjs';
+import {codexFor,setCodexUnlocked} from './src/codex.mjs';
 import {farmingGuide} from './src/farming.mjs';
 import {stashScan,bestUses,ownedCandidates} from './src/stash-scan.mjs';
 import {STASH_SORTS,normalizeStashSort,sortStashItems,groupByType,sortByTypeThenGrade} from './src/stash-sort.mjs';
@@ -151,6 +152,8 @@ function statEntries(c,b){
 // The active variant, with Charm targets past the equipped Seal's slots moved to lockedSlots (src/talisman.mjs)
 function talLimits(c){return c?talismanLimits(c,state.items):null}
 // …and the offhand target locked while the character wields a two-handed weapon (src/weapon-hands.mjs)
+// Codex of Power for one character: its own build's aspects, unlocks shared across the account
+function codexOf(c){return c?codexFor({codex:state.codex||[],character:c,build:build(c),characters:state.characters}):[]}
 function build(c=char()){const b=effectiveBuild(savedBuild(c));return b&&c?limitHands(limitTalisman(b,talLimits(c)),c,state.items,itemCatalog):b}
 function poolLabel(record){return record?.realm==='eternal'?'Eternal':record?.realm==='seasonal'?'Seasonal · Season '+(record.season||'unassigned'):'Character type unassigned'}
 function selectedStash(){
@@ -202,7 +205,7 @@ function changesSeen(){try{return localStorage.getItem(SEEN_KEY)===currentChange
 function markChangesSeen(){try{localStorage.setItem(SEEN_KEY,currentChangeKey())}catch{}}
 function alertsFor(c){
   const changes=itemCatalog?.changes&&diffSize(itemCatalog.changes)?itemCatalog.changes:null;
-  return changeAlerts({changes,season:seasonFor(SEASON_RULES,c),character:c,build:build(c),items:state.items,codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c.id)});
+  return changeAlerts({changes,season:seasonFor(SEASON_RULES,c),character:c,build:build(c),items:state.items,codex:codexOf(c)});
 }
 const changeKindLabel={removed:'Removed',nerf:'Nerfed',buff:'Buffed',changed:'Changed',added:'New'};
 const changeKindCls={removed:'bad',nerf:'bad',buff:'good',changed:'',added:'prov'};
@@ -229,7 +232,7 @@ function freshnessHtml(c,compact=false){
   return '<dl class="freshness'+(compact?' compact':'')+'">'+rows.map(([k,v,cls])=>'<dt>'+esc(k)+'</dt><dd class="'+cls+'">'+esc(v)+'</dd>').join('')+'</dl>';
 }
 function changesStrip(c){
-  if(changesSeen())return '';
+  if(changesSeen()||!changesBannerDue(seasonFor(SEASON_RULES,c)))return '';
   const r=alertsFor(c);if(!r.counts.mine)return '';
   const parts=[['removed','removed'],['nerf','nerfed'],['buff','buffed'],['changed','changed']].filter(([k])=>r.counts[k]).map(([k,l])=>r.counts[k]+' '+l);
   return '<button type="button" class="chgstrip" data-action="what-changed" data-id="'+esc(c.id)+'"><span class="eyebrow">WHAT CHANGED'+(r.season?' · SEASON '+esc(r.season):'')+'</span><strong>'+r.counts.mine+' change'+(r.counts.mine===1?'':'s')+' touch your build</strong><span class="chgsummary">'+esc(parts.join(' · '))+'</span><span class="chgcta">See what changed ›</span></button>';
@@ -248,7 +251,7 @@ function whatChangedDialog(id){
 // ----- Farming guide: where each missing piece drops and the best way to get it
 function farmHtml(c,b){
   const season=seasonFor(SEASON_RULES,c);
-  const g=farmingGuide({needs:priorityQueue(b,c.equipment,state.items).filter(n=>!(n.slot&&kcSlotKept(state,c,n.slot))),build:b,catalog:itemCatalog,classIndex:classIndexOf(c,b),seasonBlock:season?e=>unavailableReason(season,e,itemCatalog):null,codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c.id)});
+  const g=farmingGuide({needs:priorityQueue(b,c.equipment,state.items).filter(n=>!(n.slot&&kcSlotKept(state,c,n.slot))),build:b,catalog:itemCatalog,classIndex:classIndexOf(c,b),seasonBlock:season?e=>unavailableReason(season,e,itemCatalog):null,codex:codexOf(c)});
   // Charm swaps come from the best-Charms plan (set bonuses), not slot by slot
   const owned=new Map(kcFilterUpgrades(state,c,stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c)}).upgrades).filter(u=>!(itemCatalog?.sets&&/^charm/.test(u.slot))).map(u=>[u.slot,u]));
   if(!g.pieces.length){const cp0=charmPlan(c,b);if(cp0?.next?.length)return '<p class="muted small">Every target slot is on target. Charm sets: '+esc(cp0.next.map(n=>n.missing+' more '+n.set.name+' Charm'+(n.missing===1?'':'s')+' for its '+n.tier.need+'-piece bonus').join('; '))+'.</p>'}
@@ -652,7 +655,7 @@ function slotIcon(slot,hands=null){
   if(slot==='weapon'&&hands&&slotArtOk[hands])return '<span class="sloticon art" aria-hidden="true"><img src="'+esc(slotArtOk[hands])+'" alt=""></span>';
   const k=/^ring/.test(slot)?'ring':/^(seal|charm|talisman)/.test(slot)?'talisman':slot;return '<span class="sloticon" aria-hidden="true"><svg viewBox="0 0 24 24">'+(SLOT_ICON[k]||SLOT_ICON.talisman)+'</svg></span>'}
 const slotShort=slot=>slot==='chest'?'Chest':slotNames[slot]||slot;
-function planCtx(c){return {codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c?.id),craftingRules:state.craftingRules||[],season:seasonFor(SEASON_RULES,c)}}
+function planCtx(c){return {codex:codexOf(c),craftingRules:state.craftingRules||[],season:seasonFor(SEASON_RULES,c)}}
 const boldOf=step=>{for(const line of [...(step?.bullets||[])].reverse()){const m=String(line).match(/\*\*(.+?)\*\*/);if(m)return m[1]}return ''};
 function craftTitle(step,slot){
   const s=slotShort(slot).toLowerCase();
@@ -1010,7 +1013,7 @@ function codexGroup(title,list){return list.length?'<h3 class="listgroup">'+esc(
 function dashboardExtras(c,b){
   const counts={};for(const slot of Object.keys(c.equipment||{})){const i=itemFor(c,slot);if(slot.startsWith('charm')&&i?.setName)counts[i.setName]=(counts[i.setName]||0)+1}
   const sets=alpha(Object.entries(counts),([name])=>name).map(([name,count])=>'<div class="row"><div><strong>'+esc(name)+' · '+count+' pieces</strong><small>'+esc(Object.entries(b?.talisman?.setBonuses?.[name]||{}).filter(([k])=>/^\d+$/.test(k)&&sealSetTier(k,b?.talismanLimits)<=count).map(([,v])=>v).join('; ')||'Set effect unverified')+'</small></div></div>').join('');
-  const codex=(state.codex||[]).filter(a=>!a.characterId||a.characterId===c.id);
+  const codex=codexOf(c);
   return (sets?'<section class="sectionbox"><h2>Active Talisman Sets</h2>'+sets+'</section>':'')+(codex.length?'<section class="sectionbox"><h2>Codex of Power</h2><p class="muted">'+codex.filter(a=>a.unlocked).length+' of '+codex.length+' recorded aspects unlocked</p>'+codexGroup('Still needed',alpha(codex.filter(a=>!a.unlocked)))+codexGroup('Unlocked',alpha(codex.filter(a=>a.unlocked)))+'</section>':'');
 }
 function renderBuilds(){
@@ -1057,7 +1060,7 @@ function acquisitionHtml(c,b,slot,item){
   const key=targetSlot(b,slot),target=b?.slots?.[key];
   if(!target)return '<p class="muted">No guide item recorded for this slot.</p>';
   const season=seasonFor(SEASON_RULES,c);
-  const ctx={catalog:itemCatalog,classIndex:classIndexOf(c,b),codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c?.id),seasonBlock:season?e=>unavailableReason(season,e,itemCatalog):null};
+  const ctx={catalog:itemCatalog,classIndex:classIndexOf(c,b),codex:codexOf(c),seasonBlock:season?e=>unavailableReason(season,e,itemCatalog):null};
   const have=equippedMatches(item,target),lines=howToGet(target,ctx);
   const keep=new Set(['Not this season','Greater Affixes','Blacksmith','Jeweler']);
   let html=have?'<p class="havebadge">✓ You have the guide’s item for this slot'+(item?.name?' ('+esc(item.name)+')':'')+'.</p>'+acqLines(lines.filter(l=>keep.has(l.label)))
@@ -1183,7 +1186,7 @@ function craftRecordDialog(itemId,index){
       +(tempers.length?'<label class="field"><span class="fieldlabel">Where it went</span><select name="replace"><option value=""'+(tempers.length>=MAX_TEMPERS?' disabled':'')+'>A new temper slot'+(tempers.length>=MAX_TEMPERS?' (both used)':'')+'</option>'+tempers.map(({a,i},k)=>'<option value="'+i+'"'+(tempers.length>=MAX_TEMPERS&&k===0?' selected':'')+'>Replaced '+esc(a.name+' '+craftValueText(a))+'</option>').join('')+'</select></label>':'')
       +'<div class="craftnums">'+craftNum('toValue','Value you got','',st.goal!=null?'guide '+st.goal:'')+craftNum('toMin','Range min','','low')+craftNum('toMax','Range max','','high')+'</div>';
   }else if(kind==='imprint'){
-    const codex=(state.codex||[]).filter(a=>!a.characterId||a.characterId===c?.id).map(a=>a.name);
+    const codex=codexOf(c).map(a=>a.name);
     body='<label class="field"><span class="fieldlabel">Aspect you imprinted</span><input name="aspect" list="craftAspects" value="'+esc(st.aspect||'')+'" autocomplete="off" required></label>'+craftDatalist('craftAspects',[...new Set([st.aspect,...codex].filter(Boolean))])
       +'<div class="craftnums">'+craftNum('aspValue','Value you got','',st.ideal!=null?'ideal '+st.ideal:'')+craftNum('aspMin','Range min','','low')+craftNum('aspMax','Range max','','high')+'</div>';
   }else if(kind==='masterwork'){
@@ -2087,7 +2090,7 @@ function scanGrade(){
   if(opts&&!scan.ringLocked){slot=opts.bestSlot;it.slot=slot}
   const ringPicker=opts?slotPickerHtml(opts,slot,s=>'data-ring-pick="'+s+'"'):'';
   const {b,target}=scanTarget(slot),current=itemFor(c,slot);
-  const ctx={codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===c?.id),craftingRules:state.craftingRules||[],season:seasonFor(SEASON_RULES,c)};
+  const ctx={codex:codexOf(c),craftingRules:state.craftingRules||[],season:seasonFor(SEASON_RULES,c)};
   const g=gradeItem(it,target),gc=current?gradeItem(current,target):null;
   const plan=improvementPlan(it,target,g,ctx),planCurrent=current&&gc?improvementPlan(current,target,gc,ctx):null;
   const rec=recommendation(g,gc);
@@ -2376,12 +2379,12 @@ function bulkTriage(){
   const merge=bulk.merge,c=merge?null:char(),scope=bulk.scope||selectedStash();
   const confirmed=bulk.entries.filter(e=>e.status==='confirmed');
   const items=confirmed.map(e=>({...structuredClone(e.scan.item),id:'bulk:'+e.id,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null}));
-  const ctx={codex:merge?(state.codex||[]):(state.codex||[]).filter(a=>!a.characterId||a.characterId===c?.id),craftingRules:state.craftingRules||[]};
+  const ctx={codex:merge?(state.codex||[]):codexOf(c),craftingRules:state.craftingRules||[]};
   const builds=state.builds.filter(b=>!b.archived),characters=state.characters.filter(x=>!x.archived);
   const rated=triageItems({items,character:c,builds,characters,stashItems:merge?mergeStashItems(merge):sharedStashItems(state.items,scope),allItems:state.items,ctx,slotNames});
   // Merge: a scan of an item already recorded in the season's stash (or withdrawal storage) moves or
   // salvages that record instead of adding a second one
-  const uc=char(),upCtx={codex:(state.codex||[]).filter(a=>!a.characterId||a.characterId===uc?.id),craftingRules:state.craftingRules||[]};
+  const uc=char(),upCtx={codex:codexOf(uc),craftingRules:state.craftingRules||[]};
   const seasonPool=merge?mergeStashItems(merge).filter(x=>!(x.location==='stash'&&x.realm==='eternal')):[];
   return rated.map((r,i)=>{
     const e=confirmed[i];
@@ -2846,7 +2849,7 @@ document.addEventListener('input',event=>{if(event.target.id==='homeSearch'){hom
 document.addEventListener('change',event=>{
   const pick=event.target.dataset?.stashPick;
   if(event.target.id==='selTab'&&stashSelect?.size&&event.target.value){moveToTab([...stashSelect],Number(event.target.value));return}
-  if(pick&&stashSelect){if(event.target.checked)stashSelect.add(pick);else stashSelect.delete(pick);event.target.closest('.selrow')?.classList.toggle('on',event.target.checked);updateSelectBar();return}if(event.target.dataset.codex){const entry=state.codex.find(a=>a.name===event.target.dataset.codex);if(entry){entry.unlocked=event.target.checked;save();render()}}if(event.target.id==='stashPool'){stashPool=event.target.value;render()}if(event.target.id==='stashSort'){const k=event.target.value;setStashSort({key:k,dir:k==='type'?'asc':'desc'})}if(event.target.id==='homeFilter'){homeFilter=event.target.value;render()}if(event.target.id==='homeSort'){homeSort=event.target.value;render()}if(event.target.id==='showArchived'){showArchived=event.target.checked;render()}});
+  if(pick&&stashSelect){if(event.target.checked)stashSelect.add(pick);else stashSelect.delete(pick);event.target.closest('.selrow')?.classList.toggle('on',event.target.checked);updateSelectBar();return}if(event.target.dataset.codex){state.codex=setCodexUnlocked(state.codex||[],{name:event.target.dataset.codex,characterId:char()?.id,unlocked:event.target.checked});save();render()}if(event.target.id==='stashPool'){stashPool=event.target.value;render()}if(event.target.id==='stashSort'){const k=event.target.value;setStashSort({key:k,dir:k==='type'?'asc':'desc'})}if(event.target.id==='homeFilter'){homeFilter=event.target.value;render()}if(event.target.id==='homeSort'){homeSort=event.target.value;render()}if(event.target.id==='showArchived'){showArchived=event.target.checked;render()}});
 // Version shown bottom-left. The server reports its own version; a mismatch means an old server is still
 // running or the browser kept an old page.
 function showDataFreshness(){

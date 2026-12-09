@@ -1,8 +1,18 @@
 {
- "version": "0.47.0",
+ "version": "0.47.1",
  "date": "2026-12-09",
- "summary": "Tighter layout with no dead gaps, items sorted by type then grade, keep what you wear, labelled roll bars, stash tiles on computer and tablet",
+ "summary": "What changed card leaves after a season's first week; each character's Codex of Power comes from its own build",
  "entries": [
+  {
+   "version": "0.47.1",
+   "date": "2026-12-09",
+   "summary": "What changed card leaves after a season's first week; each character's Codex of Power comes from its own build",
+   "details": [
+    "What changed card (Nick, 2026-12-09: \"After 1 week into a new season, this isn't needed\"): the dashboard's *What changed · Season N* card now shows from before a season starts through its first 7 days, then stays away until the next season. It had stayed up 8 days into Season 16 because it only went away after you opened it on that device. The season panel's *What changed* button is unchanged.",
+    "Codex of Power was another character's list (Nick: NerZhul's Codex was what Nastro needs): Codex records saved before records carried a character (the 16 Blood Wave aspects from the original Nastro file) were treated as shared, so every character, NerZhul included, showed Nastro's *Still needed* list. Each character's Codex now lists the aspects its own build's equipment targets use, plus records saved for it; the old unassigned records count as Nastro's. Unlocks are shared across characters, as in the game's account-wide Codex: ticking an aspect on one character ticks it everywhere it's listed. The same per-character list feeds the imprint advice, the farming guide, upgrade plans and the \"What changed\" Codex flags (src/codex.mjs).",
+    "Tests: tests/codex.test.mjs."
+   ]
+  },
   {
    "version": "0.47.0",
    "date": "2026-12-09",
@@ -88,17 +98,6 @@
     "Grading (Nick, 2026-12-08): an item's build score used to read \"32 / 100\". It now reads now / potential: what the item scores for the active build today over the most crafting can take it to for that build (the same potential the Upgrade / Sidegrade check uses), so \"32 / 74\" means 42 points are still reachable with enchanting, imprinting and tempering, and \"74 / 74\" means there's nothing left to craft. The general value (0-100 for any build: stats, rolls, Greater Affixes, item power) stays next to it as the baseline for comparing any two items.",
     "Where: the Armory slot cards and inspector (bar: solid to now, hatched up to potential, general value under it), Compare and single-scan results (\"Equipped · Pants · 29 / 61\", \"This item · 32 / 74\", Build fit card with General under each), the \"Replace which ring/charm?\" picker, \"Upgrades you already own\", stash rows (best use \"55 / 66\"; saved scan tags \"41 / 68\" for this build or \"General 63 / 100\"), the item view's Crafting impact (Now / potential beside General value), \"Improve this item\", and bulk-scan / merge-review cards (Now / potential box plus General / 100).",
     "Edge cases: potential is never shown below the score (rounded the same way); a unique that isn't the guide's item, or one with nothing left to craft, reads e.g. \"11 / 11\"; if the potential can't be worked out the score shows \"32 / ?\". Hover or long-press a score for the words (\"Now 32 · potential 74 with crafting for this build · General value 58 / 100\")."
-   ]
-  },
-  {
-   "version": "0.42.0",
-   "date": "2026-12-08",
-   "summary": "Flame Delete on saved items: tap an item in the stash or on a character, delete it with Undo",
-   "details": [
-    "Easier removal (Nick, 2026-12-08): tap any saved item and its view has a Diablo-styled Delete button with a flickering flame, next to Compare and Re-scan (full width under them on a phone). The same button sits on each stash row (tap the row itself to open the item; the separate Inspect button is gone), in the Armory inspector for the selected equipped slot (\"Gone from your gear in game?\") and in the Talisman inspector for the Seal. The old grey Remove at the bottom of the item record is gone.",
-    "Mis-taps are recoverable: every delete shows \"Deleted … .\" with Undo for 10 seconds (the item goes back exactly, photos included), and the item stays under Recently deleted (was \"Recently removed\") on the stash page to restore later.",
-    "Equipped items clear their slot cleanly: the slot empties, the character's ownership goes with it, the toast says \"and cleared its slot\", and build fit, Upgrades, the queue, the two-handed offhand lock and Seal Charm slots recalculate from what's still worn. Undo puts it back in the same slot while it's still empty.",
-    "Unchanged: bulk scan, single scans, merge review and other scan results keep their own Salvage / Mark salvaged buttons, and stash Select for removing or moving several items at once is still there."
    ]
   }
  ]
