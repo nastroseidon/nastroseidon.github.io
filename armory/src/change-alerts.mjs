@@ -174,3 +174,15 @@ export function changeAlerts({changes,season=null,character,build,items=[],codex
 export function changeKey({catalog,rules}={}){
   return [catalog?.changes?.to||catalog?.gameDataVersion||'none',rules?.updated||'none'].join('|');
 }
+
+/** Days into a season after which the "What changed" card stops showing on the dashboard. */
+export const CHANGES_BANNER_DAYS=7;
+
+/**
+ * Whether the dashboard's "What changed" card is still useful: before the season starts and through its
+ * first week. After that the changes are old news (Nick, 2026-12-09); the next season brings the card back.
+ */
+export function changesBannerDue(season,{days=CHANGES_BANNER_DAYS}={}){
+  if(!season||season.daysToStart==null)return true;
+  return season.daysToStart>-days;
+}
