@@ -21,15 +21,56 @@ export function searchItems(catalog,query,{classIndex=null,slot=null,limit=20}={
   const q=norm(query);if(!catalog||!q)return [];
   const scored=[];
   for(const item of catalog.items||[]){
-    if(!usable(item.cls,classIndex))continue;
     const name=norm(item.name);
     let score=name.startsWith(q)?3:name.split(' ').some(w=>w.startsWith(q))?2:name.includes(q)?1:0;
     if(!score)continue;
     if(slot&&slotFamily(item.slot)===slotFamily(slot))score+=0.5;
-    scored.push({item,score});
+    // An item for another class is still a real item (a cache or a trade can drop any class's gear): list it after
+    // this class's own, marked, instead of hiding it.
+    const off=!usable(item.cls,classIndex);
+    if(off)score-=10;
+    scored.push({item,score,off});
   }
   const seen=new Set();
-  return scored.sort((a,b)=>b.score-a.score||a.item.name.localeCompare(b.item.name)).map(s=>s.item).filter(i=>!seen.has(i.name)&&seen.add(i.name)).slice(0,limit);
+  return scored.sort((a,b)=>b.score-a.score||a.item.name.localeCompare(b.item.name))
+    .filter(s=>!seen.has(s.item.name)&&seen.add(s.item.name)).slice(0,limit)
+    .map(s=>s.off?{...s.item,offClass:classNames(catalog,s.item.cls)}:s.item);
+}
+
+/** "Druid" / "Druid or Necromancer" for a class mask; '' when it is not class-specific. */
+export function classNames(catalog,mask){
+  if(!mask||mask===255)return '';
+  const names=(catalog?.classes||[]).map((n,i)=>mask&(1<<i)?n.charAt(0).toUpperCase()+n.slice(1):null).filter(Boolean);
+  return names.join(' or ');
+}
+
+/**
+ * Which class's lists a scanned item should be read against. Normally the active character's. But gear can come
+ * from any class (a Resplendent Cache or a trade): when the item carries a unique or an affix the active class can't
+ * have, but another class can (Willpower and Ravens on a Barbarian's scan), look at every class instead of hiding
+ * those names and snapping them to look-alikes. Returns a class index, or null for every class.
+ */
+export function scanClassFor(catalog,item,active=null){
+  if(active==null||!catalog)return active;
+  const has=mask=>!mask||mask===255||Boolean(mask&(1<<active));
+  const key=item?.catalogMatch?.key||item?.catalogKey;
+  const entry=key?(catalog.items||[]).find(i=>i.key===key):null;
+  if(entry&&!has(entry.cls))return null;
+  // An affix this item type rolls for some class but not for the active one: the item is another class's
+  const typeKey=typeByName(catalog,resolveTypeName(catalog,item?.itemType)||item?.itemType,item?.slot)?.type;
+  if(typeKey){
+    const own=new Set(affixChoices(catalog,typeKey,active)),all=new Set(affixChoices(catalog,typeKey,null));
+    if((item?.affixes||[]).some(a=>a?.kind!=='temper'&&a.name&&all.has(a.name)&&!own.has(a.name)))return null;
+  }
+  const masks=new Map();
+  for(const a of Object.values(catalog.affixes||{})){if(!a?.label)continue;const m=masks.get(a.label);masks.set(a.label,m===undefined?(a.cls||255):(m===255||!a.cls?255:m|a.cls))}
+  for(const a of item?.affixes||[]){
+    const m=masks.get(a?.name);
+    if(m!==undefined&&!has(m))return null;
+  }
+  const sa=item?.setAspect?.name||item?.setAspect?.label;
+  if(sa){const m=masks.get(sa);if(m!==undefined&&!has(m))return null}
+  return active;
 }
 
 const slotFamily=s=>String(s||'').replace(/\d+$/,'');
@@ -295,7 +336,9 @@ export function identifyItem(catalog,{name,rarity,itemType,slot,classIndex=null,
   if(/^unidentified item$/i.test(name||''))name='';
   const fam=slotFamily(slot),typeName=resolveTypeName(catalog,itemType);
   const pool=(catalog.items||[]).filter(i=>/unique|mythic/i.test(i.rarity)&&(!known||i.rarity.toLowerCase()===String(rarity).toLowerCase())&&usable(i.cls,classIndex)&&(typeName?norm(i.typeName)===norm(typeName):!fam||slotFamily(i.slot)===fam));
-  if(!pool.length)return null;
+  // This class's uniques first; another class's only when none of its own fits (a cache can drop any class's gear)
+  const other=()=>classIndex==null?null:identifyItem(catalog,{name,rarity,itemType,slot,classIndex:null,affixes,power});
+  if(!pool.length)return other();
   const words=ocrFold(titleOnly(name)).split(' ').filter(w=>w.length>=3);
   const score=i=>{if(!words.length)return 0;const target=ocrFold(titleOnly(i.name)).split(' ').filter(w=>w.length>=3);if(!target.length)return 0;
     return target.reduce((sum,t)=>sum+Math.max(0,...words.map(w=>similarity(w,t))),0)/target.length};
@@ -312,7 +355,7 @@ export function identifyItem(catalog,{name,rarity,itemType,slot,classIndex=null,
   }).sort((a,b)=>b.s-a.s);
   const [best,second]=ranked;
   if(best.s>=0.6&&(!second||norm(titleOnly(second.i.name))===norm(titleOnly(best.i.name))||best.s-second.s>=0.15))return {...best.i,matchScore:Math.round(best.s*100)/100,matchedBy:best.by};
-  return null;
+  return other();
 }
 
 /**

@@ -1,8 +1,21 @@
 {
- "version": "0.46.0",
+ "version": "0.46.1",
  "date": "2026-12-09",
- "summary": "Crafting plan steps can be ticked done with the roll you got; the plan respects the one enchanted affix",
+ "summary": "Gear from another class's cache can be found and read: names, affixes and aspects no longer hidden by the active character's class",
  "entries": [
+  {
+   "version": "0.46.1",
+   "date": "2026-12-09",
+   "summary": "Gear from another class's cache can be found and read: names, affixes and aspects no longer hidden by the active character's class",
+   "details": [
+    "What was wrong (Nick, 2026-12-09): the Season 16 Tier 24 Resplendent Cache gave seven items (Kilt of Blackwing, Accord of the Wilds, Adventurer's Gloves of Anger Management, Sovereign Greaves of the Ursine Horror, Warlord Greathelm of the Shapeshifter, Envenomed Jungle Cleaver, Skovosian Buskin of the Unholy Confederate) that \"can't be reviewed, even manually\". None of them is missing from the game data (3.3.0.74415 has all seven uniques and aspects). The scan was reading each item against the active character's class, and a cache drops any class's gear: with a Necromancer open, the Druid uniques were hidden from the name list (\"No match\") and Druid rows (Willpower, Ravens, Companion Skills, Poison Damage Multiplier) were flagged \"not an affix this item type can roll\" or snapped to look-alikes.",
+    "Fix: the name list now also shows another class's items, after the character's own, marked (\"Unique Pants · Druid only\"). A scan reads an item against its own class when it carries a unique or an affix the active class can't have (the affix list for a Ring grows from 27 to 41 for a Druid ring on a Necromancer), and a Horadric set line like \"Song of the Old Mountain: Damage while Healthy\" is offered the same way. The Claude reader is given every class's affix names. A unique whose title was lost is also identified from another class's list when the character's own has no match.",
+    "Also fixed while checking the 7 items: twelve affixes in the item data had a junk label from an unrendered game formula (\"Evade Movement Speed: 0\", \"Movement Bonus On Elite Kill: 0\"); the Evade one is the row on the Sovereign Greaves, now \"Evade Grants Movement Speed\", and the others are named the way the tooltip says. Four item names (Kilt of Blackwing, Bane of Ahjad-Den, Galvanic Azurite, Sunstained War-Crozier) had a no-break space in the game text; they are plain spaces now, so a typed or scanned name compares equal.",
+    "Legendaries: Anger Management, Ursine Horror, Unholy Confederate, Envenomed and Shapeshifter aspects are all in the Codex data and are recognised from their text (tests). Legendary names themselves (\"Sovereign Greaves of the Ursine Horror\") are made up per drop and can't be listed; they were never in the name list by design (0.35.1).",
+    "Tests: tests/cache-items.test.mjs, with the seven photos and their expected readings in tests/samples/tier24-cache/.",
+    "Not changed: Maxroll's game data can't be reached from the cloud, so the item data was patched in place and was not re-downloaded; the daily refresh still runs from GitHub Actions, and buildCatalog has the same two fixes for the next refresh."
+   ]
+  },
   {
    "version": "0.46.0",
    "date": "2026-12-09",
@@ -83,15 +96,6 @@
     "Mac app: only text recognition lines inside the column count, so the middle panel and gear don't mix into the rows.",
     "Scan screen: \"Take photo\" or \"Choose photos\" (several at once), in any order and as many as needed. Each photo shows how many stats it read and can be removed or retaken. Coverage is shown by section (Core Stats, Armor & Resistances, Offensive, Defensive, Utility) with the missing stat names, then the review. There are no numbered photo slots and no Currency or PvP. A framing guide made from Nick's photos shows the column outlined in each of four photos and which sections each one covers.",
     "Tests run the real row parser on what the on-device reader read from Nick's photos (tests/samples/stats-materials-N.rows.json), and check the schema against the structured-output limits."
-   ]
-  },
-  {
-   "version": "0.40.1",
-   "date": "2026-12-08",
-   "summary": "Claude reads items again: the scan request had too many nullable fields for the API (20, limit 16)",
-   "details": [
-    "Scan error (Nick, 2026-12-08): every item scan showed \"Claude couldn't read this photo: … too many parameters with union types (20 …) limit: 16\" and fell back to the much weaker on-device reader. The Claude API refuses an answer shape with more than 16 fields that may be empty (null), and 0.39.0's Horadric set aspect took the item reader from 16 to 20. The item reader now asks for 0 or empty text where a number or line isn't shown (base stats, the aspect and the set aspect) and turns those back into \"not shown\", so it has 6 such fields. Nothing changes in what is read or how it is graded.",
-    "Guard: a new test counts these fields in every request sent to Claude (item reader and character sheet) and fails above 12, so a later addition can't silently break scanning again."
    ]
   }
  ]
