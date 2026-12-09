@@ -6,6 +6,7 @@
 
 export const RECOVERY_KEY='recovery';
 export const READ_ATTEMPTS=4;
+export const WRITE_ATTEMPTS=3;   // writes retry with a fresh connection too (Safari IndexedDB "internal error")
 
 /** True when a state holds no characters, builds or items the user made. */
 export function isEmptyArmory(s){

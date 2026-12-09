@@ -1,8 +1,21 @@
 {
- "version": "0.47.2",
+ "version": "0.47.3",
  "date": "2026-12-09",
- "summary": "Mobile header actions and build-library buttons reflow without clipping; navigation and stash controls retain practical touch targets.",
+ "summary": "Review fixes for 0.47.2: phone Roll range fields, slimmer sticky stash bar, Codex ticks save reliably on iPhone",
  "entries": [
+  {
+   "version": "0.47.3",
+   "date": "2026-12-09",
+   "summary": "Review fixes for 0.47.2: phone Roll range fields, slimmer sticky stash bar, Codex ticks save reliably on iPhone",
+   "details": [
+    "Codex ticks failed to save on iPhone (Nick, 2026-12-09: \"Storage failed … An internal error was encountered in the Indexed Database server\"): Safari's storage sometimes fails one write, often after the app was in the background. Saves now retry up to 3 times on a fresh connection (as reads already did since 0.20.1), a failed transaction that aborts is caught too, and quick taps queue one write of the newest state instead of several racing writes. If all tries fail the message says to close and reopen the app.",
+    "Roll range on phones: at 950px and narrower the \"Roll range\" label took a grid cell, so the min box covered the label and the max box shrank to a sliver, in Edit Item and in the scan Verify step. The label now sits on its own line above min – max. The stray \"Actions\" label beside the ✕ is gone.",
+    "Sticky stash bar on phones and tablets: only the tab chips stay pinned while you scroll (about 60px, was about 200px with search, sort and the count). Search and sort scroll away with the page. In Select mode the Move/Remove bar is pinned with the tabs.",
+    "Stash search waits for a short pause in typing before redrawing, so a big stash doesn't lag on each letter.",
+    "Edit Item: a Unique's fixed affixes are locked again (name can't be changed, row can't be removed); their values are still editable.",
+    "Build PWA artifact workflow works for any version: it reads the version from src/version.mjs on the branch you run it on, instead of being tied to release/0.47.2."
+   ]
+  },
   {
    "version": "0.47.2",
    "date": "2026-12-09",
@@ -88,16 +101,6 @@
     "Stash / Equip / Scrap on every Charm (Nick, 2026-12-08): each worn Charm on the Talisman tab has Stash (takes it off, Undo) and the flame Scrap; a new Charms in your stash list has Equip (fills an open slot, else swaps a same-name copy or the Charm worth least; a second Unique swaps the worn Unique) and Scrap. Charms in the best plan are listed first.",
     "Everywhere else: the Upgrades list and the Armory queue show one \"Equip your best Charms\" entry instead of slot-by-slot Charm swaps; single and bulk scans of a Charm say Equip or Keep in stash with the set reason; build fit gains a *Talisman set bonuses* part (the guide's set tiers that fit your Seal, active now); the Farm tab lists Charm set bonuses within reach with the Charms to find.",
     "How Charms are weighed (only to compare choices, not damage): each Charm 1–10 from its affixes against the guide's Charm targets (+3 when the guide names it); each active set tier 10–20 points by tier, full for the guide's sets, less for other sets (more when the bonus names something the build uses); a Horadric set aspect switched on 4–6. Seal slot and Unique Charm limits always hold. Ties keep what you wear."
-   ]
-  },
-  {
-   "version": "0.44.0",
-   "date": "2026-12-08",
-   "summary": "Stash sorts by current, potential or general score or item type; flame Delete on every stash row, withdrawals too",
-   "details": [
-    "Sort the stash (Nick, 2026-12-08): a Sort menu above the stash list orders items by Current score (what the item scores now for its best use on a character here), Potential score (the most crafting can take it to for that use), General score (the 0-100 any-build value) or Item type (Helms, Chest Armor, Gloves, Pants, Boots, Weapons, Offhands, Amulets, Rings, Seals, Charms, each with a heading and count). The button next to it flips the direction (High → low / Low → high; Helm → Charm / Charm → Helm). Upgrades first (▲ upgrades, then A to Z) is still the default. The choice is remembered on the device.",
-    "Ties and gaps: equal scores sort alphabetically, and items with no score for that sort (no character here can use them) go to the bottom in either direction. Items scanned with Bulk scan fall back to their saved scan score. Every stash row now also shows its General value next to the tab.",
-    "Flame Delete everywhere in storage: every stash row already had Delete (gear, Charms and Seals alike). Items in Withdrawal-only storage (Season Rollover page) now have it next to Review / Transfer, and Unassigned storage rows swap the old grey Remove for it. Undo and Recently deleted work the same, and an undone withdrawal item goes back to withdrawal storage. Scan results keep their Salvage buttons."
    ]
   }
  ]
