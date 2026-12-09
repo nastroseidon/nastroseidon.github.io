@@ -8,9 +8,10 @@ export const STASH_SORTS=[
   {id:'current',label:'Current score'},
   {id:'potential',label:'Potential score'},
   {id:'general',label:'General score'},
-  {id:'type',label:'Item type'}
+  {id:'type',label:'Item type, then grade'}
 ];
-export const DEFAULT_STASH_SORT={key:'upgrades',dir:'desc'};
+// 0.47.0 (Nick, 2026-12-09): items sort by item type first, then by build grade when a build is active
+export const DEFAULT_STASH_SORT={key:'type',dir:'asc'};
 
 // Item type families, in the order the game's character screen lists them.
 export const TYPE_FAMILIES=[
@@ -55,13 +56,36 @@ export function sortStashItems(items,sort,valueOf=()=>({})){
   const byName=(a,b)=>ssCollator.compare(ssNameOf(a.item),ssNameOf(b.item));
   let cmp;
   if(key==='upgrades')cmp=(a,b)=>(b.v.upgrade?1:0)-(a.v.upgrade?1:0)||byName(a,b);
-  else if(key==='type')cmp=(a,b)=>sign*(typeFamily(a.item).rank-typeFamily(b.item).rank)||byName(a,b);
+  else if(key==='type')cmp=(a,b)=>sign*(typeFamily(a.item).rank-typeFamily(b.item).rank)||ssGradeCmp(a.v,b.v)||byName(a,b);
   else cmp=(a,b)=>{
     const x=ssNum(a.v[key]),y=ssNum(b.v[key]);
     if(x==null||y==null)return (x==null)-(y==null)||byName(a,b);
     return sign*(x-y)||byName(a,b);
   };
   return rows.sort(cmp).map(r=>r.item);
+}
+
+// Within one item type: build grade (score now) high → low, then potential, then general value; ungraded last.
+function ssGradeCmp(x,y){
+  for(const k of ['current','potential','general']){
+    const a=ssNum(x?.[k]),b=ssNum(y?.[k]);
+    if(a==null&&b==null)continue;
+    if(a==null||b==null)return (a==null)-(b==null);
+    if(a!==b)return b-a;
+  }
+  return 0;
+}
+const ssSlotOrder=s=>{const m=String(s||'').match(/(\d+)$/);return m?Number(m[1]):0};
+/**
+ * Any item list: item type in character-screen order, then build grade (high → low), then name.
+ * @param list   rows
+ * @param itemOf (row) => item (needs .slot and .name)
+ * @param gradeOf (row) => {current, potential, general}
+ */
+export function sortByTypeThenGrade(list,itemOf=r=>r,gradeOf=()=>({})){
+  return (list||[]).map(r=>({r,item:itemOf(r)||{},v:gradeOf(r)||{}})).sort((a,b)=>
+    typeFamily(a.item).rank-typeFamily(b.item).rank||ssSlotOrder(a.item.slot)-ssSlotOrder(b.item.slot)||ssGradeCmp(a.v,b.v)||ssCollator.compare(ssNameOf(a.item),ssNameOf(b.item))
+  ).map(x=>x.r);
 }
 
 /** Consecutive runs of one item type, for section headings when sorted by type. */

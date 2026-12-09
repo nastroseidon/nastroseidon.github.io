@@ -1,4 +1,4 @@
-const classNames=['barbarian','druid','necromancer','rogue','sorcerer','spiritborn','paladin','warlock'];
+const extractClassNames=['barbarian','druid','necromancer','rogue','sorcerer','spiritborn','paladin','warlock'];
 const slotAliases={
   helm:'helm',helmet:'helm',head:'helm',chest:'chest',gloves:'gloves',pants:'pants',
   boots:'boots',weapon:'weapon',mainhand:'weapon',offhand:'offhand',
@@ -8,7 +8,7 @@ const slotAliases={
 export function parseGuideText(text,sourceUrl=null){
   const lines=String(text||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   const head=lines.slice(0,12).join(' ');
-  const classId=classNames.find(c=>new RegExp('\\b'+c+'\\b','i').test(head))||null;
+  const classId=extractClassNames.find(c=>new RegExp('\\b'+c+'\\b','i').test(head))||null;
   const season=head.match(/\bseason\s*(\d+)\b/i)?.[1]||null;
   const patch=head.match(/\bpatch\s*(\d+\.\d+(?:\.\d+)?)\b/i)?.[1]||null;
   const phaseHeaders=lines.map((line,index)=>({index,name:line.replace(/^#+\s*/,'').replace(/^variant\s*:?\s*/i,'').trim()})).filter(x=>/^(starter|midgame|endgame|push)$/i.test(x.name));

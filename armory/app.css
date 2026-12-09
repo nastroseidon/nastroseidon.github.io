@@ -1001,3 +1001,123 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .charmadvice.up .upgradetag{color:var(--green)}
 .charmadvice p{margin:5px 0 0}
 .stashcharms .charmrow{display:block;text-align:left}.stashcharms .charmrow .charmacts{display:flex;justify-content:flex-end;margin-top:8px}
+/* ===== 0.47.0 Tighter layout (Nick, 2026-12-09: "huge gaps and things get pushed further down", "a LOT of wasted space").
+   The inspector is a sticky column beside everything under the portrait, card lists are masonry grids (no row gaps
+   under short cards), and padding/margins are trimmed across the main views. Phones keep their single column. ===== */
+.page{padding:20px 24px 44px}
+.page h1{margin:4px 0 4px}
+.page p.lead{margin-bottom:14px}
+.heading{margin-bottom:14px}
+.armory h1{font-size:clamp(1.8rem,2.6vw,2.3rem);margin:2px 0 2px}
+.charactions{margin:8px 0 12px}
+.armgrid{grid-template-columns:minmax(0,1fr) 330px;grid-template-areas:"frame ins" "rest ins";grid-template-rows:auto 1fr;gap:14px 16px;align-items:stretch}
+.armcenter{grid-area:frame;min-width:0}
+.insrail{grid-area:ins;min-width:0}
+.armrest{grid-area:rest;min-width:0}
+.inspector{padding:46px 26px 24px}
+.inspector::before{border-width:44px}
+/* The framed box stays put; only its contents scroll, so the painted frame never scrolls away */
+.insrail .inspector{position:sticky;top:76px;max-height:calc(100vh - 88px);display:flex;flex-direction:column}
+.insscroll{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#4a3b31 transparent;padding-right:4px;margin-right:-6px}
+.insmore{display:none;position:absolute;left:26px;right:26px;bottom:24px;padding:26px 0 2px;text-align:center;font:600 .72rem var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--gold2);background:linear-gradient(transparent,#0a0808 60%);pointer-events:none;z-index:3}
+.inspector.hasmore .insmore{display:block}
+.equipframe{padding:46px 30px;min-height:440px}
+@media(max-width:650px){.equipframe{padding:150px 24px 34px}}
+.institle{font-size:1.5rem;margin:4px 0 2px}
+.insfit{padding-top:10px;margin-top:10px}
+.insaction{margin:12px 0;padding:10px 12px}
+.insaction p{margin-bottom:10px}
+.targettable td{padding:6px 4px}
+.inslinks .linkish{padding:9px 0}
+.keepbtn{display:block;margin-top:8px;background:none;border:0;padding:2px 0;color:var(--muted);font-size:.8rem;text-decoration:underline;text-underline-offset:3px;text-align:left;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.keepbtn:hover{color:var(--gold2)}
+.armalerts{margin-top:14px}
+.armalerts .chgstrip,.armalerts .seasonstrip{margin:0 0 10px;padding:10px 14px}
+.armory .dashtabs{margin:12px 0 0}
+.armory .dashtabs button{padding:10px 13px 8px}
+.armory .four{margin-top:8px}
+.armory .panelbody{padding:4px 0;gap:10px}
+.entry{padding:9px 11px}
+.entry strong{margin:5px 0 3px}
+.sectionbox{padding:13px 14px;margin-top:12px}
+.notice{margin-bottom:12px;padding:10px 12px}
+/* Masonry card grids: gear, Talisman, Upgrades groups, Farm pieces */
+.masonry{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;align-items:start}
+.masonry.laid{grid-auto-rows:4px;row-gap:0}
+.masonry>*{min-width:0;margin:0!important}
+.masonry>.listgroup,.masonry>.charmplan,.masonry>.stashcharms,.masonry>.lockedcharms,.masonry>.keptlist,.masonry>p{grid-column:1/-1}
+.armory .panel[data-tab=gear] .panelbody,.armory .panel[data-tab=talisman] .panelbody{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.armory .needgroup+.needgroup{margin-top:10px}
+.farmgrid{margin-bottom:8px}
+.farmpiece{margin-bottom:0}
+/* Talisman: the plan reads across the full width; long skip lists in two columns; stash Charms as a card grid */
+.charmplan .planlist{columns:2 320px;column-gap:28px;display:block}
+.charmplan .planlist li{break-inside:avoid;margin-bottom:5px}
+.stashcharms{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}
+.stashcharms>.listgroup{grid-column:1/-1;margin:6px 0 0}
+.stashcharms .charmrow{margin:0}
+.lockedcharms{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}
+.lockedcharms>.listgroup,.lockedcharms>p{grid-column:1/-1;margin:4px 0 0}
+/* Upgrades you already own: two columns of rows on wide screens, with Keep mine beside each */
+.stashups{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:6px 10px}
+.stashups>.listgroup{grid-column:1/-1}
+.stashups>.stashup{margin:0}
+.stashuprow{position:relative;min-width:0}
+.stashuprow .stashup{margin:0;height:100%;padding-bottom:24px}
+.keepmini{position:absolute;right:10px;bottom:5px;background:none;border:0;color:var(--muted);font-size:.74rem;padding:2px 0;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.keepmini:hover{color:var(--gold2)}
+.keptlist{margin-top:14px}
+.keptlist .keptrow{margin-bottom:6px;padding:8px 10px}
+@media(max-width:1250px){
+  .armgrid{grid-template-columns:minmax(0,1fr);grid-template-areas:"frame" "ins" "rest";grid-template-rows:auto}
+  .insrail .inspector{position:relative;max-height:none;display:block}
+  .insscroll{overflow:visible;margin:0;padding:0}
+  .inspector.hasmore .insmore{display:none}
+}
+@media(max-width:950px){.page{padding:16px 16px 40px}}
+@media(max-width:700px){
+  .stashups{grid-template-columns:1fr}
+  .charmplan .planlist{columns:1}
+}
+/* 0.47.0 Roll meter: the bar under an aspect is labelled (what it measures, 0-100 within the aspect's range) */
+.rollmeter{margin-top:7px}
+.rollcap{display:flex;justify-content:space-between;gap:8px;font-size:.68rem;color:var(--muted);letter-spacing:.02em;line-height:1.3}
+.rollcap span{text-transform:uppercase;letter-spacing:.1em;font-family:var(--mono)}
+.rollcap b{font-weight:600;color:#cdbfb6;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rollcap b small{font-weight:400;color:var(--muted);font-size:inherit}
+.rollmeter.top .rollcap b{color:var(--pink)}
+.rollmeter .rollbar{margin-top:3px}
+.dash .entry .rollmeter{grid-area:bar}
+.dash .entry .rollmeter .rollbar{margin-top:3px}
+/* ===== 0.48.0 Shared stash as tiles on a computer or tablet: equal-size cards in rows and columns, the stats that
+   matter on each card, type headings and sort kept. Phones (under 760px wide) keep the single-column rows. ===== */
+.tilestats{display:none}
+@media(min-width:760px){
+  .stashlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:8px;align-items:stretch}
+  .stashlist>.listgroup{grid-column:1/-1;margin:10px 0 0}
+  .stashlist>.listgroup:first-child{margin-top:0}
+  .stashlist>.empty{grid-column:1/-1}
+  .stashlist .row{height:224px;margin:0;padding:10px 11px 8px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:6px;overflow:hidden}
+  .stashlist .row .rowinfo,.stashlist .selrow>div{display:flex;flex-direction:column;min-width:0;flex:1 1 auto;overflow:hidden}
+  .stashlist .row strong{font-size:.9rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .stashlist .row small{font-size:.72rem;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stashlist .row .itemid{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stashlist .rowtier{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.64rem}
+  .stashlist .bestuse{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tilestats{display:grid;gap:1px;list-style:none;margin:5px 0 0;padding:5px 0 0;border-top:1px solid #241e1c;font-size:.72rem;line-height:1.3;min-height:0;overflow:hidden}
+  .tilestats li{display:flex;justify-content:space-between;gap:6px;min-width:0;color:#bfb2aa}
+  .tilestats li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tilestats li b{flex:none;font-weight:600;color:#d9cdc6;font-variant-numeric:tabular-nums}
+  .tilestats li.want span{color:var(--gold2)}
+  .tilestats li.tasp span{color:var(--amber)}
+  .tilestats li.tasp b small{color:var(--muted);font-weight:400;font-size:inherit}
+  .tilestats li.tmore{color:var(--muted);font-size:.66rem}
+  .stashlist .row .rowactions{flex:none;display:flex;justify-content:flex-end;gap:6px;margin-top:auto}
+  .stashlist .row .rowactions button{font-size:.72rem;padding:4px 8px}
+  .stashlist .selrow{cursor:pointer}
+  .stashlist .selrow input{align-self:flex-start}
+}
+@media(min-width:760px){.stashlist .row .rowactions .flamebtn,.stashlist .row .rowactions .secondary{min-height:30px;padding:4px 10px;font-size:.74rem}}
+.keptlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:6px 10px}
+.keptlist>.listgroup,.keptlist>p{grid-column:1/-1;margin-bottom:0}
+.keptlist .keptrow{margin:0}

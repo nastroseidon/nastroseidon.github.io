@@ -6,7 +6,7 @@
 
 export const DATA_PATH='armory/state.json';
 export const IMAGE_DIR='armory/images/';
-const KEYS={characters:r=>r?.id,builds:r=>r?.id,items:r=>r?.id,history:r=>r?.id,craftingRules:r=>r?.id,apiUsage:r=>r?.id,apiFunding:r=>r?.id,codex:r=>r?.name?(r.characterId||'')+'|'+r.name:null};
+const KEYS={characters:r=>r?.id,builds:r=>r?.id,items:r=>r?.id,history:r=>r?.id,craftingRules:r=>r?.id,apiUsage:r=>r?.id,apiFunding:r=>r?.id,keptChoices:r=>r?.id,codex:r=>r?.name?(r.characterId||'')+'|'+r.name:null};
 
 const json=v=>v===undefined?undefined:JSON.stringify(v);
 const stamp=r=>Date.parse(r?.updatedAt||r?.at||r?.createdAt||'')||0;

@@ -1,8 +1,24 @@
 {
- "version": "0.46.1",
+ "version": "0.47.0",
  "date": "2026-12-09",
- "summary": "Gear from another class's cache can be found and read: names, affixes and aspects no longer hidden by the active character's class",
+ "summary": "Tighter layout with no dead gaps, items sorted by type then grade, keep what you wear, labelled roll bars, stash tiles on computer and tablet",
  "entries": [
+  {
+   "version": "0.47.0",
+   "date": "2026-12-09",
+   "summary": "Tighter layout with no dead gaps, items sorted by type then grade, keep what you wear, labelled roll bars, stash tiles on computer and tablet",
+   "details": [
+    "Gaps and content pushed out of view (Nick, 2026-12-09): on a computer the Recommended action panel on the right grew taller than the portrait, so the page under it (What changed, the Upgrades / Farm / Gear / Talisman tabs) started only after the panel ended, with a large empty area beside it. The panel is now its own column, sticky beside everything under the portrait: it stays in view as you scroll, and when it holds more than the screen its contents scroll inside the painted frame with a More below ▾ hint. Tablets and phones keep it right under the portrait.",
+    "Less wasted space: card lists (Gear, Talisman, Upgrades, Farm) pack like a stone wall instead of rows as tall as their tallest card, so a short card no longer leaves a hole. The Talisman tab's Best Charms plan reads across the full width in two columns, and *Charms in your stash* is a card grid instead of one tall column at the far right. *Upgrades you already own* is two columns. Page, frame, inspector, tab and card padding are trimmed throughout; the iron/brass look and the button ellipsis rule are unchanged.",
+    "Sorting (Nick, 2026-12-09): items sort by item type (character-screen order: Helm, Chest, Gloves, Pants, Boots, Weapon, Offhand, Amulet, Rings, Seal, Charms), then by build grade for the active build (score now, then potential, then general value), then by name. This is the order of the Gear and Talisman tabs, the Upgrades groups, the Farm pieces, *Charms in your stash*, and the shared stash's new default sort Item type, then grade (with type headings). The #rank on each card still shows the priority; the other stash sorts (Upgrades first, current, potential, general) are still in the Sort menu.",
+    "Keep what you wear (Nick, 2026-12-09): a recommendation can be dismissed for one slot when you prefer your current item until the real target drops. *Keep wearing this for now* (Recommended action, under a Craft or Farm suggestion) hides that slot's craft and farm suggestions while you wear that exact item; *Keep … instead* / Keep mine (on an *Upgrades you already own* row) stops suggesting that one stash item instead of what you wear. Neither hides a genuinely better find: any other item that scores higher than what you wear is still suggested, and both stop applying when you equip something else. Undo on the message; Kept by your choice at the end of the Upgrades tab lists them with Show again. The slot card reads \"Kept · your choice\". Synced like the rest of the armory (state.keptChoices, src/kept-choices.mjs).",
+    "The bars under an aspect are labelled (Nick: \"I still don't know what the heat bars are\"): the bar shows how good the aspect's (or unique power's) roll is within the range it can roll: empty = the lowest value it can have, full = the best. Each card now says so above the bar: \"Aspect roll · 20/100 · low roll\" (Unique roll for a unique power), in pink for a top-25% roll (which replaces the separate *Top 25% roll* tag). Hover or long-press for the sentence (\"Envenomed Aspect rolled 48% in a range of 40–80%: 20% of the way from the worst to the best roll\"). The number after the aspect name (48%) is still the aspect's own value.",
+    "Claude API credit box removed from the sidebar (Nick). Claude scans still record their usage in the background; nothing shows it.",
+    "Shared stash on a computer or tablet (760px and wider): items are equal-size tiles in rows and columns instead of full-width rows, and each tile shows the stats that matter without a tap: the aspect with its value and roll (x/100), and up to four affixes, the ones the item's best build wants first (✓, Greater Affixes ★), \"+N more\" for the rest, then Compare and Delete. Type headings, the Sort menu, tabs, ▲ upgrades and keep/salvage tags are unchanged. Phones keep the single-column rows with full detail on tap.",
+    "Tests: tests/kept-choices.test.mjs; tests/stash-sort.test.mjs covers type-then-grade.",
+    "Fixed: the portable file (Sanctuary_Armory.html) stopped at start-up since 0.46.1 (\"Identifier 'classNames' has already been declared\": two modules used the same top-level name); renamed the one in src/extract.mjs."
+   ]
+  },
   {
    "version": "0.46.1",
    "date": "2026-12-09",
@@ -83,19 +99,6 @@
     "Mis-taps are recoverable: every delete shows \"Deleted … .\" with Undo for 10 seconds (the item goes back exactly, photos included), and the item stays under Recently deleted (was \"Recently removed\") on the stash page to restore later.",
     "Equipped items clear their slot cleanly: the slot empties, the character's ownership goes with it, the toast says \"and cleared its slot\", and build fit, Upgrades, the queue, the two-handed offhand lock and Seal Charm slots recalculate from what's still worn. Undo puts it back in the same slot while it's still empty.",
     "Unchanged: bulk scan, single scans, merge review and other scan results keep their own Salvage / Mark salvaged buttons, and stash Select for removing or moving several items at once is still there."
-   ]
-  },
-  {
-   "version": "0.41.0",
-   "date": "2026-12-08",
-   "summary": "Stats & Materials scan reads real TV photos: any number of photos in any order, each row's stat name matched and its number read; framing guide from Nick's photos",
-   "details": [
-    "Why every photo failed (Nick, 2026-12-08): two causes. (1) The Claude request listed every stat as \"number or empty\", 57 such fields, and the API now rejects more than 16 (\"Schema is too complex\"), so each photo fell back to the on-device reader. (2) That reader looked for an item tooltip and read the whole TV photo as one block, so it found no stat names. Tested on Nick's four photos: 0 stats before.",
-    "Claude reader: now returns plain rows, each the stat name as shown and the number to its right, with no optional or \"number or empty\" fields. The app matches the names to stats. Currency and PvP rows are skipped.",
-    "On-device reader (web edition): finds the Stats & Materials column, enlarges it, and keeps only the light text. It then reads every row on its own: the row's words, plus the number alone with digits only. It does this at three light levels and votes. Stat names are matched loosely, so OCR slips like \"Thoms\", \"Armor bo13241\", \"Liteon Kil\" and \"Pooncapecty\" still match. Two-line names (\"Lucky Hit Chance / Bonus\", \"Damage with / Lightning\") are read together. A number that lost its last digits (1,324 next to 13,241 in another photo) gives way to the full one. On Nick's four photos together: 44 of 45 column stats right, none wrong (Lucky Hit Chance, behind the cursor highlight, was missed). It takes about 15 seconds a photo.",
-    "Mac app: only text recognition lines inside the column count, so the middle panel and gear don't mix into the rows.",
-    "Scan screen: \"Take photo\" or \"Choose photos\" (several at once), in any order and as many as needed. Each photo shows how many stats it read and can be removed or retaken. Coverage is shown by section (Core Stats, Armor & Resistances, Offensive, Defensive, Utility) with the missing stat names, then the review. There are no numbered photo slots and no Currency or PvP. A framing guide made from Nick's photos shows the column outlined in each of four photos and which sections each one covers.",
-    "Tests run the real row parser on what the on-device reader read from Nick's photos (tests/samples/stats-materials-N.rows.json), and check the schema against the structured-output limits."
    ]
   }
  ]
