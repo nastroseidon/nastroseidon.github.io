@@ -427,6 +427,7 @@ function button(label,action,id='',cls='secondary'){return '<button class="'+cls
 const FLAME_SVG='<svg class="flameicon" viewBox="0 0 24 26" aria-hidden="true" focusable="false"><path class="flameout" d="M12.6 1c.7 3.9-1.2 6-2.9 8.1-.4-1.3-1.2-2.3-2.3-3 .3 2.2-.8 3.6-1.9 5.2C4.4 13 3.5 14.8 3.5 17.2 3.5 22 7.3 25 12 25s8.5-3 8.5-7.6c0-3.4-1.7-5.6-3.4-7.6.2 1.7-.3 3.1-1.3 4 .1-5.1-1.2-9.6-3.2-12.8z"/><path class="flamein" d="M12 25c-2.2 0-3.7-1.5-3.7-3.5 0-2.1 1.6-3.4 2.6-5.2.6 1.4 1.2 2.1 2 2.6.3-.8.4-1.6.3-2.5 1.4 1.5 2.4 3 2.4 5 0 2.1-1.5 3.6-3.6 3.6z"/></svg>';
 function flameButton(id,{label='Delete',compact=false,name=''}={}){return '<button type="button" class="flamebtn'+(compact?' compact':'')+'" data-action="remove-item" data-id="'+esc(id)+'" aria-label="Delete '+esc(name||'item')+'" title="Delete '+esc(name||'this item')+' (Undo on the next message)">'+FLAME_SVG+'<span>'+esc(label)+'</span></button>'}
 function field(label,name,value='',type='text'){return '<label class="field"><span class="fieldlabel">'+esc(label)+'</span><input name="'+esc(name)+'" type="'+type+'" value="'+esc(value??'')+'"></label>'}
+function decimalField(label,name,value=''){return '<label class="field"><span class="fieldlabel">'+esc(label)+'</span><input name="'+esc(name)+'" type="text" inputmode="decimal" data-numeric value="'+esc(value??'')+'"></label>'}
 function select(label,name,options,value){return '<label class="field"><span class="fieldlabel">'+esc(label)+'</span><select name="'+esc(name)+'">'+options.map(o=>{const v=typeof o==='object'?o.value:o,l=typeof o==='object'?o.label:o;return '<option value="'+esc(v)+'" '+(String(v)===String(value)?'selected':'')+'>'+esc(l)+'</option>'}).join('')+'</select></label>'}
 function panel(title,subtitle,body,tab=''){return '<section class="panel'+(tab?' dashtab'+(tab===dashTab?' on':'')+'" data-tab="'+tab:'')+'"><div class="panelhead"><div class="eyebrow">SANCTUARY RECORD</div><h2>'+esc(title)+'</h2><p>'+esc(subtitle)+'</p></div><div class="panelbody'+(tab==='gear'||tab==='talisman'?' masonry':'')+'">'+body+'</div></section>'}
 function openModal(title,eyebrow,content){if($('modal').open)$('modal').close();delete $('modal').dataset.detail;$('modal').classList.remove('wide');$('modalTitle').textContent=title;$('modalEyebrow').textContent=eyebrow;$('modalContent').innerHTML=content;$('modal').showModal()}
@@ -853,15 +854,15 @@ function tileStatsHtml(i,u){
   const shown=[...affs.filter(isWanted),...affs.filter(a=>!isWanted(a))].slice(0,4);
   const val=a=>a.value==null||a.value===''?'':(typeof a.value==='number'&&!/%/.test(a.unit||'')?'+':'')+a.value+(a.unit&&a.unit!=='flat'?a.unit:'');
   const pos=i.power?rollPercent(i.power):null;
-  const asp=i.power?.name?'<li class="tasp"><span>'+esc(i.power.name)+'</span><b>'+esc(i.power.value!=null?i.power.value+(i.power.unit||''):'')+(pos!=null?' <small title="Roll within its range, 0-100">'+pos+'/100</small>':'')+'</b></li>':'';
+  const asp=i.power?.name?'<li class="tasp"><span title="'+esc(i.power.name)+'">'+esc(i.power.name)+'</span><b>'+esc(i.power.value!=null?i.power.value+(i.power.unit||''):'')+(pos!=null?' <small title="Roll within its range, 0-100">'+pos+'/100</small>':'')+'</b></li>':'';
   if(!asp&&!shown.length)return '';
-  return '<ul class="tilestats">'+asp+shown.map(a=>'<li class="'+(isWanted(a)?'want':'')+'"><span>'+(isWanted(a)?'✓ ':'')+(a.greaterAffix?'★ ':'')+esc(a.name)+'</span><b>'+esc(val(a))+'</b></li>').join('')+((i.affixes||[]).length>shown.length?'<li class="tmore">+'+((i.affixes||[]).length-shown.length)+' more</li>':'')+'</ul>';
+  return '<ul class="tilestats">'+asp+shown.map(a=>'<li class="'+(isWanted(a)?'want':'')+'"><span title="'+esc(a.name)+'">'+(isWanted(a)?'✓ ':'')+(a.greaterAffix?'★ ':'')+esc(a.name)+'</span><b>'+esc(val(a))+'</b></li>').join('')+((i.affixes||[]).length>shown.length?'<li class="tmore">+'+((i.affixes||[]).length-shown.length)+' more</li>':'')+'</ul>';
 }
 function stashRowHtml(i,uses){
   const tab=Number(i.stashTab)||null,tri=i.triage?.tier;
-  const info='<div><strong>'+esc(tname(i))+'</strong>'+tid(i)+'<small>'+esc(/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(tab?'Tab '+tab:'No tab')+(generalOf(i)!=null?' · General '+generalOf(i):'')+'</small>'+(tri?'<span class="rowtier tier-'+tri+'">'+esc(TIER_TAG[tri])+' · '+triageScoreText(i.triage)+'</span>':'')+bestUseHtml(uses.get(i.id))+tileStatsHtml(i,uses.get(i.id))+'</div>';
+  const info='<div><strong title="'+esc(tname(i))+'">'+esc(tname(i))+'</strong>'+tid(i)+'<small>'+esc(/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(tab?'Tab '+tab:'No tab')+(generalOf(i)!=null?' · General '+generalOf(i):'')+'</small>'+(tri?'<span class="rowtier tier-'+tri+'" title="'+esc(TIER_TAG[tri]+' · '+triageScoreText(i.triage))+'">'+esc(TIER_TAG[tri])+' · '+triageScoreText(i.triage)+'</span>':'')+bestUseHtml(uses.get(i.id))+tileStatsHtml(i,uses.get(i.id))+'</div>';
   if(stashSelect)return '<label class="row selrow'+(stashSelect.has(i.id)?' on':'')+'"><input type="checkbox" data-stash-pick="'+esc(i.id)+'"'+(stashSelect.has(i.id)?' checked':'')+' aria-label="Select '+esc(tname(i))+'">'+info+'</label>';
-  return '<div class="row'+(tri?' rowtier-'+tri:'')+'"><button type="button" class="rowopen" data-action="item-detail" data-id="'+esc(i.id)+'" aria-label="Open '+esc(tname(i))+'"></button>'+info.replace('<div>','<div class="rowinfo">')+'<div class="rowactions">'+button('Compare','compare-item',i.id,'secondary')+flameButton(i.id,{name:i.name})+'</div></div>';
+  return '<div class="row'+(tri?' rowtier-'+tri:'')+'"><button type="button" class="rowopen" data-action="item-detail" data-id="'+esc(i.id)+'" aria-label="Open '+esc(tname(i))+'" title="Open item details"></button>'+info.replace('<div>','<div class="rowinfo">')+'<div class="rowactions">'+button('Compare','compare-item',i.id,'secondary')+flameButton(i.id,{name:i.name})+'</div></div>';
 }
 function selectBarHtml(items){
   const n=stashSelect.size;
@@ -907,7 +908,7 @@ function stashSortHtml(){
   const {key,dir}=stashSort,meta=STASH_SORTS.find(s=>s.id===key);
   const dirLabel=key==='type'?(dir==='asc'?'Helm → Charm':'Charm → Helm'):dir==='desc'?'High → low':'Low → high';
   return '<div class="stashsort"><label for="stashSort">Sort</label><select id="stashSort" aria-label="Sort stash items">'+STASH_SORTS.map(s=>'<option value="'+s.id+'"'+(s.id===key?' selected':'')+'>'+esc(s.label)+'</option>').join('')+'</select>'
-    +(meta?.dirs===false?'':'<button type="button" class="quiet sortdir" data-action="stash-sort-dir" aria-label="Sort direction: '+esc(dirLabel)+'. Tap to reverse">'+(dir==='desc'?'▼ ':'▲ ')+esc(dirLabel)+'</button>')+'</div>';
+    +(meta?.dirs===false?'':'<button type="button" class="quiet sortdir" data-action="stash-sort-dir" aria-label="Sort direction: '+esc(dirLabel)+'. Tap to reverse"><span class="sortdir-icon" aria-hidden="true">'+(dir==='desc'?'▼':'▲')+'</span><span class="sortdir-label">'+esc(dirLabel)+'</span></button>')+'</div>';
 }
 function sortedStashRowsHtml(items,uses){
   const sorted=sortStashItems(items,stashSort,i=>stashValue(i,uses));
@@ -916,27 +917,40 @@ function sortedStashRowsHtml(items,uses){
 }
 // ----- Stash space: 7 tabs × 50 items per shared stash (src/stash-triage.mjs). The inventory isn't counted.
 let stashTabFilter=null;   // show one tab on the stash page (null = all, 0 = items with no tab)
+let stashSearch='';
 function capacityLine(cap){return cap.used+' of '+cap.capacity+' spaces used · '+cap.free+' free'}
 function capacityNote(scope=selectedStash()){const cap=stashCapacity(sharedStashItems(state.items,scope));return cap.level==='ok'?'':' Stash '+cap.used+'/'+cap.capacity+(cap.level==='near'?': nearly full.':': full.')}
+function capacityTabsHtml(items){
+  const cap=stashCapacity(items);
+  const chip=(id,label,count,level,on)=>'<button type="button" class="captab lv-'+level+(on?' on':'')+'" data-action="stash-tab" data-id="'+id+'" aria-pressed="'+on+'"><b>'+esc(label)+'</b><small>'+count+'</small></button>';
+  return '<nav class="captabs" aria-label="Filter stash by tab">'+chip('all','All',cap.used,'ok',stashTabFilter==null)+cap.tabs.map(t=>chip(t.tab,'Tab '+t.tab,t.count+'/'+TAB_SIZE,t.level,stashTabFilter===t.tab)).join('')+(cap.noTab?chip(0,'No tab',cap.noTab,'ok',stashTabFilter===0):'')+'</nav>';
+}
 function capacityHtml(items){
   const cap=stashCapacity(items),pct=Math.min(100,Math.round(100*cap.used/cap.capacity));
-  const chip=(id,label,count,level,on)=>'<button type="button" class="captab lv-'+level+(on?' on':'')+'" data-action="stash-tab" data-id="'+id+'" aria-pressed="'+on+'"><b>'+esc(label)+'</b><small>'+count+'</small></button>';
   const warn=cap.level==='ok'?'':'<p class="capwarn">'+(cap.level==='near'?'Nearly full: '+cap.free+' spaces left.':cap.level==='full'?'The stash is full.':'More items are recorded than the stash holds ('+cap.used+' of '+cap.capacity+'). Some may already be salvaged in game.')+' Use Bulk scan to find what is safe to salvage.</p>';
   return '<section class="stashcap lv-'+cap.level+'"><div class="caphead"><strong>Stash space</strong><span>'+esc(capacityLine(cap))+'</span></div><div class="capbar"><i style="width:'+pct+'%"></i></div>'
-    +'<div class="captabs">'+chip('all','All',cap.used,'ok',stashTabFilter==null)+cap.tabs.map(t=>chip(t.tab,'Tab '+t.tab,t.count+'/'+TAB_SIZE,t.level,stashTabFilter===t.tab)).join('')+(cap.noTab?chip(0,'No tab',cap.noTab,'ok',stashTabFilter===0):'')+'</div>'+warn
+    +warn
     +'<p class="muted small">'+STASH_CAPACITY/TAB_SIZE+' tabs of '+TAB_SIZE+' items. Your character’s inventory isn’t counted.'+(cap.noTab?' '+cap.noTab+' item'+(cap.noTab===1?' has':'s have')+' no tab yet: use Select, then Move to tab.':'')+'</p></section>';
+}
+function stashSearchText(item,uses){
+  const use=uses.get(item.id),tri=item.triage||{};
+  return [item.id,tname(item),item.slot,slotNames[item.slot],item.rarity,item.itemPower,item.power?.name,item.power?.value,
+    ...(item.affixes||[]).flatMap(a=>[a.name,a.value,a.unit]),tri.tier,TIER_TAG[tri.tier],tri.score,tri.current,tri.potential,
+    generalOf(item),use?.character?.name,use?.slot,slotNames[use?.slot],use?.score,use?.potential]
+    .filter(value=>value!==null&&value!==undefined&&value!=='').join(' ').toLocaleLowerCase();
 }
 function renderInventory(){
   const scope=selectedStash(),key=stashKey(scope),items=sharedStashItems(state.items,scope);
-  const shown=stashTabFilter==null?items:items.filter(i=>(Number(i.stashTab)||0)===stashTabFilter);
+  const tabItems=stashTabFilter==null?items:items.filter(i=>(Number(i.stashTab)||0)===stashTabFilter);
   const pools=new Map([['eternal',{realm:'eternal'}]]);
   for(const record of [...state.characters,...state.items]){const k=stashKey(record);if(k)pools.set(k,record)}
   if(key)pools.set(key,scope);
   const people=state.characters.filter(c=>stashKey(c)===key);
   const unassigned=state.items.filter(i=>i.location==='stash'&&!stashKey(i));
   const uses=bestUses({items:state.items,characters:people,resolveBuild:c=>build(c),ctxFor:planCtx});
+  const query=stashSearch.trim().toLocaleLowerCase(),shown=query?tabItems.filter(i=>stashSearchText(i,uses).includes(query)):tabItems;
   const options=[...pools].sort(([a],[b])=>a.localeCompare(b)).map(([k,r])=>'<option value="'+esc(k)+'" '+(k===key?'selected':'')+'>'+esc(poolLabel(r))+'</option>').join('');
-  return '<div class="page"><div class="heading"><div><div class="eyebrow">SHARED STORAGE</div><h1>'+esc(poolLabel(scope))+' Stash</h1><p class="lead">Characters share storage by Seasonal or Eternal status. Seasonal storage is kept separate for each season.</p></div><div class="headbtns">'+button('Bulk scan','bulk-scan','','secondary')+button('Scan or Add Item','scan-item','','primary')+'</div></div><div class="headingcontrols"><label class="field"><span class="fieldlabel">Shared stash</span><select id="stashPool">'+options+'</select></label></div><div class="uselabel">Character:</div><div class="personlist">'+(alpha(people).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div>No saved characters in this stash</div>')+'</div><p class="muted">'+items.length+' stored items. All classes can share this stash; equipping still checks class restrictions.</p>'+(unassigned.length?'<div class="notice">'+unassigned.length+' stored items have unassigned character type or season. Set these fields in their item records before they can enter a shared stash.</div>':'')+'<div class="toolbar">'+button('Season Rollover & Withdrawals','open-seasons','','secondary')+button('Season-end merge review','merge-review',scope.realm==='seasonal'?scope.season:'','secondary')+(items.length&&!stashSelect?button('Select items to remove','stash-select','','quiet'):'')+'</div>'+capacityHtml(items)+stashScanSummary(uses,items)+(stashSelect?selectBarHtml(shown):'')+(shown.length>1?stashSortHtml():'')+'<div class="list stashlist'+(stashSelect?' selecting':'')+'">'+(shown.length?sortedStashRowsHtml(shown,uses):'<div class="empty">'+(items.length?'No items recorded in this tab.':'No items in this stash. Scan an item and choose Store to add it here, or use Bulk scan for several at once.')+'</div>')+'</div>'+(unassigned.length?'<section class="sectionbox"><h2>Unassigned storage</h2>'+alpha(unassigned).map(i=>'<div class="row"><strong>'+esc(i.name)+'</strong><div class="rowactions">'+button('Inspect / Assign','item-detail',i.id,'quiet')+flameButton(i.id,{name:i.name})+'</div></div>').join('')+'</section>':'')+removedHtml()+'</div>';
+  return '<div class="page"><div class="heading"><div><div class="eyebrow">SHARED STORAGE</div><h1>'+esc(poolLabel(scope))+' Stash</h1><p class="lead">Characters share storage by Seasonal or Eternal status. Seasonal storage is kept separate for each season.</p></div><div class="headbtns">'+button('Bulk scan','bulk-scan','','secondary')+button('Scan or Add Item','scan-item','','primary')+'</div></div><div class="headingcontrols"><label class="field"><span class="fieldlabel">Shared stash</span><select id="stashPool">'+options+'</select></label></div><div class="uselabel">Character:</div><div class="personlist">'+(alpha(people).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div>No saved characters in this stash</div>')+'</div><p class="muted">'+items.length+' stored items. All classes can share this stash; equipping still checks class restrictions.</p>'+(unassigned.length?'<div class="notice">'+unassigned.length+' stored items have unassigned character type or season. Set these fields in their item records before they can enter a shared stash.</div>':'')+'<div class="toolbar">'+button('Season Rollover & Withdrawals','open-seasons','','secondary')+button('Season-end merge review','merge-review',scope.realm==='seasonal'?scope.season:'','secondary')+(items.length&&!stashSelect?button('Select items to remove','stash-select','','quiet'):'')+'</div>'+capacityHtml(items)+stashScanSummary(uses,items)+'<div class="stashbrowse">'+capacityTabsHtml(items)+'<div class="stashfilterrow"><label class="stashsearch"><span class="fieldlabel">Find items</span><input id="stashSearch" class="search" type="search" placeholder="Name, affix, rarity, score" value="'+esc(stashSearch)+'" aria-label="Search stash item names, affixes, rarity, and scores" autocomplete="off"></label>'+(tabItems.length>1?stashSortHtml():'')+'</div><small class="stashmatchcount" aria-live="polite">'+shown.length+' of '+tabItems.length+' items shown</small>'+(stashSelect?selectBarHtml(shown):'')+'</div><div class="list stashlist'+(stashSelect?' selecting':'')+'">'+(shown.length?sortedStashRowsHtml(shown,uses):'<div class="empty">'+(query?'No items match this search in the selected tab.':items.length?'No items recorded in this tab.':'No items in this stash. Scan an item and choose Store to add it here, or use Bulk scan for several at once.')+'</div>')+'</div>'+(unassigned.length?'<section class="sectionbox"><h2>Unassigned storage</h2>'+alpha(unassigned).map(i=>'<div class="row"><strong>'+esc(i.name)+'</strong><div class="rowactions">'+button('Inspect / Assign','item-detail',i.id,'quiet')+flameButton(i.id,{name:i.name})+'</div></div>').join('')+'</section>':'')+removedHtml()+'</div>';
 }
 const setupLabels={gear:'Equipment & Talisman',skills:'Skills',paragon:'Paragon',mercenaries:'Mercenaries',warplans:'War Plans',primeEvilPowers:'Prime Evil Powers'};
 let progressionBuildId=null,progressionVariantId=null;
@@ -1484,10 +1498,52 @@ function buildEditor(id=null,variantId=null){
 }
 function itemEditor(id){
   const item=state.items.find(x=>x.id===id);if(!item)return;
-  openModal('Edit Item',item.slot.toUpperCase(),'<form id="itemForm">'+field('Item name','name',item.name)+(item.location!=='equipped'?select('Shared stash type','realm',[{value:'',label:'Unassigned'},{value:'seasonal',label:'Seasonal'},{value:'eternal',label:'Eternal'}],item.realm||'')+field('Season (Seasonal stash only)','season',item.season||''):'')+field('Item power','itemPower',item.itemPower??'','number')+field('Aspect / unique power','powerName',item.power?.name||'')+field('Power value','powerValue',item.power?.value??'','number')+'<label class="field"><span><input type="checkbox" name="seasonalOnly" '+(item.seasonalOnly?'checked':'')+'> Season-only item (cannot transfer to Eternal)</span></label><label class="field"><span class="fieldlabel">Affixes (one per line: name | value | min | max)</span><textarea name="affixes">'+esc((item.affixes||[]).map(a=>[a.name,a.value??'',a.min??'',a.max??''].join(' | ')).join('\n'))+'</textarea></label>'+select('Enchanted affix (only this one can be enchanted again)','enchanted',[{value:'__auto',label:enchantedAffix(item)?'Keep: '+enchantedAffix(item).a.name:'Work it out from my edit'},{value:'',label:'None'},...enchantable(item).map(({a})=>({value:a.name,label:a.name}))],'__auto')+'<p class="muted small">Tempered, Greater and enchanted marks stay on lines you keep. To record an enchant, temper or reroll with its range, use <em>Done? Record it</em> on the crafting plan.</p><div class="toolbar" style="margin-top:15px"><button type="submit" class="primary">Save Item</button></div></form>');
-  $('itemForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),before=structuredClone(item);item.name=String(f.get('name')).trim();item.seasonalOnly=f.has('seasonalOnly');if(item.seasonalOnly)item.transferEligibility='blocked';if(item.location!=='equipped'){item.realm=String(f.get('realm'))||null;item.season=item.realm==='eternal'?null:String(f.get('season')).trim()||null}item.itemPower=Number(f.get('itemPower'))||null;item.power={...(item.power||{}),name:String(f.get('powerName')),value:Number(f.get('powerValue'))||null};const pick=String(f.get('enchanted'));const merged=mergeEditedAffixes(item.affixes,parseAffixLines(String(f.get('affixes'))),{enchantedName:pick==='__auto'?undefined:pick});item.affixes=merged.affixes;if(pick==='__auto'&&enchantedAffix(before)&&!item.affixes.some(a=>a.enchanted)){const lost=enchantedAffix(before).a;const same=item.affixes.find(a=>affixNameMatch(a.name,lost.name));if(same)same.enchanted=true}item.manualEditedAt=new Date().toISOString();if(merged.guessedEnchant)setTimeout(()=>toast(merged.guessedEnchant+' marked as the enchanted affix (you replaced one affix). Change it in Edit item details.'),50);state.history.push({id:crypto.randomUUID(),at:new Date().toISOString(),type:'item_edited',itemId:id,characterId:item.ownerCharacterId,before,after:structuredClone(item)});await save();closeModal();render()};
+  const enchanted=enchantedAffix(item);
+  openModal('Edit Item',item.slot.toUpperCase(),'<form id="itemForm" class="itemform" autocomplete="off">'
+    +'<section class="itemform-section"><h3>Item identity</h3><div class="fieldrow">'+field('Item name','name',item.name)+decimalField('Item power','itemPower',item.itemPower??'')+'</div>'
+    +(item.location!=='equipped'?'<div class="fieldrow">'+select('Shared stash type','realm',[{value:'',label:'Unassigned'},{value:'seasonal',label:'Seasonal'},{value:'eternal',label:'Eternal'}],item.realm||'')+field('Season (Seasonal stash only)','season',item.season||'')+'</div>':'')
+    +'<label class="checkfield"><input type="checkbox" name="seasonalOnly" '+(item.seasonalOnly?'checked':'')+'> <span>Season-only item (cannot transfer to Eternal)</span></label></section>'
+    +'<section class="itemform-section"><h3>Affixes</h3><p class="muted small">Edit values, roll ranges, type, and Greater Affix marks. Existing crafting marks are retained when their line is unchanged.</p><div class="tablewrap"><table class="affixedit"><thead><tr><th scope="col">Affix</th><th scope="col">Value</th><th scope="col">Unit</th><th scope="col">Range</th><th scope="col">Type</th><th scope="col">Greater Affix</th><th scope="col"></th></tr></thead><tbody id="itemAffixRows"></tbody></table></div><button type="button" class="secondary" id="addItemAffix">+ Add affix</button></section>'
+    +'<section class="itemform-section"><h3>Power</h3><div class="fieldrow">'+field('Aspect / unique power','powerName',item.power?.name||'')+decimalField('Power value','powerValue',item.power?.value??'')+decimalField('Power range minimum','powerMin',item.power?.min??'')+decimalField('Power range maximum','powerMax',item.power?.max??'')+'</div>'
+    +select('Enchanted affix (only this one can be enchanted again)','enchanted',[{value:'__auto',label:enchanted?'Keep: '+enchanted.a.name:'Work it out from my edit'},{value:'',label:'None'},...enchantable(item).map(({a})=>({value:a.name,label:a.name}))],'__auto')
+    +'<p class="muted small">Use the crafting plan’s “Done? Record it” action to record an enchant, temper, or reroll with its range.</p></section>'
+    +'<div class="toolbar sticky formactions"><button type="button" class="quiet" id="cancelItemEdit">Cancel</button><button type="submit" class="primary">Save Item</button></div></form>');
+  $('modal').classList.add('wide');
+  const form=$('itemForm'),tbody=$('itemAffixRows');
+  const readAffixDraft=()=>[...tbody.querySelectorAll('[data-affix-row]')].map(row=>{
+    const get=key=>row.querySelector('[data-f="'+key+'"]');
+    return {name:get('name').value,value:get('value').value,unit:get('unit').value,min:get('min').value,max:get('max').value,kind:get('kind').value,greaterAffix:get('ga').checked};
+  });
+  const renderAffixes=rows=>{
+    tbody.innerHTML=rows.map((affix,index)=>affixRowHtml(affix,index,{editableFixed:true,removableFixed:true})).join('');
+    tbody.querySelectorAll('[data-remove-affix]').forEach(button=>button.onclick=()=>{
+      const current=readAffixDraft();current.splice(Number(button.dataset.removeAffix),1);renderAffixes(current);
+    });
+  };
+  renderAffixes(item.affixes||[]);
+  $('addItemAffix').onclick=()=>{const rows=readAffixDraft();rows.push({name:'',value:'',unit:'flat',min:'',max:'',kind:'base'});renderAffixes(rows);tbody.querySelector('[data-affix-row]:last-child [data-f="name"]')?.focus()};
+  $('cancelItemEdit').onclick=()=>itemDetail(id);
+  form.addEventListener('input',event=>{if(event.target.matches('[data-numeric], [name="name"], [data-f="name"]')){event.target.classList.remove('invalid');event.target.removeAttribute('aria-invalid')}});
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    const name=form.elements.name;
+    if(!name.value.trim()){markInvalid(name,'Enter an item name.');return}
+    if(!validateNumericFields(form))return;
+    const fields=new FormData(form),before=structuredClone(item),draft=readAffixDraft();
+    const numbers=raw=>String(raw??'').trim()===''?null:Number(String(raw).trim().replace(/,/g,''));
+    const lines=draft.map(affix=>({...affix,name:affix.name.trim(),value:numbers(affix.value),min:numbers(affix.min),max:numbers(affix.max)})).filter(affix=>affix.name);
+    item.name=name.value.trim();item.seasonalOnly=fields.has('seasonalOnly');if(item.seasonalOnly)item.transferEligibility='blocked';
+    if(item.location!=='equipped'){item.realm=String(fields.get('realm'))||null;item.season=item.realm==='eternal'?null:String(fields.get('season')).trim()||null}
+    item.itemPower=numbers(String(fields.get('itemPower')??''));item.power={...(item.power||{}),name:String(fields.get('powerName')||''),value:numbers(String(fields.get('powerValue')??'')),min:numbers(String(fields.get('powerMin')??'')),max:numbers(String(fields.get('powerMax')??''))};
+    const pick=String(fields.get('enchanted')),merged=mergeEditedAffixes(item.affixes,lines,{enchantedName:pick==='__auto'?undefined:pick});
+    item.affixes=merged.affixes.map((affix,index)=>({...affix,unit:lines[index].unit,kind:lines[index].kind,greaterAffix:lines[index].greaterAffix}));
+    if(pick==='__auto'&&enchantedAffix(before)&&!item.affixes.some(affix=>affix.enchanted)){const lost=enchantedAffix(before).a,same=item.affixes.find(affix=>affixNameMatch(affix.name,lost.name));if(same)same.enchanted=true}
+    item.manualEditedAt=new Date().toISOString();
+    if(merged.guessedEnchant)setTimeout(()=>toast(merged.guessedEnchant+' marked as the enchanted affix (you replaced one affix). Change it in Edit item details.'),50);
+    state.history.push({id:crypto.randomUUID(),at:new Date().toISOString(),type:'item_edited',itemId:id,characterId:item.ownerCharacterId,before,after:structuredClone(item)});
+    await save();closeModal();render();
+  };
 }
-function parseAffixLines(text){return text.split(/\n/).map(line=>line.split('|').map(x=>x.trim())).filter(a=>a[0]).map(([name,value,min,max])=>({name,value:value===''?null:Number(value),min:min===''?null:Number(min),max:max===''?null:Number(max),kind:'unknown',sourceStatus:'manual correction'}))}
 async function readAsDataURL(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.readAsDataURL(file)})}
 async function sha256(file){const bytes=await file.arrayBuffer();const hash=await crypto.subtle.digest('SHA-256',bytes);return [...new Uint8Array(hash)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const isRing=slot=>/^ring[12]$/.test(slot||'');
@@ -1638,6 +1694,34 @@ function setAspectHtml(it,character,{compact=false}={}){
   return '<div class="setaspect '+cls+'"><div class="sahead"><span class="sastar">★</span> <strong>Talisman set aspect</strong><span class="satag">'+tag+'</span></div><p class="saline">'+esc(sa.name||sa.description)+esc(val)+(sa.min!=null&&sa.max!=null?' <small>['+esc(sa.min)+' – '+esc(sa.max)+']</small>':'')+'</p><p class="small">'+esc(st.text)+(st.active?'':' Not counted in grades, fit or upgrade checks.')+'</p></div>';
 }
 const scanUnits=[{value:'flat',label:'—'},{value:'%',label:'%'},{value:'%[x]',label:'%[x]'}];
+function markInvalid(input,message){
+  input.classList.add('invalid');input.setAttribute('aria-invalid','true');input.focus();toast(message);
+}
+function validateNumericFields(form){
+  for(const input of form.querySelectorAll('[data-numeric]')){
+    const raw=input.value.trim();
+    if(raw!==''&&!Number.isFinite(Number(raw.replace(/,/g,'')))){
+      markInvalid(input,'Enter a valid number for '+(input.getAttribute('aria-label')||input.name||'this field')+'.');return false;
+    }
+  }
+  for(const row of form.querySelectorAll('[data-affix-row]')){
+    const name=row.querySelector('[data-f="name"]'),value=row.querySelector('[data-f="value"]'),min=row.querySelector('[data-f="min"]'),max=row.querySelector('[data-f="max"]'),unit=row.querySelector('[data-f="unit"]'),kind=row.querySelector('[data-f="kind"]'),ga=row.querySelector('[data-f="ga"]');
+    if(!row.dataset.fixed&&!name.value.trim()&&([value,min,max].some(input=>input.value.trim())||unit.value!=='flat'||kind.value!=='base'||ga.checked)){
+      markInvalid(name,'Enter an affix name before saving its values.');return false;
+    }
+  }
+  const ranges=[...form.querySelectorAll('[data-affix-row]')].map(row=>[row.querySelector('[data-f="min"]'),row.querySelector('[data-f="max"]')]);
+  for(const [lowName,highName] of [['powerMin','powerMax'],['setAspectMin','setAspectMax']]){
+    const low=form.elements[lowName],high=form.elements[highName];
+    if(low&&high)ranges.push([low,high]);
+  }
+  for(const [low,high] of ranges){
+    if(low?.value.trim()&&high?.value.trim()&&Number(low.value.replace(/,/g,''))>Number(high.value.replace(/,/g,''))){
+      markInvalid(high,'Range maximum must be greater than or equal to its minimum.');return false;
+    }
+  }
+  return true;
+}
 function scanStep(step,title,html){
   openModal(title,(scan?.bulkId?'BULK SCAN · CHECK'+bulkPosition():'SCAN ITEM · STEP '+step+' OF 3'+(scan?.batch?.total>1?' · PHOTO '+scan.batch.index+' OF '+scan.batch.total:'')),html);
   const m=$('modal');m.classList.add('wide');m.scrollTop=0;
@@ -1866,8 +1950,9 @@ function catalogBadge(it){
   return '<p class="catalogbadge">✓ Game item: <strong>'+esc(m.name)+'</strong> · '+esc(it.rarity)+' '+esc(it.itemType||'')+' · '+(m.fixed.length?m.fixed.length+' fixed affix'+(m.fixed.length>1?'es':'')+' + ':'')+random+' random'+(m.lootSource?' · '+(m.lootSource==='world'?'world drop':esc(m.lootSource)+' loot table'):'')+(m.score!=null&&m.score<1?' <small>(name matched '+Math.round(m.score*100)+'%)</small>':'')+'</p>';
 }
 function scanTarget(slot){const c=char(),b=build(c);return {c,b,target:b?.slots?.[targetSlot(b,slot)]||null}}
-function affixRowHtml(a,i){
-  return '<tr data-affix-row="'+i+'"'+(a.fixed?' data-fixed="1" class="fixedaffix"':'')+'><td><input data-f="name" value="'+esc(a.name||'')+'" aria-label="Affix name"'+(a.fixed?' readonly title="Fixed affix of this item"':'')+'>'+(a.fixed?'<small class="fixedtag">fixed</small>':a.snappedFrom?'<small class="muted">read as “'+esc(a.snappedFrom)+'”</small>':'')+(a.check?'<small class="checkflag">⚠ check: '+esc(a.check)+'</small>':'')+'</td><td><input data-f="value" inputmode="decimal" value="'+esc(a.value??'')+'" aria-label="Value" placeholder="value"></td><td><select data-f="unit" aria-label="Unit">'+scanUnits.map(u=>'<option value="'+u.value+'"'+(u.value===(a.unit||'flat')?' selected':'')+'>'+u.label+'</option>').join('')+'</select></td><td class="range"><input data-f="min" inputmode="decimal" value="'+esc(a.min??'')+'" aria-label="Range minimum" placeholder="min"><span>–</span><input data-f="max" inputmode="decimal" value="'+esc(a.max??'')+'" aria-label="Range maximum" placeholder="max"></td><td><select data-f="kind" aria-label="Affix type">'+scanKinds.map(k=>'<option value="'+k.value+'"'+(k.value===(a.kind||'base')?' selected':'')+'>'+k.label+'</option>').join('')+'</select>'+(a.kindGuess?'<small class="muted">guess</small>':'')+'</td><td class="center"><input type="checkbox" data-f="ga"'+(a.greaterAffix?' checked':'')+' aria-label="Greater Affix"></td><td>'+(a.fixed?'':'<button type="button" class="quiet small" data-remove-affix="'+i+'" aria-label="Remove affix">✕</button>')+'</td></tr>';
+function affixRowHtml(a,i,{editableFixed=false,removableFixed=false}={}){
+  const kinds=scanKinds.some(kind=>kind.value===(a.kind||'base'))?scanKinds:[{value:a.kind,label:(a.kind||'Unknown')+' (existing)'},...scanKinds];
+  return '<tr data-affix-row="'+i+'"'+(a.fixed?' data-fixed="1" class="fixedaffix"':'')+'><td><input data-f="name" value="'+esc(a.name||'')+'" aria-label="Affix name"'+(a.fixed&&!editableFixed?' readonly title="Fixed affix of this item"':'')+'>'+(a.fixed?'<small class="fixedtag">fixed</small>':a.snappedFrom?'<small class="muted">read as “'+esc(a.snappedFrom)+'”</small>':'')+(a.check?'<small class="checkflag">⚠ check: '+esc(a.check)+'</small>':'')+'</td><td data-label="Value"><input data-f="value" data-numeric inputmode="decimal" value="'+esc(a.value??'')+'" aria-label="Value" placeholder="value"></td><td data-label="Unit"><select data-f="unit" aria-label="Unit">'+scanUnits.map(u=>'<option value="'+u.value+'"'+(u.value===(a.unit||'flat')?' selected':'')+'>'+u.label+'</option>').join('')+'</select></td><td class="range" data-label="Roll range"><input data-f="min" data-numeric inputmode="decimal" value="'+esc(a.min??'')+'" aria-label="Range minimum" placeholder="min"><span>–</span><input data-f="max" data-numeric inputmode="decimal" value="'+esc(a.max??'')+'" aria-label="Range maximum" placeholder="max"></td><td data-label="Affix type"><select data-f="kind" aria-label="Affix type">'+kinds.map(k=>'<option value="'+esc(k.value)+'"'+(k.value===(a.kind||'base')?' selected':'')+'>'+esc(k.label)+'</option>').join('')+'</select>'+(a.kindGuess?'<small class="muted">guess</small>':'')+'</td><td class="center" data-label="Greater Affix"><label class="affixga"><input type="checkbox" data-f="ga"'+(a.greaterAffix?' checked':'')+' aria-label="Greater Affix"></label></td><td data-label="Actions">'+(!a.fixed||removableFixed?'<button type="button" class="quiet small" data-remove-affix="'+i+'" aria-label="Remove affix">✕</button>':'')+'</td></tr>';
 }
 function affixCountHtml(it){
   const rolled=(it.affixes||[]).filter(a=>!notRolled(a)).length,fixed=(it.affixes||[]).filter(a=>a.fixed&&a.kind!=='implicit').length;
@@ -1948,15 +2033,15 @@ function setAspectFormHtml(it){
   const tones=[{value:'',label:'Not read'},{value:'grey',label:'Grey (equipped before)'},{value:'green',label:'Green (never equipped)'},{value:'gold',label:'Gold (active)'}];
   return '<h3>Aspect 1 · Talisman set aspect</h3><p class="muted small">Horadric items always have two aspects, each behind a gold star. This one isn’t an affix: it only works while enough of the set’s Charms are equipped, and its text turns gold. The colour you pick here settles it.</p>'
     +'<label class="field"><span class="fieldlabel">Set aspect</span><input name="setAspectName" value="'+esc(sa.name||'')+'" placeholder="Set name: bonus" aria-label="Talisman set aspect"></label>'
-    +'<div class="fieldrow">'+field('Value','setAspectValue',sa.value??'')+field('Range min','setAspectMin',sa.min??'')+field('Range max','setAspectMax',sa.max??'')+select('Text colour','setAspectTone',tones,sa.tone||'')+'</div>'
+    +'<div class="fieldrow">'+decimalField('Value','setAspectValue',sa.value??'')+decimalField('Range min','setAspectMin',sa.min??'')+decimalField('Range max','setAspectMax',sa.max??'')+select('Text colour','setAspectTone',tones,sa.tone||'')+'</div>'
     +(st?'<p class="setaspectnote small '+(st.active?'sa-active':'sa-inactive')+'">'+esc(st.text)+'</p>':'');
 }
-function readVerifyForm(){
+function readVerifyForm({preserveEmpty=false}={}){
   const f=$('verifyForm');if(!f)return;
-  const val=n=>f.elements[n]?.value?.trim()??'',numOrNull=v=>{const n=Number(String(v).replace(/,/g,''));return v===''||!Number.isFinite(n)?null:n};
+  const val=n=>f.elements[n]?.value?.trim()??'',numOrNull=v=>{const raw=String(v??'').trim();if(raw==='')return null;const n=Number(raw.replace(/,/g,''));return Number.isFinite(n)?n:raw};
   const it=scan.item;
   it.name=val('name');it.slot=val('slot');it.rarity=val('rarity');it.itemType=val('itemType')||null;it.itemPower=numOrNull(val('itemPower'));
-  it.affixes=[...f.querySelectorAll('[data-affix-row]')].map(row=>{const g=k=>row.querySelector('[data-f="'+k+'"]');return {name:g('name').value.trim(),value:numOrNull(g('value').value.trim()),unit:g('unit').value,min:numOrNull(g('min').value.trim()),max:numOrNull(g('max').value.trim()),kind:g('kind').value,greaterAffix:g('ga').checked,...(row.dataset.fixed?{fixed:true}:{})}}).filter(a=>a.name||a.fixed);
+  it.affixes=[...f.querySelectorAll('[data-affix-row]')].map(row=>{const g=k=>row.querySelector('[data-f="'+k+'"]');return {name:g('name').value.trim(),value:numOrNull(g('value').value.trim()),unit:g('unit').value,min:numOrNull(g('min').value.trim()),max:numOrNull(g('max').value.trim()),kind:g('kind').value,greaterAffix:g('ga').checked,...(row.dataset.fixed?{fixed:true}:{})}}).filter(a=>preserveEmpty||a.name||a.fixed);
   if(it.catalogMatch&&it.name!==it.catalogMatch.name){delete it.catalogMatch;delete it.catalogKey;it.affixes=it.affixes.filter(a=>!a.fixed||a.value!=null);for(const a of it.affixes)delete a.fixed}
   const description=val('powerDescription'),choice=val('powerChoice');
   it.power=description||choice?{name:choice==='other'||!choice?(/unique|mythic/i.test(it.rarity)?it.name:null):choice,description,value:numOrNull(val('powerValue')),min:numOrNull(val('powerMin')),max:numOrNull(val('powerMax')),unit:it.power?.unit||null}:null;
@@ -1981,25 +2066,26 @@ function scanVerify(){
   const image=scan.cropData||scan.imageData;
   const skipped=scan.ocr?.tooltip?.skipped||[];
   scanStep(2,'Verify the item','<div class="scanlayout"><div class="scanimage">'+(image?'<img id="scanImg" src="'+esc(image)+'" alt="Scanned item">'+(scan.cropData?'<button type="button" class="quiet small" id="toggleCrop">Show full image</button>':''):'<div class="empty">'+(scan.manual?'Manual entry':'No image (pasted text)')+'</div>')+(skipped.length?'<details class="ignored"><summary>Ignored text ('+skipped.length+')</summary><ul>'+skipped.map(s=>'<li><span>'+esc(s.text)+'</span><small>'+esc(s.reason)+'</small></li>').join('')+'</ul></details>':'')+'</div>'
-    +'<form id="verifyForm" class="scanfields" autocomplete="off"><p class="muted">'+(scan.manual?'Pick the item from the list, then enter the numbers from the game.':'Check each value against the image. Mark tempered and Greater Affixes; the tooltip text alone can’t show them.')+'</p>'+engineNote()+catalogBadge(it)+'<div class="fieldrow">'+field('Item name','name',it.name)+select('Slot','slot',Object.keys(slotNames).map(s=>({value:s,label:slotNames[s]})),it.slot)+'</div><div class="fieldrow">'+select('Rarity','rarity',['Unknown','Legendary','Unique','Mythic','Set','Rare','Magic'],it.rarity||'Unknown')+(itemCatalog&&typesForSlot(itemCatalog,it.slot).length?select('Item type','itemType',[{value:'',label:'Choose…'},...[...new Set([...typesForSlot(itemCatalog,it.slot).map(t=>t.typeName),...(it.itemType?[it.itemType]:[])])].map(t=>({value:t,label:t}))],it.itemType||''):field('Item type','itemType',it.itemType||''))+field('Item power','itemPower',it.itemPower??'','number')+'</div>'
-    +'<h3>Affixes</h3>'+affixCountHtml(it)+affixPoolNote(it)+'<div class="tablewrap"><table class="affixedit"><thead><tr><th>Affix</th><th>Value</th><th>Unit</th><th>Range</th><th>Type</th><th title="Greater Affix">GA</th><th></th></tr></thead><tbody>'+(it.affixes||[]).map(affixRowHtml).join('')+'</tbody></table></div><button type="button" class="secondary small" id="addAffix">+ Add affix</button>'
-    +setAspectFormHtml(it)
-    +'<h3>'+(it.horadric||it.setAspect?'Aspect 2 · Legendary aspect':'Aspect / unique power')+'</h3>'+select('This power is','powerChoice',powerOptions,powerChoice)+'<label class="field"><span class="fieldlabel">Power text</span><textarea name="powerDescription" rows="3">'+esc(it.power?.description||'')+'</textarea></label><div class="fieldrow">'+field('Value','powerValue',it.power?.value??'')+field('Range min','powerMin',it.power?.min??'')+field('Range max','powerMax',it.power?.max??'')+'</div>'
+    +'<form id="verifyForm" class="scanfields itemform" autocomplete="off"><section class="itemform-section"><h3>Item identity</h3><p class="muted small">'+(scan.manual?'Pick the item from the list, then enter the numbers from the game.':'Check each value against the image. Mark tempered and Greater Affixes; the tooltip text alone can’t show them.')+'</p>'+engineNote()+catalogBadge(it)+'<div class="fieldrow">'+field('Item name','name',it.name)+select('Slot','slot',Object.keys(slotNames).map(s=>({value:s,label:slotNames[s]})),it.slot)+'</div><div class="fieldrow">'+select('Rarity','rarity',['Unknown','Legendary','Unique','Mythic','Set','Rare','Magic'],it.rarity||'Unknown')+(itemCatalog&&typesForSlot(itemCatalog,it.slot).length?select('Item type','itemType',[{value:'',label:'Choose…'},...[...new Set([...typesForSlot(itemCatalog,it.slot).map(t=>t.typeName),...(it.itemType?[it.itemType]:[])])].map(t=>({value:t,label:t}))],it.itemType||''):field('Item type','itemType',it.itemType||''))+decimalField('Item power','itemPower',it.itemPower??'')+'</div></section>'
+    +'<section class="itemform-section"><h3>Affixes</h3>'+affixCountHtml(it)+affixPoolNote(it)+'<div class="tablewrap"><table class="affixedit"><thead><tr><th scope="col">Affix</th><th scope="col">Value</th><th scope="col">Unit</th><th scope="col">Range</th><th scope="col">Type</th><th scope="col" title="Greater Affix">Greater Affix</th><th scope="col"></th></tr></thead><tbody>'+(it.affixes||[]).map(affixRowHtml).join('')+'</tbody></table></div><button type="button" class="secondary" id="addAffix">+ Add affix</button></section>'
+    +(it.setAspect||it.horadric?'<section class="itemform-section">'+setAspectFormHtml(it)+'</section>':'')
+    +'<section class="itemform-section"><h3>'+(it.horadric||it.setAspect?'Aspect 2 · Legendary aspect':'Aspect / unique power')+'</h3>'+select('This power is','powerChoice',powerOptions,powerChoice)+'<label class="field"><span class="fieldlabel">Power text</span><textarea name="powerDescription" rows="3">'+esc(it.power?.description||'')+'</textarea></label><div class="fieldrow">'+decimalField('Value','powerValue',it.power?.value??'')+decimalField('Range min','powerMin',it.power?.min??'')+decimalField('Range max','powerMax',it.power?.max??'')+'</div>'
     +((it.extraPowers||[]).length?'<div class="sectionbox small"><strong>Second aspect read</strong>'+it.extraPowers.map(p=>'<p>'+esc(p.description)+'</p>').join('')+'</div>':'')
-    +(!it.setAspect&&/^legendary$/i.test(it.rarity||'')?'<button type="button" class="secondary small" id="addSetAspect">+ Horadric item: add its Talisman set aspect</button>':'')
-    +field('Sockets (comma separated)','sockets',(it.sockets||[]).map(s=>s.name).join(', '))
+    +(!it.setAspect&&/^legendary$/i.test(it.rarity||'')?'<button type="button" class="secondary" id="addSetAspect">+ Horadric item: add its Talisman set aspect</button>':'')+'</section>'
+    +'<section class="itemform-section"><h3>Other details</h3>'+field('Sockets (comma separated)','sockets',(it.sockets||[]).map(s=>s.name).join(', '))+'</section>'
     +'<div class="toolbar sticky"><button type="button" class="quiet" id="scanBack">Back</button><button type="submit" class="primary">'+(scan.bulkId?'Confirm':'Confirm &amp; grade')+'</button></div></form></div>');
   const f=$('verifyForm');
+  f.addEventListener('input',event=>{if(event.target.matches('[data-numeric], [name="name"], [data-f="name"]')){event.target.classList.remove('invalid');event.target.removeAttribute('aria-invalid')}});
   $('scanBack').onclick=scan.bulkId?bulkCheck:scanDialog;
   if($('toggleCrop'))$('toggleCrop').onclick=()=>{const full=$('scanImg').src===scan.imageData;$('scanImg').src=full?scan.cropData:scan.imageData;$('toggleCrop').textContent=full?'Show full image':'Show item only'};
-  if($('addSetAspect'))$('addSetAspect').onclick=()=>{readVerifyForm();scan.item.horadric=true;scan.item.setAspect={set:'',stat:'',name:'',value:null,min:null,max:null,tone:null};scanVerify();setTimeout(()=>f.elements.setAspectName?.focus(),0)};
+  if($('addSetAspect'))$('addSetAspect').onclick=()=>{readVerifyForm({preserveEmpty:true});scan.item.horadric=true;scan.item.setAspect={set:'',stat:'',name:'',value:null,min:null,max:null,tone:null};scanVerify();setTimeout(()=>f.elements.setAspectName?.focus(),0)};
   if(f.elements.setAspectName&&itemCatalog)attachPicker(f.elements.setAspectName,{search:q=>filterChoices(setAspectChoices(itemCatalog,scanTypeKey(scan.item),scanClassIndex()),q).map(value=>({value})),strict:false});
-  $('addAffix').onclick=()=>{readVerifyForm();scan.item.affixes.push({name:'',value:null,unit:'flat',kind:'base'});scanVerify();setTimeout(()=>{const rows=document.querySelectorAll('[data-affix-row] [data-f="name"]');rows[rows.length-1]?.focus()},0)};
-  f.querySelectorAll('[data-remove-affix]').forEach(b=>b.onclick=()=>{readVerifyForm();scan.item.affixes.splice(Number(b.dataset.removeAffix),1);scanVerify()});
-  f.elements.slot.onchange=()=>{readVerifyForm();scanVerify()};
+  $('addAffix').onclick=()=>{readVerifyForm({preserveEmpty:true});scan.item.affixes.push({name:'',value:null,unit:'flat',kind:'base'});scanVerify();setTimeout(()=>{const rows=document.querySelectorAll('[data-affix-row] [data-f="name"]');rows[rows.length-1]?.focus()},0)};
+  f.querySelectorAll('[data-remove-affix]').forEach(b=>b.onclick=()=>{readVerifyForm({preserveEmpty:true});scan.item.affixes.splice(Number(b.dataset.removeAffix),1);scanVerify()});
+  f.elements.slot.onchange=()=>{readVerifyForm({preserveEmpty:true});scanVerify()};
   // A new rarity changes what can be looked up: try the item list again for a unique, else just redraw the note
-  f.elements.rarity.onchange=()=>{readVerifyForm();if(!scan.item.catalogMatch&&catalogRarity(scan.item.rarity))scan.item=withCatalog(scan.item);scanVerify()};
-  if(f.elements.itemType?.tagName==='SELECT')f.elements.itemType.onchange=()=>{readVerifyForm();scanVerify()};
+  f.elements.rarity.onchange=()=>{readVerifyForm({preserveEmpty:true});if(!scan.item.catalogMatch&&catalogRarity(scan.item.rarity))scan.item=withCatalog(scan.item);scanVerify()};
+  if(f.elements.itemType?.tagName==='SELECT')f.elements.itemType.onchange=()=>{readVerifyForm({preserveEmpty:true});scanVerify()};
   const nameInput=f.elements.name,ci=scanClassIndex();
   if(itemCatalog)attachPicker(nameInput,{search:q=>searchItems(itemCatalog,q,{classIndex:ci,slot:scan.item.slot,limit:25}).map(i=>({value:i.name,note:i.rarity+' '+i.typeName+(i.offClass?' · '+i.offClass+' only':'')})),strict:false});
   // Affix names: a searchable list of the affixes this item type can roll (tempers: any affix for the class)
@@ -2010,12 +2096,12 @@ function scanVerify(){
   nameInput.addEventListener('change',()=>{
     if(!itemCatalog)return;
     const entry=matchItemName(itemCatalog,nameInput.value,{classIndex:ci,slot:scan.item.slot,itemType:scan.item.itemType,rarity:f.elements.rarity?.value,threshold:0.9});
-    readVerifyForm();
+    readVerifyForm({preserveEmpty:true});
     if(entry&&entry.key!==scan.item.catalogMatch?.key){scan.item=applyCatalogItem(scan.item,entry,itemCatalog,{classIndex:ci});scanVerify();setTimeout(()=>document.querySelector('[data-affix-row] [data-f="value"]')?.focus(),0)}
     else if(!entry&&scan.item.catalogMatch===undefined)scanVerify();
   });
   if($('affixCount'))$('affixCount').onchange=()=>{
-    readVerifyForm();
+    readVerifyForm({preserveEmpty:true});
     const want=Number($('affixCount').value),rows=scan.item.affixes,isRolled=a=>!notRolled(a);
     let have=rows.filter(isRolled).length;
     while(have<want){const at=rows.reduce((last,a,i)=>isRolled(a)?i:last,-1)+1;rows.splice(at,0,{name:'',value:null,unit:'flat',kind:'base'});have++}
@@ -2034,8 +2120,12 @@ function scanVerify(){
       if(canon){input.value=canon;input.classList.remove('invalid')}
       else if(strict){input.classList.add('invalid');bad??=input}
     });
-    if(bad){bad.focus();toast('“'+bad.value+'” isn’t an affix this '+(scan.item.itemType||'item')+' can roll. Pick one from the list.');return}
-    readVerifyForm();if(!scan.item.name){toast('Enter the item name');return}if(scan.bulkId)bulkConfirmed();else scanGrade();
+    if(bad){markInvalid(bad,'“'+bad.value+'” isn’t an affix this '+(scan.item.itemType||'item')+' can roll. Pick one from the list.');return}
+    const nameInput=f.elements.name;
+    if(!nameInput.value.trim()){markInvalid(nameInput,'Enter the item name.');return}
+    if(!validateNumericFields(f))return;
+    readVerifyForm();
+    if(scan.bulkId)bulkConfirmed();else scanGrade();
   };
 }
 const scoreBand=s=>s==null?'unknown':s>=80?'a3':s>=60?'a2':s>=40?'a1':'a0';
@@ -2791,7 +2881,10 @@ document.addEventListener('click',async event=>{
     else if(action==='scan-item')scanDialog();
     else if(action==='bulk-scan')bulkDialog();
     else if(action==='stash-sort-dir'){setStashSort({key:stashSort.key,dir:stashSort.dir==='asc'?'desc':'asc'})}
-    else if(action==='stash-tab'){stashTabFilter=id==='all'?null:Number(id);render()}
+    else if(action==='stash-tab'){
+      stashTabFilter=id==='all'?null:Number(id);render();
+      requestAnimationFrame(()=>document.querySelector('.captab.on')?.scrollIntoView({block:'nearest',inline:'nearest'}));
+    }
     else if(action==='rescan-item')scanDialog(id);
     else if(action==='craft-step'){const [iid,ix]=id.split('|');craftRecordDialog(iid,Number(ix))}
     else if(action==='mark-enchanted')markEnchantedDialog(id);
@@ -2845,7 +2938,7 @@ $('scanBtn').onclick=scanDialog;$('importGuideBtn').onclick=()=>guideDialog();
 $('backupBtn').onclick=()=>{setMenuOpen(false);backupDialog()};
 $('restoreBtn').onclick=()=>$('restoreFile').click();
 $('restoreFile').onchange=async()=>{const file=$('restoreFile').files[0];if(!file)return;try{await importAnyFile(file)}catch(error){toast('Import failed: '+error.message)}finally{$('restoreFile').value=''}};
-document.addEventListener('input',event=>{if(event.target.id==='homeSearch'){homeSearch=event.target.value;const pos=event.target.selectionStart;render();$('homeSearch').focus();$('homeSearch').setSelectionRange(pos,pos)}});
+document.addEventListener('input',event=>{if(event.target.id==='homeSearch'||event.target.id==='stashSearch'){const id=event.target.id;if(id==='homeSearch')homeSearch=event.target.value;else stashSearch=event.target.value;const pos=event.target.selectionStart;render();const input=$(id);input.focus();input.setSelectionRange(pos,pos)}});
 document.addEventListener('change',event=>{
   const pick=event.target.dataset?.stashPick;
   if(event.target.id==='selTab'&&stashSelect?.size&&event.target.value){moveToTab([...stashSelect],Number(event.target.value));return}
