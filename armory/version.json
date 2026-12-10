@@ -1,15 +1,23 @@
 {
- "version": "0.50.0",
+ "version": "0.50.1",
  "date": "2026-12-10",
- "summary": "Stash item-type sections collapse and expand; the count stays on the heading",
+ "summary": "Bulk scan saves kept items on iPhone: saving no longer copies every photo in the armory (it ran the phone out of memory and reloaded the app to the home screen), and a failed save now says so and keeps your results",
  "entries": [
+  {
+   "version": "0.50.1",
+   "date": "2026-12-10",
+   "summary": "Bulk scan saves kept items on iPhone: saving no longer copies every photo in the armory (it ran the phone out of memory and reloaded the app to the home screen), and a failed save now says so and keeps your results",
+   "details": []
+  },
   {
    "version": "0.50.0",
    "date": "2026-12-10",
-   "summary": "Stash item-type sections collapse and expand; the count stays on the heading",
+   "summary": "Equipment: Better now / Better potential toggle for upgrades you already own",
    "details": [
-    "Nick (2026-12-10): \"Within the Stash, let's add the ability to collapse the item type section if we want. It would still need to maintain the amount held within that type.\" On the stash page sorted by item type, each type heading (Helms, Rings, Charms…) is now a tap target with a ▾/▸ arrow; folding a section hides its items and keeps the count on the heading (\"▸ RINGS 4\"). Collapse all / Open all sits beside the \"N of M items shown\" line. The choice is remembered on this device (sanctuaryArmory.stashCollapsed) and applies on phone, tablet and desktop. Typing in Find items opens every section so a match is never hidden. Helpers normalizeCollapsedTypes and toggleCollapsedType live in src/stash-sort.mjs; unknown ids are dropped.",
-    "Tests: tests/stash-sort.test.mjs (toggle in/out, unknown ids dropped, every type group collapsible)."
+    "Nick (2026-12-10): a toggle on the character Equipment screen above the items: one side recommends owned items whose max potential beats the equipped item's max potential, the other side items that score higher than the equipped item right now.",
+    "Better now (default, same as before) lists owned items whose score today beats the worn item's score today. Better potential lists owned items whose best reachable score with crafting beats the worn item's best. Each side changes the list under the Upgrades tab, the Already own queue, the inspector text and the farm \"you already own\" note, and labels the gain \"now\" or \"pot.\". The choice is remembered on this device.",
+    "stashScan takes by: 'current' | 'potential'; every entry carries nowDelta, potentialDelta, and delta for the chosen mode (src/stash-scan.mjs). Shared-stash \"best use\" is unchanged.",
+    "Tests: tests/upgrade-by.test.mjs (a low-rolled helm beats Leoric's Crown today but not on potential)."
    ]
   },
   {
@@ -76,16 +84,6 @@
     "Shared Stash browsing, sorting, item details and return-to-list context are refined across phone, tablet and desktop layouts.",
     "Manual item entry and editing use compact sections, preserve affix drafts through row changes, and keep validation and save actions accessible in dialogs.",
     "Portable builds use explicit UTF-8 text I/O on Windows; missing optional weapon-slot art now falls back to the existing drawn icon."
-   ]
-  },
-  {
-   "version": "0.47.1",
-   "date": "2026-12-09",
-   "summary": "What changed card leaves after a season's first week; each character's Codex of Power comes from its own build",
-   "details": [
-    "What changed card (Nick, 2026-12-09: \"After 1 week into a new season, this isn't needed\"): the dashboard's *What changed · Season N* card now shows from before a season starts through its first 7 days, then stays away until the next season. It had stayed up 8 days into Season 16 because it only went away after you opened it on that device. The season panel's *What changed* button is unchanged.",
-    "Codex of Power was another character's list (Nick: NerZhul's Codex was what Nastro needs): Codex records saved before records carried a character (the 16 Blood Wave aspects from the original Nastro file) were treated as shared, so every character, NerZhul included, showed Nastro's *Still needed* list. Each character's Codex now lists the aspects its own build's equipment targets use, plus records saved for it; the old unassigned records count as Nastro's. Unlocks are shared across characters, as in the game's account-wide Codex: ticking an aspect on one character ticks it everywhere it's listed. The same per-character list feeds the imprint advice, the farming guide, upgrade plans and the \"What changed\" Codex flags (src/codex.mjs).",
-    "Tests: tests/codex.test.mjs."
    ]
   }
  ]

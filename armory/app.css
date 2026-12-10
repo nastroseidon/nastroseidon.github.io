@@ -1229,15 +1229,12 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .dustpick strong{display:block;font-size:.9rem}
 .dustpick small{display:block;color:var(--muted);font-size:.78rem;margin-top:3px;line-height:1.35}
 .dustmore summary{cursor:pointer;margin-top:8px;font-size:.82rem;color:var(--muted)}
-/* 0.50.0 collapsible stash type sections: the whole heading is the toggle, the count stays visible */
-.listgroup.stashtype{margin:12px 0 6px}
-.stashtype .typetoggle{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;min-height:36px;padding:4px 2px;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
-.stashtype .typetoggle:hover,.stashtype .typetoggle:focus-visible{color:var(--gold2)}
-.stashtype .typetoggle:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:4px}
-.listgroup.stashtype span.typechev{margin:0;padding:0;background:none;border-radius:0;font-size:.85rem;width:1em;text-align:center}
-.listgroup.stashtype.shut{opacity:.85}
-.listgroup.stashtype.shut .typetoggle{border-bottom:1px dashed rgba(255,255,255,.12)}
-.stashcountrow{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:0 10px 8px}
-.stashcountrow .stashmatchcount{padding:0;margin-left:auto}
-.stashcountrow .foldall{font-size:.75rem;padding:6px 10px;min-height:32px}
-.listgroup.stashtype.shut{margin:2px 0}
+
+/* 0.50.0 Upgrades you own: Better now / Better potential toggle above the equipment */
+.su-delta small{display:block;font-size:.62rem;font-weight:600;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+.upgradeby{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:0 0 10px;border:1px solid var(--iron);background:#050404;padding:3px}
+.upgradeby button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;background:transparent;border:1px solid transparent;color:var(--muted);padding:7px 10px;min-height:44px;border-radius:0;cursor:pointer}
+.upgradeby button strong{font-size:.82rem;color:inherit}
+.upgradeby button small{font-size:.68rem;color:var(--muted);line-height:1.25}
+.upgradeby button.on{background:#51322d66;border-color:var(--gold);color:var(--gold2)}
+.upgradeby button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}

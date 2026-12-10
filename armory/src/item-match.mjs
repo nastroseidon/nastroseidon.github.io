@@ -5,6 +5,7 @@
 //   can change: one base affix (enchant), the aspect and so the legendary's name (imprint), tempered affixes,
 //               affix values going up (masterwork), sockets and gems
 //   can't change: the slot, item power, Greater Affixes, the other base affixes, a unique's name
+import {cloneState} from './core.mjs';
 import {affixNameMatch} from './item-grade.mjs';
 
 export const MATCH_STRONG=70;     // offer "Update" as the default choice
@@ -148,7 +149,7 @@ const imId=()=>globalThis.crypto?.randomUUID?.()||'id-'+Date.now()+'-'+Math.rand
  * `item.versions` (newest first, photos not kept) and a history entry lists what changed.
  */
 export function applyItemUpgrade(state,itemId,scanned,{images=null}={}){
-  const next=structuredClone(state),item=next.items.find(i=>i.id===itemId);
+  const next=cloneState(state),item=next.items.find(i=>i.id===itemId);
   if(!item)throw new Error('Item not found');
   const changes=describeItemChanges(item,scanned),at=imNow();
   item.versions=[{at,changes:changes.map(c=>c.text),snapshot:imWithoutImages(item)},...(item.versions||[])].slice(0,MAX_ITEM_VERSIONS);
@@ -174,7 +175,7 @@ export function applyItemUpgrade(state,itemId,scanned,{images=null}={}){
 
 /** Put a saved item back to the version before its last re-scan. */
 export function revertItemUpgrade(state,itemId){
-  const next=structuredClone(state),item=next.items.find(i=>i.id===itemId);
+  const next=cloneState(state),item=next.items.find(i=>i.id===itemId);
   if(!item?.versions?.length)throw new Error('No earlier version saved');
   const [last,...rest]=item.versions,snap=last.snapshot;
   for(const k of IM_SCANNED_FIELDS){if(k in snap)item[k]=structuredClone(snap[k]);else delete item[k]}
@@ -189,7 +190,7 @@ export function revertItemUpgrade(state,itemId){
  * @returns {state, removed:[{item, equippedBy:[{characterId,slot}]}]}  `removed` keeps full items for an undo.
  */
 export function removeItems(state,ids){
-  const want=new Set(ids||[]),next=structuredClone(state),removed=[],at=imNow();
+  const want=new Set(ids||[]),next=cloneState(state),removed=[],at=imNow();
   for(const item of next.items.filter(i=>want.has(i.id))){
     const equippedBy=[];
     for(const c of next.characters||[])for(const [slot,itemId] of Object.entries(c.equipment||{}))if(itemId===item.id){delete c.equipment[slot];c.statsSnapshot='Stale after equipment change';equippedBy.push({characterId:c.id,slot})}
@@ -207,7 +208,7 @@ export function removeItems(state,ids){
  * entries: [{item, equippedBy}] from removeItems (full items, for an undo) or from state.removedItems.
  */
 export function restoreItems(state,entries){
-  const next=structuredClone(state),ids=new Set(),at=imNow();
+  const next=cloneState(state),ids=new Set(),at=imNow();
   for(const {item,equippedBy=[]} of entries||[]){
     if(!item?.id||next.items.some(i=>i.id===item.id))continue;
     const back=structuredClone(item);delete back.imageCount;
@@ -227,7 +228,7 @@ export function restoreItems(state,entries){
 
 /** Forget recently removed items for good. ids: item ids, or null for all. */
 export function purgeRemoved(state,ids=null){
-  const next=structuredClone(state),drop=ids?new Set(ids):null;
+  const next=cloneState(state),drop=ids?new Set(ids):null;
   next.removedItems=drop?(next.removedItems||[]).filter(r=>!drop.has(r.item?.id)):[];
   return next;
 }
