@@ -1,4 +1,4 @@
-import {applyPlannerAffixWeights,upgradeImportedTarget,commitBuildImport,effectiveBuild,assessProgression,saveVariant,activateVariant,itemUses,rolloverSeason,reviewWithdrawal,transferWithdrawal,createStore,createCharacter,editCharacter,stashKey,sharedStashItems,duplicateCharacter,archiveCharacter,deleteCharacter,addBuild,addItem,equipItem,unequipItem,switchBuild,scoreItem,priorityQueue,compatibleCharacters,stageGuideImport,applyGuideReview,diffBuild,rollPercent,affixPlan,importArmory} from './src/core.mjs';
+import {cloneState,applyPlannerAffixWeights,upgradeImportedTarget,commitBuildImport,effectiveBuild,assessProgression,saveVariant,activateVariant,itemUses,rolloverSeason,reviewWithdrawal,transferWithdrawal,createStore,createCharacter,editCharacter,stashKey,sharedStashItems,duplicateCharacter,archiveCharacter,deleteCharacter,addBuild,addItem,equipItem,unequipItem,switchBuild,scoreItem,priorityQueue,compatibleCharacters,stageGuideImport,applyGuideReview,diffBuild,rollPercent,affixPlan,importArmory} from './src/core.mjs';
 import {parseGuideText,parseItemText} from './src/extract.mjs';
 import {parseTooltip,extractTooltip} from './src/item-ocr.mjs';
 import {APP_VERSION} from './src/version.mjs';
@@ -53,16 +53,17 @@ async function dbPut(value,key='state'){const r=await retryRead(()=>dbPutOnce(va
 let stateVersion=0;
 // storageLocked: the saved armory couldn't be read, so nothing may be written until the app is reopened
 // (src/storage-guard.mjs). recoveryHasData: the photo-free recovery copy holds an armory with data.
-let storageLocked=false,recoveryHasData=false,recoveryTimer=null,saveRun=null,saveAgain=false;
+let lastSaveOk=true,storageLocked=false,recoveryHasData=false,recoveryTimer=null,saveRun=null,saveAgain=false;
 async function save(){
-  if(storageLocked||!state){toast('Not saved: your saved armory couldn’t be opened. Close the app completely and open it again.');return}
+  if(storageLocked||!state){toast('Not saved: your saved armory couldn’t be opened. Close the app completely and open it again.');return false}
   stateVersion++;
   talAssignCopyNumbers(state.items||[]);
   // One write at a time: quick taps (Codex ticks) queue one more write of the newest state instead of racing.
   if(saveRun){saveAgain=true;return saveRun}
-  saveRun=(async()=>{do{saveAgain=false;try{await dbPut(state);scheduleRecoveryCopy()}catch(e){toast('Storage failed, this change wasn’t saved ('+(e?.message||'unknown error')+'). Close the app completely and open it again; your earlier data is still on this device.')}}while(saveAgain);saveRun=null})();
+  saveRun=(async()=>{do{saveAgain=false;lastSaveOk=true;try{await dbPut(state);scheduleRecoveryCopy()}catch(e){lastSaveOk=false;toast('Storage failed, this change wasn’t saved ('+(e?.message||'unknown error')+'). Close the app completely and open it again; your earlier data is still on this device.')}}while(saveAgain);saveRun=null})();
   await saveRun;
   scheduleSync();
+  return lastSaveOk;
 }
 function scheduleRecoveryCopy(ms=3000){clearTimeout(recoveryTimer);recoveryTimer=setTimeout(writeRecoveryCopy,ms)}
 async function writeRecoveryCopy(){
@@ -571,7 +572,7 @@ async function equipCharm(id){
   // All slots full: replace the Charm worth least to the build
   if(!slot)slot=worn.map(x=>({...x,v:talCharmValue(x.item,b).value})).sort((a,b2)=>a.v-b2.v||a.s.localeCompare(b2.s))[0]?.s;
   if(!slot)throw new Error('No Charm slot open on your Seal.');
-  const before=structuredClone(state),replaced=itemFor(c,slot);
+  const before=cloneState(state),replaced=itemFor(c,slot);
   state=equipItem(state,c.id,id,slot,{stashTab:openTab(sharedStashItems(state.items,c))});
   const moved=state.items.find(i=>i.id===id);if(moved)moved.slot=slot;
   await save();render();
@@ -579,7 +580,7 @@ async function equipCharm(id){
 }
 async function applyCharmPlan(){
   const c=char();if(!c)return;const b=build(c),p=charmPlan(c,b);if(!p?.changed){toast('Your Charms are already the best combination you own.');return}
-  const before=structuredClone(state),{assign,clear}=talPlanSlots(c,p.plan,p.limits);
+  const before=cloneState(state),{assign,clear}=talPlanSlots(c,p.plan,p.limits);
   const changing=new Set([...clear,...assign.filter(a=>!a.keep).map(a=>a.slot)]);
   for(const s of changing){const id=c.equipment?.[s];if(id)state=unequipItem(state,c.id,id,{stashTab:openTab(sharedStashItems(state.items,c))})}
   for(const a of assign.filter(a=>!a.keep)){state=equipItem(state,c.id,a.itemId,a.slot);const m=state.items.find(i=>i.id===a.itemId);if(m)m.slot=a.slot}
@@ -2718,6 +2719,18 @@ async function shrinkDataURL(dataUrl,max=1280,quality=0.8){
   }catch{return null}
 }
 async function bulkSave(list,scope){
+  const btn=$('bulkSave');if(btn){if(btn.disabled)return;btn.disabled=true}
+  const stateBefore=state;
+  try{await bulkSaveRun(list,scope)}
+  catch(error){
+    // Never fall back to the home screen with nothing saved: keep the results open and say what failed
+    state=stateBefore;
+    const b2=$('bulkSave');if(b2)b2.disabled=false;
+    toast('Bulk save failed, nothing was saved ('+(error?.message||'unknown error')+'). Your photos are still here: tap Save again, or Back to items.');
+  }
+}
+async function bulkSaveRun(list,scope){
+  const stateBefore0=state;
   const c0=char();planBulkEquip(list,c0);
   const equipping=list.filter(r=>r.entry.decision==='equip'&&bulkEquip.get(r.entry.id)?.slot);
   const stash=sharedStashItems(state.items,scope),keepers=list.filter(r=>r.entry.decision==='keep'||(r.entry.decision==='equip'&&!equipping.includes(r))),salvaged=list.filter(r=>r.entry.decision==='salvage');
@@ -2768,7 +2781,7 @@ async function bulkSave(list,scope){
   }
   const merge=bulk.merge,skipped=list.length-keepers.length-salvaged.length;
   state.history.push({id:crypto.randomUUID(),at,type:'bulk_scan',characterId:merge?null:c?.id||null,note:(merge?'Season-end merge'+(merge.season?' (Season '+merge.season+')':'')+', batch '+merge.batch+': ':bulk.gear?'Equipped gear scan: ':'Bulk scan: ')+(equipped?equipped+' equipped'+(takenOff?' ('+takenOff+' taken off, '+(bulk.prevTo==='salvaged'?'marked salvaged':'to the stash')+')':'')+', ':'')+keepers.length+' kept'+(firstTab?' (tab '+firstTab+')':'')+', '+salvaged.length+' marked salvaged, '+skipped+' skipped'});
-  await save();
+  if(!await save()){state=stateBefore0;throw new Error('the browser couldn’t write to storage')}
   if(merge){
     merge.totals.kept+=keepers.length;merge.totals.salvaged+=salvaged.length;merge.totals.skipped+=skipped;
     bulk={entries:[],tab:bulk.tab,reading:false,saved:false,merge:{...merge,batch:merge.batch+1}};
