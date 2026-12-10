@@ -209,6 +209,7 @@ export async function prepareImage(file,maxSide=1568){
   canvas.getContext('2d').drawImage(bmp,0,0,canvas.width,canvas.height);
   bmp.close?.();   // a decoded photo holds tens of MB until closed; iPhone runs out after a few
   const url=canvas.toDataURL('image/jpeg',0.9);
+  canvas.width=canvas.height=0;   // and so does a canvas's pixels, until it is told to let go
   // iPhone Safari answers "data:," instead of throwing when it has no memory left for the canvas
   if(url.length<100)throw new Error('This phone ran out of memory preparing the photo');
   return {imageBase64:url.slice(url.indexOf(',')+1),mediaType:'image/jpeg'};

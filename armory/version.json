@@ -1,8 +1,34 @@
 {
- "version": "0.52.0",
+ "version": "0.52.3",
  "date": "2026-12-10",
- "summary": "Stash item-type sections collapse and expand; the count stays on the heading",
+ "summary": "Much faster app: the change history no longer keeps whole photos and builds (armory was 28 MB, 22 MB of it history)",
  "entries": [
+  {
+   "version": "0.52.3",
+   "date": "2026-12-10",
+   "summary": "Much faster app: the change history no longer keeps whole photos and builds (armory was 28 MB, 22 MB of it history)",
+   "details": [
+    "Nick (2026-12-10): \"Overall usage wise, it is laggy... Things are loading MUCH slower now.\" The synced armory (GitHub armory/state.json) was 28 MB. 22 MB was change history: each item edit kept the item's photos before and after (one entry 8 MB), and each build import/refresh kept a full copy of the build (up to 3 MB, already in the build library). Every save, sync and start-up on the iPhone parsed and wrote all of it. History now keeps what happened and drops the copies (src/history-trim.mjs): existing entries are trimmed once at start-up, new ones are trimmed as written. Item photos on the items themselves, builds and every item's data are untouched.",
+    "Tests: tests/history-trim.test.mjs."
+   ]
+  },
+  {
+   "version": "0.52.2",
+   "date": "2026-12-10",
+   "summary": "Bulk scan: a read Claude can't finish no longer loads the on-device reader (crashed iPhone); waits longer, then Read again",
+   "details": [
+    "Nick (2026-12-10): crashes even with 3, 5, 8 or 10 photos; \"Waiting on Claude\" shown first. When Claude stayed busy past 4 tries, the bulk read switched to on-device text recognition, which loads a ~100 MB engine and 2000 px canvases and can run an iPhone out of memory (page reloads to the character screen); it can't read TV photos anyway. Bulk reads now try 7 times with waits, and if Claude still can't answer the photo stays in the list with Read again (and Read failed again). Single scans are unchanged."
+   ]
+  },
+  {
+   "version": "0.52.1",
+   "date": "2026-12-10",
+   "summary": "Bulk scan: reading many photos no longer crashes iPhone (each read held three copies of every photo)",
+   "details": [
+    "Nick (2026-12-10): \"when it gets to be 3-5 images in for the readings, sometimes, the entire app crashes and restarts to the character selection screen\" (24 photos). iPhone Safari drops the page when it runs out of memory. Each photo being read was held three times (kept bytes, a File copy and a full-size data URL), and canvases used for resizing and cropping kept their pixels until Safari freed them. Now a read keeps only the bytes and a small thumbnail; the full image is made from the bytes when you check or save the item, canvases are zeroed after use, and there is a short pause between reads. A batch holds 10 photos.",
+    "Tests: tests/bulk-read-memory.test.mjs."
+   ]
+  },
   {
    "version": "0.52.0",
    "date": "2026-12-10",
@@ -50,37 +76,6 @@
     "Best use of your Attuned Primordial Dust: a dashboard box names the equipped item where one reroll helps the build most, with its odds; tap it to open that slot. Up to four runners-up fold away. With nothing worth it, it says to save the dust.",
     "Season rules: a Cube recipe can name a scarce material (src/season-rules.mjs); Season 16's Affix Value Reroll names Attuned Primordial Dust.",
     "Tests: tests/upgrade-plan.test.mjs (Nick's Runic Skullcap: 78% / +3.4, reroll kept; a nearly finished helm: left out)."
-   ]
-  },
-  {
-   "version": "0.48.0",
-   "date": "2026-12-10",
-   "summary": "Gear and Talisman cards show the item's build score as now / potential; the Unique or Aspect roll reads as a share of its range instead of /100",
-   "details": [
-    "Nick (2026-12-10): \"would like to see the current score/potential instead of current/100\" on the Gear tab. Each Gear and Talisman card now has a Build score line, e.g. \"71 / 71 now / potential\" or \"17 / 62\", with the bar solid to the score now and hatched up to the potential: the same numbers as the inspector, Compare and stash rows (src/item-grade.mjs itemPotential / scoreOutOf).",
-    "Unique roll / Aspect roll keep their bar but read \"70% of range · above middle\" instead of \"70/100\", so the slash on the card always means now / potential. The roll is where the power's value sits between its worst and best roll; it isn't a score for the build.",
-    "Upgrades list cards are unchanged (they already lead with what's missing)."
-   ]
-  },
-  {
-   "version": "0.47.5",
-   "date": "2026-12-10",
-   "summary": "Bulk scan: Read again re-reads the photo instead of failing at once with the createImageBitmap Blob error",
-   "details": [
-    "Read again failed instantly, every time (Nick, 2026-12-10: \"An error occured reading the Blob argument to createImageBitmap\" on photos 5, 6 and 7): that message means Safari could not read the photo's data at all, not that the item couldn't be recognised. On iPhone Safari keeps a Blob's data outside the page and can let go of it later (for example while the Camera app is open for the next photo); after that every read of that Blob fails at once. 0.47.4 kept the photo as that same Blob, so Read again handed the same dead Blob back and failed in a split second. Each photo's bytes are now kept in the page's own memory when it is added, and every read (first try and every Read again) gets a fresh File made from them (keepPhoto, photoFile in src/bulk-photo.mjs). If a photo's data was already gone when it was added, the row now says to remove it and add the photo again instead of repeating the browser's message.",
-    "Tests: tests/bulk-photo-reread.test.mjs, plus a phone-width browser run that makes every Blob from before the \"Camera app\" step unreadable: 0.47.4 fails photos 5–7 and Read again fails again at once; 0.47.5 reads them."
-   ]
-  },
-  {
-   "version": "0.47.4",
-   "date": "2026-12-10",
-   "summary": "Bulk scan: one failed photo no longer fails the rest; failed photos keep their photo and can be read again; Legendary names can be typed",
-   "details": [
-    "Once one photo failed, every photo after it failed too (Nick, 2026-12-09): the bulk reader sent the photos to Claude one after another with no second try. A single rate limit (429), an overloaded answer (529) or a dropped connection (an iPhone locks its screen or opens the Camera app, which ends requests in flight) sent that photo to on-device reading, which can't read TV photos, and while the limit lasted every later photo went the same way: the rest of the batch came back *Couldn't read: enter by hand*. Claude requests now wait and ask again (retry-after when the API gives one, else 2 s, 4 s, 8 s), never while the page is hidden; the row says \"Claude is busy: trying again in N s\" meanwhile. Errors that asking again can't fix (bad key, no credit) still fall back at once. The Mac server passes 429/529 on so its edition retries too (withRetry in src/claude-reader.mjs, claudeErrorStatus in server.mjs).",
-    "No photo on the Verify form of a photo that wasn't read: the reader went back to the camera's file for every step and decoded the full photo three times without closing it. On iPhone that file could become unreadable later and memory ran out after a few photos, so a failed photo was left with no picture to enter it from. Each photo is now copied into memory when added (hash, thumbnail and a working copy at most 2400 px), decoded photos are closed, and a failed read always keeps its photo (the thumbnail at worst).",
-    "Read again: a failed photo shows why it failed (\"Claude: Could not process image\") with Read again; the check list has Read the N failed photos again, and the Verify form of a failed photo has Read this photo again.",
-    "Typing a Legendary's name found nothing (Juggernaut's Warlord Leg Plates): the item list holds only Uniques, Mythics and Set items, since a Legendary's name is its aspect plus its base item. The name list now offers what you typed, marked \"Legendary · Juggernaut's Aspect · Pants\", and picking it on an unread photo sets the rarity to Legendary, the slot and type from the base item, and the aspect's text (legendaryNameHint, slotFromBaseName in src/catalog-match.mjs). Other names show \"Use this name\" instead of *No match*.",
-    "Tests: tests/bulk-scan-resilience.test.mjs."
    ]
   }
  ]
