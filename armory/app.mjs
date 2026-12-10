@@ -26,6 +26,7 @@ import {compareVersions,updateInfo} from './src/updates.mjs';
 import {importSavedGuide} from './src/importers/guide-pages.mjs';
 import {isExtensionExport,readExtensionExport} from './src/importers/extension-export.mjs';
 import {usageRecord} from './src/api-usage.mjs';
+import {trimHistory,trimHistoryEntry} from './src/history-trim.mjs';
 import {keepPhoto,photoFile,isPhotoReadError,LOST_PHOTO_MESSAGE} from './src/bulk-photo.mjs';
 import {searchItems,legendaryNameHint,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect} from './src/catalog-match.mjs';
 
@@ -1618,6 +1619,7 @@ function itemEditor(id){
     item.manualEditedAt=new Date().toISOString();
     if(merged.guessedEnchant)setTimeout(()=>toast(merged.guessedEnchant+' marked as the enchanted affix (you replaced one affix). Change it in Edit item details.'),50);
     state.history.push({id:crypto.randomUUID(),at:new Date().toISOString(),type:'item_edited',itemId:id,characterId:item.ownerCharacterId,before,after:structuredClone(item)});
+    state.history[state.history.length-1]=trimHistoryEntry(state.history.at(-1));
     await save();closeModal();render();
   };
 }
@@ -1819,7 +1821,9 @@ async function cropToItem(file,bbox){
     canvas.width=Math.round(sw*scale);canvas.height=Math.round(sh*scale);
     canvas.getContext('2d').drawImage(bmp,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
     bmp.close?.();
-    return usableDataURL(canvas.toDataURL('image/jpeg',0.9));
+    const url=usableDataURL(canvas.toDataURL('image/jpeg',0.9));
+    canvas.width=canvas.height=0;   // iPhone Safari keeps a canvas's pixels until it is told to let go
+    return url;
   }catch{return null}
 }
 let rescanId=null;   // set when the scan is a re-scan of a saved item after upgrading it in game
@@ -1878,7 +1882,7 @@ async function claudeServerReady(){
   return claudeServerStatus;
 }
 async function claudeReady(){const c=claudeConfig();if(c.enabled===false)return false;return ON_SERVER?claudeServerReady():ON_WEB&&!!c.apiKey}
-async function readWithClaude(file,{onRetry}={}){
+async function readWithClaude(file,{onRetry,attempts=4}={}){
   const reader=await import('./src/claude-reader.mjs');
   await loadCatalog();
   const c=claudeConfig(),model=c.model||reader.DEFAULT_MODEL;
@@ -1898,7 +1902,7 @@ async function readWithClaude(file,{onRetry}={}){
     }
     return (await reader.callClaude(reader.buildRequest({...image,knownAffixes,model}),{apiKey:c.apiKey,browser:true,onUsage:(u,m)=>noteApiUsage(u,m,'item')})).reading;
   };
-  const reading=await reader.withRetry(once,{beforeAttempt:whenVisible,onRetry:({wait})=>onRetry?.(wait)});
+  const reading=await reader.withRetry(once,{attempts,beforeAttempt:whenVisible,onRetry:({wait})=>onRetry?.(wait)});
   const item=reader.readingToItem(reading);
   return {engine:'Claude ('+model+')',text:item.rawText,fullText:item.rawText,item,reading,tooltip:{bbox:reader.readingBox(reading),skipped:[],lines:[]}};
 }
@@ -1950,11 +1954,18 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 // 0.47.0 (Nick, 2026-12-09): the sidebar's Claude API credit box is removed. Usage is still recorded above
 // (state.apiUsage, synced), so a future view can use it; nothing shows it now.
 /** Text recognition: Apple Vision through the local server, or Tesseract on this device in the web edition. */
-async function recognizeFile(file,onProgress){
+// bulk: a bulk scan waits longer for Claude and never falls back to on-device reading. That reader loads a ~100 MB
+// engine and decodes 2000 px canvases; on iPhone it ran the page out of memory (the app reloaded to the character
+// screen) and it can't read photos of a TV anyway. A photo Claude can't read stays in the list for Read again.
+async function recognizeFile(file,onProgress,{bulk=false}={}){
   let claudeError=null;
   if(await claudeReady()){
-    try{onProgress?.({status:'reading with Claude'});return await readWithClaude(file,{onRetry:wait=>onProgress?.({status:'Claude is busy: trying again in '+Math.round(wait/1000)+' s'})})}
-    catch(error){claudeError=error.message;toast(error.message+'. Using on-device text recognition instead.')}
+    try{onProgress?.({status:'reading with Claude'});return await readWithClaude(file,{attempts:bulk?7:4,onRetry:wait=>onProgress?.({status:'Claude is busy: trying again in '+Math.round(wait/1000)+' s'})})}
+    catch(error){
+      claudeError=error.message;
+      if(bulk)throw new Error(claudeError.replace(/\.$/,'')+'. Tap Read again in a moment');
+      toast(error.message+'. Using on-device text recognition instead.')
+    }
   }
   try{return {...await recognizeOnDevice(file,onProgress),claudeError}}
   catch(error){if(claudeError)throw new Error(claudeError.replace(/\.$/,'')+'. On-device reading failed too ('+error.message+')');throw error}
@@ -2430,7 +2441,7 @@ async function bulkPrepare(file){
   try{
     bmp=await createImageBitmap(original);
     const draw=(side,quality)=>{const scale=Math.min(1,side/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return {c,scale,url:()=>usableDataURL(c.toDataURL('image/jpeg',quality))}};
-    thumb=draw(240,0.7).url();
+    const small=draw(240,0.7);thumb=small.url();small.c.width=small.c.height=0;
     const big=draw(BULK_WORK_SIDE,0.9);
     if(big.scale<1){const blob=await new Promise(r=>big.c.toBlob(r,'image/jpeg',0.9));if(blob?.size>1000)work=new File([blob],(file.name||'photo').replace(/\.\w+$/,'')+'.jpg',{type:'image/jpeg'})}
     big.c.width=big.c.height=0;
@@ -2590,13 +2601,13 @@ async function bulkReadQueued(run){
     // The photo is kept whatever happens below, so an item that can't be read can still be entered from it
     // A new File from the kept bytes for every read, so Read again never reuses a Blob that has gone unreadable
     const file=photoFile(e.photo,e.file);
-    let imageData=null;
-    try{imageData=await readAsDataURL(file)}catch{}
-    e.scan={file,imageData:imageData||e.thumb||null,hash:e.hash||null,bulkId:e.id};
+    // 0.52.1: the scan no longer holds its own copy of the photo (a File and a full-size data URL per photo, on top of the
+    // kept bytes). Only the thumbnail is held while reading; the full image is made from the kept bytes when it is shown or saved.
+    e.scan={file:e.photo?null:file,imageData:e.thumb||null,hash:e.hash||null,bulkId:e.id};
     try{
       if(!e.scan.hash)e.scan.hash=await sha256(file).catch(()=>null);
       bulkReadingNow=true;
-      const result=await recognizeFile(file,p=>{if(/busy/.test(p?.status||'')){e.note=p.status;bulkCheckRefresh()}});
+      const result=await recognizeFile(file,p=>{if(/busy/.test(p?.status||'')){e.note=p.status;bulkCheckRefresh()}},{bulk:true});
       e.scan.ocr=result;e.scan.item=withCatalog(result.item||parseTooltip(result.text));
       bulkReadingNow=false;
       e.scan.cropData=await cropToItem(file,result.tooltip?.bbox);
@@ -2608,6 +2619,8 @@ async function bulkReadQueued(run){
       e.status='failed';e.error=lostPhotoError(e,error.message)||error.message;
     }
     e.note=null;
+    // Let go of this read's decoded pixels and strings before the next photo (iPhone drops the page when they pile up)
+    await new Promise(r=>setTimeout(r,60));
     // Safari let go of this read's File part way through: read once more from a fresh copy, without a tap
     if(e.status==='failed'&&e.photo&&isPhotoReadError(e.error)&&!e.photoRetried){e.photoRetried=true;e.status='queued';continue}
     e.photoRetried=false;
@@ -2661,8 +2674,15 @@ function bulkReread(ids){
   if(!$('bulkList'))bulkCheck();
   bulkReadAll();bulkCheckRefresh();
 }
-function bulkVerify(id){
+/** The full-size photo as a data URL, made from the kept bytes only when it is shown or saved. */
+async function bulkFullImage(e){
+  if(!e?.photo)return e?.scan?.imageData||null;
+  try{return await readAsDataURL(photoFile(e.photo,e.file))}catch{return e.scan?.imageData||e.thumb||null}
+}
+async function bulkVerify(id){
   const e=bulk.entries.find(x=>x.id===id);if(!e?.scan)return;
+  if(e.photo&&e.scan.imageData===e.thumb)e.scan.imageData=await bulkFullImage(e);
+  if(!bulk.entries.includes(e))return;
   scan=e.scan;scan.bulkId=e.id;if(!scan.item)scan.item={name:'',slot:scanDefaultSlot(),rarity:'Unknown',affixes:[]};
   scanVerify();
 }
@@ -2670,6 +2690,7 @@ function bulkVerify(id){
 function bulkConfirmed(){
   const e=bulk?.entries.find(x=>x.id===scan?.bulkId);if(!e)return bulkCheck();
   e.status='confirmed';e.decision=null;
+  if(e.photo&&e.scan)e.scan.imageData=e.thumb||null;   // the full image is made again from the kept bytes when saving
   const next=nextToCheck();
   if(next){toast((e.scan.item.name||'Item')+' confirmed.');bulkVerify(next.id)}else bulkCheck();
 }
@@ -2787,7 +2808,7 @@ async function shrinkDataURL(dataUrl,max=1280,quality=0.8){
     const scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
     if(scale===1&&dataUrl.length<600000)return dataUrl;
     const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*scale);c.height=Math.round(img.naturalHeight*scale);
-    c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',quality);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);const out=c.toDataURL('image/jpeg',quality);c.width=c.height=0;return out;
   }catch{return null}
 }
 async function bulkSave(list,scope){
@@ -2819,7 +2840,7 @@ async function bulkSaveRun(list,scope){
     const e=r.entry,tab=bulk.tab||openTab(tabItems,null);firstTab??=tab;
     const moved=r.existing&&moveExisting(r,{location:'stash',realm:'eternal',season:null,ownerCharacterId:null,stashTab:tab,transferEligibility:'permitted'});
     if(moved){tabItems.push(moved);continue}
-    const record={...structuredClone(e.scan.item),images:[e.scan.cropData,await shrinkDataURL(e.scan.imageData)].filter(Boolean),imageHash:e.scan.hash||null,rawText:e.scan.ocr?.text||e.scan.item.rawText||null,sourceStatus:'Bulk scanned and reviewed by the user',location:'stash',ownerCharacterId:null,stashTab:tab,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null,classIds:e.scan.item.classIds||[],
+    const record={...structuredClone(e.scan.item),images:[e.scan.cropData,await shrinkDataURL(await bulkFullImage(e))].filter(Boolean),imageHash:e.scan.hash||null,rawText:e.scan.ocr?.text||e.scan.item.rawText||null,sourceStatus:'Bulk scanned and reviewed by the user',location:'stash',ownerCharacterId:null,stashTab:tab,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null,classIds:e.scan.item.classIds||[],
       grade:bulk.merge?{score:r.current??null,potential:r.potential??null,build:r.basis,at}:{score:r.thisBuild?.score??null,potential:r.thisBuild?.potential??null,build:build(c)?.name||null,at},triage:{tier:r.tier,current:r.current,potential:r.potential,basis:r.basis,general:r.general.score,at}};
     state=addItem(state,record);tabItems.push(state.items.at(-1));
   }
@@ -2829,7 +2850,7 @@ async function bulkSaveRun(list,scope){
   for(const r of equipping){
     const e=r.entry,slot=bulkEquip.get(e.id).slot;let itemId=r.duplicate?.id||null;
     if(!itemId){
-      const record={...structuredClone(e.scan.item),slot,images:[e.scan.cropData,await shrinkDataURL(e.scan.imageData)].filter(Boolean),imageHash:e.scan.hash||null,rawText:e.scan.ocr?.text||e.scan.item.rawText||null,sourceStatus:(bulk.gear?'Scanned from the character’s equipped gear':'Bulk scanned and equipped')+' and reviewed by the user',location:'stash',ownerCharacterId:null,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null,classIds:e.scan.item.classIds||[],
+      const record={...structuredClone(e.scan.item),slot,images:[e.scan.cropData,await shrinkDataURL(await bulkFullImage(e))].filter(Boolean),imageHash:e.scan.hash||null,rawText:e.scan.ocr?.text||e.scan.item.rawText||null,sourceStatus:(bulk.gear?'Scanned from the character’s equipped gear':'Bulk scanned and equipped')+' and reviewed by the user',location:'stash',ownerCharacterId:null,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null,classIds:e.scan.item.classIds||[],
         grade:{score:r.thisBuild?.score??null,potential:r.thisBuild?.potential??null,build:build(c0)?.name||null,at},triage:{tier:r.tier,current:r.current,potential:r.potential,basis:r.basis,general:r.general.score,at}};
       state=addItem(state,record);itemId=state.items.at(-1).id;
     }
@@ -3218,6 +3239,8 @@ async function init(){
     state.craftingRules??=seed.craftingRules;state.affixPlanRevision=1;await save();
   }
   state.history||=[];state.items||=[];state.builds||=[];state.characters||=[];
+  // 0.52.3: history entries kept whole photos and whole builds (28 MB armory, 22 MB of it history); keep what happened, drop the copies
+  {const t=trimHistory(state.history);if(t.changed){state.history=t.history;await save()}}
   // 0.39.0: a Horadric item's Talisman set line was saved as an affix (kind "horadric"); it is an aspect
   if(talAssignCopyNumbers(state.items||[]))await save();
   if(state.items.some(i=>(i.affixes||[]).some(a=>a.kind==='horadric'))){state.items=state.items.map(i=>(i.affixes||[]).some(a=>a.kind==='horadric')?normalizeSetAspect(i,null):i);await save()}

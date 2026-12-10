@@ -1,5 +1,6 @@
 import {talismanLimits,limitTalisman} from './talisman.mjs';
 import {limitHands} from './weapon-hands.mjs';
+import {buildStub} from './history-trim.mjs';
 const now = () => new Date().toISOString();
 const id = () => globalThis.crypto?.randomUUID?.() || 'id-'+Date.now()+'-'+Math.random().toString(36).slice(2);
 /**
@@ -391,7 +392,7 @@ export function commitBuildImport(state,characterId,draft,options={}){
   if(previous)next.builds[next.builds.indexOf(previous)]=saved;else{next.builds.push(saved);character.buildIds||=[];character.buildIds.push(saved.id)}
   if(options.activate)character.activeBuildId=saved.id;
   character.updatedAt=now();
-  next.history.push({id:id(),at:now(),type:previous?'build_refreshed':'build_imported',characterId,buildId:saved.id,before:previous?copy(previous):null,after:copy(saved),note:options.activate?'Imported build activated; equipment and allocations preserved':'Imported build saved in repository'});
+  next.history.push({id:id(),at:now(),type:previous?'build_refreshed':'build_imported',characterId,buildId:saved.id,before:previous?buildStub(previous):null,after:buildStub(saved),note:options.activate?'Imported build activated; equipment and allocations preserved':'Imported build saved in repository'});
   return next;
 }
 
