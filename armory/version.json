@@ -1,8 +1,17 @@
 {
- "version": "0.47.4",
+ "version": "0.47.5",
  "date": "2026-12-10",
- "summary": "Bulk scan: one failed photo no longer fails the rest; failed photos keep their photo and can be read again; Legendary names can be typed",
+ "summary": "Bulk scan: Read again re-reads the photo instead of failing at once with the createImageBitmap Blob error",
  "entries": [
+  {
+   "version": "0.47.5",
+   "date": "2026-12-10",
+   "summary": "Bulk scan: Read again re-reads the photo instead of failing at once with the createImageBitmap Blob error",
+   "details": [
+    "Read again failed instantly, every time (Nick, 2026-12-10: \"An error occured reading the Blob argument to createImageBitmap\" on photos 5, 6 and 7): that message means Safari could not read the photo's data at all, not that the item couldn't be recognised. On iPhone Safari keeps a Blob's data outside the page and can let go of it later (for example while the Camera app is open for the next photo); after that every read of that Blob fails at once. 0.47.4 kept the photo as that same Blob, so Read again handed the same dead Blob back and failed in a split second. Each photo's bytes are now kept in the page's own memory when it is added, and every read (first try and every Read again) gets a fresh File made from them (keepPhoto, photoFile in src/bulk-photo.mjs). If a photo's data was already gone when it was added, the row now says to remove it and add the photo again instead of repeating the browser's message.",
+    "Tests: tests/bulk-photo-reread.test.mjs, plus a phone-width browser run that makes every Blob from before the \"Camera app\" step unreadable: 0.47.4 fails photos 5–7 and Read again fails again at once; 0.47.5 reads them."
+   ]
+  },
   {
    "version": "0.47.4",
    "date": "2026-12-10",
@@ -89,16 +98,6 @@
     "Re-scans don't overwrite your entries silently: when *Update this item* would replace a value you entered by hand with a different reading, a box lists them (You entered / Scan reads) with Keep my entries (default) or Use the scan. The enchanted mark and the crafting record always carry over.",
     "What a scan can tell: Greater Affixes (the star bullet), tempered affixes (their larger bullet icons) and an imprinted aspect (\"Imprinted:\") are read already. Which affix was enchanted usually isn't visible in a photo, so the Claude reader now reports it only when the line itself shows an enchant marker, and never guesses; the record on the plan is the reliable way.",
     "Lower item power: the enchant step says when the guide's value is for higher item power gear than yours (\"The guide's value is for item power 800; at 650 the top roll is lower\"). Rolls are scored against the item's own range, as before."
-   ]
-  },
-  {
-   "version": "0.45.1",
-   "date": "2026-12-08",
-   "summary": "Horadric set aspects: exact Charm requirement, rule setting (2-piece or whole set), gold scan counts as active",
-   "details": [
-    "Exact requirement on every set aspect: instead of a bare Active/Inactive, the Horadric set aspect says what it needs and what you wear: \"Needs 2 of 5 Peace of the Black Shroud Charms (game data), you wear 1.\"",
-    "Rule setting (Talisman tab → Horadric set aspects → Change): Nick wasn't sure the game turns the set aspect on at 2 Charms, so the rule is a choice: *Follow game data (2-piece bonus)* (default) or *All the set's Charms*. It applies everywhere: item views, scans, Best Charms, build fit.",
-    "The scan's colour is the game's answer: a gold set aspect in a scan always counts as active, whatever the rule or recorded Charms say; grey or green counts as not active when photographed, with a \"re-scan to confirm\" note when your Charms now say it should be on. Green (never equipped) is ignored once the character wears the item."
    ]
   }
  ]
