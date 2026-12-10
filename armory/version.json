@@ -1,8 +1,16 @@
 {
- "version": "0.52.4",
+ "version": "0.52.5",
  "date": "2026-12-10",
- "summary": "Much faster taps: the Talisman/charm and upgrade-odds calculations no longer repeat the same work thousands of times per tap",
+ "summary": "Bulk scan: Take photos and the camera view are at the top of the screen, no scrolling",
  "entries": [
+  {
+   "version": "0.52.5",
+   "date": "2026-12-10",
+   "summary": "Bulk scan: Take photos and the camera view are at the top of the screen, no scrolling",
+   "details": [
+    "Nick (2026-12-10): keep the in-app camera for now; tweak the UI so the user doesn't have to scroll down to begin taking images; the Camera-app option goes later once this is in a good place. The explanation paragraph used to sit above the buttons. The buttons now come first (Take photos, Camera app, Choose photos), the explanation moves below the photo list in smaller text, and opening the camera scrolls its view to the top of the dialog."
+   ]
+  },
   {
    "version": "0.52.4",
    "date": "2026-12-10",
@@ -61,17 +69,6 @@
     "Take photos is now the main bulk-scan button and opens the app's own camera, which stays open: tap the shutter once per item (no Use Photo, no reopen). It closes by itself at 10 photos (the batch limit) or when you tap Done, and the button then reads Take more photos (n/10). The phone's Camera app is still one tap below (Use the phone's Camera app, one photo per tap), and Choose photos is unchanged. Without a live camera (portable file, or a browser without camera access) the Camera-app button stays the main one as before.",
     "Zoom for a TV across the room: pinch on the camera view, or tap the zoom buttons. Where the phone lets the page zoom the camera itself (iPhone Safari 17 and later expose it) the zoom is real camera zoom and the buttons go up to 8×; otherwise it is a centre crop of the full-resolution frame (1–4×). The zoom you last used is remembered for next time, since the TV is usually the same distance away. The current zoom shows in the corner of the view.",
     "Screen stays on while the camera is open (Screen Wake Lock), so the phone doesn't lock mid-batch."
-   ]
-  },
-  {
-   "version": "0.50.0",
-   "date": "2026-12-10",
-   "summary": "Equipment: Better now / Better potential toggle for upgrades you already own",
-   "details": [
-    "Nick (2026-12-10): a toggle on the character Equipment screen above the items: one side recommends owned items whose max potential beats the equipped item's max potential, the other side items that score higher than the equipped item right now.",
-    "Better now (default, same as before) lists owned items whose score today beats the worn item's score today. Better potential lists owned items whose best reachable score with crafting beats the worn item's best. Each side changes the list under the Upgrades tab, the Already own queue, the inspector text and the farm \"you already own\" note, and labels the gain \"now\" or \"pot.\". The choice is remembered on this device.",
-    "stashScan takes by: 'current' | 'potential'; every entry carries nowDelta, potentialDelta, and delta for the chosen mode (src/stash-scan.mjs). Shared-stash \"best use\" is unchanged.",
-    "Tests: tests/upgrade-by.test.mjs (a low-rolled helm beats Leoric's Crown today but not on potential)."
    ]
   }
  ]
