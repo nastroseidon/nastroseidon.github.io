@@ -138,7 +138,7 @@ export function describeItemChanges(before,after){
 }
 
 // Fields a re-scan replaces. Where the item lives, who wears it, its stash and its history stay.
-const IM_SCANNED_FIELDS=['name','rarity','itemPower','affixes','power','sockets','stats','armor','label','itemType','tempersRemaining','tempersMaximum','masterwork','ancestral','rawText','ocrLines','sourceStatus','grade','imageHash','typeName','catalogId','runeword','classRestriction'];
+const IM_SCANNED_FIELDS=['name','rarity','itemPower','affixes','power','sockets','stats','armor','label','itemType','tempersRemaining','tempersMaximum','masterwork','ancestral','rawText','ocrLines','sourceStatus','grade','imageHash','typeName','catalogId','runeword','classRestriction','slotsUnlocked'];
 const imWithoutImages=item=>{const {images,versions,...rest}=item;return {...rest,imageCount:Array.isArray(images)?images.length:0}};
 const imNow=()=>new Date().toISOString();
 const imId=()=>globalThis.crypto?.randomUUID?.()||'id-'+Date.now()+'-'+Math.random().toString(36).slice(2);

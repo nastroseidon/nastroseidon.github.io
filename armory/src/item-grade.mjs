@@ -19,6 +19,7 @@ const SYNONYMS=[
 // 0.52.4: affixKey is a pure function of the name and is called many thousands of times per screen (every Talisman and
 // charm comparison matches every affix against every other); on Nick's armory a single tap spent 8 s in it. Cached by name.
 const KEY_CACHE=new Map();
+import {sealCapacity} from './talisman.mjs';
 export function affixKey(name){
   const raw=typeof name==='string'?name:String(name||'');
   let hit=KEY_CACHE.get(raw);
@@ -144,6 +145,11 @@ export function gradeItem(item,target){
     const have=(item.affixes||[]).filter(a=>a.kind==='temper');
     const hit=tempers.filter(t=>have.some(a=>affixNameMatch(a.name,t.name))).length;
     comps.push({key:'tempers',label:'Tempers',max:10,points:10*hit/tempers.length,detail:hit+' of '+tempers.length+' ('+tempers.map(t=>t.name).join(', ')+')'});
+  }
+  // A Seal's Charm slots (3 to 6) decide how many Charms it can hold; rarity doesn't fix that, a Legendary can roll 6
+  if(/^seal$/i.test(item.slot||'')){
+    const cap=sealCapacity(item);
+    if(cap)comps.push({key:'slots',label:'Charm slots',max:20,points:20*cap.charms/6,detail:cap.charms+' of 6 Charm slots'});
   }
   const tip=parseNumber(target.itemPower),ip=parseNumber(item.itemPower);
   if(tip&&ip)comps.push({key:'power',label:'Item power',max:5,points:5*Math.min(1,ip/tip),detail:ip+' of '+tip});

@@ -33,6 +33,7 @@ export const ITEM_SCHEMA=obj({
   item_type:{type:'string'},
   item_power:num,
   quality_level:num,
+  charm_slots:zero,
   label:str,
   stats:obj({armor:zero,damage_per_second:zero,damage_per_hit_min:zero,damage_per_hit_max:zero,attacks_per_second:zero,block_chance:zero}),
   affixes:{type:'array',items:obj({
@@ -55,6 +56,7 @@ Inside the tooltip, from top to bottom:
 - name: the title in capitals, joined into one line when it wraps ("NECROTIC CARAPACE SKOVOSIAN BUSKIN"), written in title case.
 - rarity and item_type from the type line ("Unique Two-Handed Scythe": rarity Unique, item_type "Two-Handed Scythe"). ancestral is true when the type line says Ancestral.
 - item_power from "850 Item Power"; quality_level from a line like "3 (+3/25) Quality" (3), else null.
+- charm_slots: for a Talisman Seal only, the number of Charm slots it has (3 to 6) when the tooltip or photo shows it (count the slots if they are drawn); 0 when it isn't shown or the item is not a Seal. A Legendary Seal can have 6.
 - label: a short line of joined rune names under the separator, such as "RalTirTalSol" or "TalEth", else null.
 - stats: armor, damage per second, damage per hit range and attacks per second from the base stat lines, 0 for any the item doesn't show. These are not affixes.
 - affixes: every bulleted stat line, in order. text is the line exactly as shown, joined when it wraps. name is the stat without numbers ("Maximum Life", "Critical Strike Damage Multiplier"); when one of the KNOWN AFFIX NAMES below matches, use it exactly. value is the rolled number; unit is "%[x]" for multiplicative lines that start with "x", "%" for other percentages, else "flat". min and max come from the bracket after it ("[168 - 281]": 168 and 281; a single fixed value "[30]": min and max both 30); null when there is no bracket. A value may sit slightly above its bracket because of Quality upgrades: copy what is shown, do not correct it. kind is "temper" for tempered affixes: they come after the normal ◆ affixes and have a different, larger bullet icon (crossed tools, a shield or a flask shape) instead of the small ◆. "implicit" is for lines above the separator line, else "base". Any non-◆ bullet after the ◆ rows is a temper, not a greater affix. greater_affix is true only for a ◆-position line whose bullet is clearly the greater affix star; when unsure, false. enchanted is true only when the line itself shows the Occultist's enchant marker (a small enchant or reroll icon beside the line, or the line drawn in the enchant highlight); never guess it from the stat, and when unsure, false.
@@ -176,6 +178,7 @@ export function readingToItem(r,{slot=null}={}){
   const item={name:title(r.name||'')||'Unidentified item',rarity,itemType,ancestral:!!r.ancestral,slot:slot||slotFromType(itemType),itemPower:r.item_power??null,affixes,
     sockets:(r.sockets||[]).map(s=>s.kind==='empty'?{name:'Empty socket',empty:true}:{name:s.text,kind:s.kind}),stats,power:null,rawText:readingText(r)};
   if(r.label)item.label=r.label;
+  if(shown(r.charm_slots)&&r.charm_slots>=1&&r.charm_slots<=6&&/seal/i.test(item.slot||itemType||''))item.slotsUnlocked=Math.round(r.charm_slots);
   if(r.quality_level!=null)item.quality=r.quality_level;
   const sa=r.set_aspect?.set_name||r.set_aspect?.text?r.set_aspect:null;
   if(sa){
