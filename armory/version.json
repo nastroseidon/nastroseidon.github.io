@@ -1,15 +1,43 @@
 {
- "version": "0.50.0",
+ "version": "0.52.0",
  "date": "2026-12-10",
  "summary": "Stash item-type sections collapse and expand; the count stays on the heading",
  "entries": [
   {
-   "version": "0.50.0",
+   "version": "0.52.0",
    "date": "2026-12-10",
    "summary": "Stash item-type sections collapse and expand; the count stays on the heading",
    "details": [
     "Nick (2026-12-10): \"Within the Stash, let's add the ability to collapse the item type section if we want. It would still need to maintain the amount held within that type.\" On the stash page sorted by item type, each type heading (Helms, Rings, Charms…) is now a tap target with a ▾/▸ arrow; folding a section hides its items and keeps the count on the heading (\"▸ RINGS 4\"). Collapse all / Open all sits beside the \"N of M items shown\" line. The choice is remembered on this device (sanctuaryArmory.stashCollapsed) and applies on phone, tablet and desktop. Typing in Find items opens every section so a match is never hidden. Helpers normalizeCollapsedTypes and toggleCollapsedType live in src/stash-sort.mjs; unknown ids are dropped.",
     "Tests: tests/stash-sort.test.mjs (toggle in/out, unknown ids dropped, every type group collapsible)."
+   ]
+  },
+  {
+   "version": "0.51.1",
+   "date": "2026-12-10",
+   "summary": "Bulk scan saves kept items on iPhone: saving no longer copies every photo in the armory (it ran the phone out of memory and reloaded the app to the home screen), and a failed save now says so and keeps your results",
+   "details": []
+  },
+  {
+   "version": "0.51.0",
+   "date": "2026-12-10",
+   "summary": "Bulk scan: Take photos keeps the camera open for the whole batch (no reopen per item), pinch zoom, zoom remembered",
+   "details": [
+    "Nick (2026-12-10): \"when taking bulk photos using the camera app, the user takes the photo, selects use photo, and it should continue on until the user either selects the exit button within the camera app or reaches their max of 10. There is a wasted step by having to select \\\"take next photo\\\".\" iPhone Safari can't do that with the phone's own Camera screen: each time it opens is one photo, it closes after Use Photo, and a web page may only open it again from a tap (Apple confirms each capture is a separate picker session; there is no multi-shot mode for a web page). So the extra tap can't be removed from that button.",
+    "Take photos is now the main bulk-scan button and opens the app's own camera, which stays open: tap the shutter once per item (no Use Photo, no reopen). It closes by itself at 10 photos (the batch limit) or when you tap Done, and the button then reads Take more photos (n/10). The phone's Camera app is still one tap below (Use the phone's Camera app, one photo per tap), and Choose photos is unchanged. Without a live camera (portable file, or a browser without camera access) the Camera-app button stays the main one as before.",
+    "Zoom for a TV across the room: pinch on the camera view, or tap the zoom buttons. Where the phone lets the page zoom the camera itself (iPhone Safari 17 and later expose it) the zoom is real camera zoom and the buttons go up to 8×; otherwise it is a centre crop of the full-resolution frame (1–4×). The zoom you last used is remembered for next time, since the TV is usually the same distance away. The current zoom shows in the corner of the view.",
+    "Screen stays on while the camera is open (Screen Wake Lock), so the phone doesn't lock mid-batch."
+   ]
+  },
+  {
+   "version": "0.50.0",
+   "date": "2026-12-10",
+   "summary": "Equipment: Better now / Better potential toggle for upgrades you already own",
+   "details": [
+    "Nick (2026-12-10): a toggle on the character Equipment screen above the items: one side recommends owned items whose max potential beats the equipped item's max potential, the other side items that score higher than the equipped item right now.",
+    "Better now (default, same as before) lists owned items whose score today beats the worn item's score today. Better potential lists owned items whose best reachable score with crafting beats the worn item's best. Each side changes the list under the Upgrades tab, the Already own queue, the inspector text and the farm \"you already own\" note, and labels the gain \"now\" or \"pot.\". The choice is remembered on this device.",
+    "stashScan takes by: 'current' | 'potential'; every entry carries nowDelta, potentialDelta, and delta for the chosen mode (src/stash-scan.mjs). Shared-stash \"best use\" is unchanged.",
+    "Tests: tests/upgrade-by.test.mjs (a low-rolled helm beats Leoric's Crown today but not on potential)."
    ]
   },
   {
@@ -53,39 +81,6 @@
     "Read again: a failed photo shows why it failed (\"Claude: Could not process image\") with Read again; the check list has Read the N failed photos again, and the Verify form of a failed photo has Read this photo again.",
     "Typing a Legendary's name found nothing (Juggernaut's Warlord Leg Plates): the item list holds only Uniques, Mythics and Set items, since a Legendary's name is its aspect plus its base item. The name list now offers what you typed, marked \"Legendary · Juggernaut's Aspect · Pants\", and picking it on an unread photo sets the rarity to Legendary, the slot and type from the base item, and the aspect's text (legendaryNameHint, slotFromBaseName in src/catalog-match.mjs). Other names show \"Use this name\" instead of *No match*.",
     "Tests: tests/bulk-scan-resilience.test.mjs."
-   ]
-  },
-  {
-   "version": "0.47.3",
-   "date": "2026-12-09",
-   "summary": "Review fixes for 0.47.2: phone Roll range fields, slimmer sticky stash bar, Codex ticks save reliably on iPhone",
-   "details": [
-    "Codex ticks failed to save on iPhone (Nick, 2026-12-09: \"Storage failed … An internal error was encountered in the Indexed Database server\"): Safari's storage sometimes fails one write, often after the app was in the background. Saves now retry up to 3 times on a fresh connection (as reads already did since 0.20.1), a failed transaction that aborts is caught too, and quick taps queue one write of the newest state instead of several racing writes. If all tries fail the message says to close and reopen the app.",
-    "Roll range on phones: at 950px and narrower the \"Roll range\" label took a grid cell, so the min box covered the label and the max box shrank to a sliver, in Edit Item and in the scan Verify step. The label now sits on its own line above min – max. The stray \"Actions\" label beside the ✕ is gone.",
-    "Sticky stash bar on phones and tablets: only the tab chips stay pinned while you scroll (about 60px, was about 200px with search, sort and the count). Search and sort scroll away with the page. In Select mode the Move/Remove bar is pinned with the tabs.",
-    "Stash search waits for a short pause in typing before redrawing, so a big stash doesn't lag on each letter.",
-    "Edit Item: a Unique's fixed affixes are locked again (name can't be changed, row can't be removed); their values are still editable.",
-    "Build PWA artifact workflow works for any version: it reads the version from src/version.mjs on the branch you run it on, instead of being tied to release/0.47.2."
-   ]
-  },
-  {
-   "version": "0.47.2",
-   "date": "2026-12-09",
-   "summary": "Mobile header actions and build-library buttons reflow without clipping; navigation and stash controls retain practical touch targets.",
-   "details": [
-    "Shared Stash browsing, sorting, item details and return-to-list context are refined across phone, tablet and desktop layouts.",
-    "Manual item entry and editing use compact sections, preserve affix drafts through row changes, and keep validation and save actions accessible in dialogs.",
-    "Portable builds use explicit UTF-8 text I/O on Windows; missing optional weapon-slot art now falls back to the existing drawn icon."
-   ]
-  },
-  {
-   "version": "0.47.1",
-   "date": "2026-12-09",
-   "summary": "What changed card leaves after a season's first week; each character's Codex of Power comes from its own build",
-   "details": [
-    "What changed card (Nick, 2026-12-09: \"After 1 week into a new season, this isn't needed\"): the dashboard's *What changed · Season N* card now shows from before a season starts through its first 7 days, then stays away until the next season. It had stayed up 8 days into Season 16 because it only went away after you opened it on that device. The season panel's *What changed* button is unchanged.",
-    "Codex of Power was another character's list (Nick: NerZhul's Codex was what Nastro needs): Codex records saved before records carried a character (the 16 Blood Wave aspects from the original Nastro file) were treated as shared, so every character, NerZhul included, showed Nastro's *Still needed* list. Each character's Codex now lists the aspects its own build's equipment targets use, plus records saved for it; the old unassigned records count as Nastro's. Unlocks are shared across characters, as in the game's account-wide Codex: ticking an aspect on one character ticks it everywhere it's listed. The same per-character list feeds the imprint advice, the farming guide, upgrade plans and the \"What changed\" Codex flags (src/codex.mjs).",
-    "Tests: tests/codex.test.mjs."
    ]
   }
  ]

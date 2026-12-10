@@ -36,10 +36,17 @@ export function ownedCandidates(character,characters,items){
  * Upgrades the player already owns for one character's active build variant.
  * Each entry also carries potential / currentPotential: the best score crafting can reach for this build (0.43.0),
  * shown as "now / potential". ctx: improvementPlan's context (codex, crafting rules, season).
- * @returns {upgrades:[{item,from,slot,score,potential,current,currentScore,currentPotential,delta}], checked, scored}
+ * @returns {upgrades:[{item,from,slot,score,potential,current,currentScore,currentPotential,delta,nowDelta,potentialDelta,by}], checked, scored}
  *   One entry per item (its best slot). Sorted by points gained, biggest first.
  */
-export function stashScan({character,build,characters=[],items=[],threshold=UPGRADE_AT,ctx={}}={}){
+export const UPGRADE_BY=['current','potential'];
+/**
+ * by (0.50.0): 'current' (default) = an item is an upgrade when it scores more NOW than the equipped item scores now;
+ * 'potential' = when its POTENTIAL (best reachable with crafting) beats the equipped item's potential.
+ * Every entry carries both gains: nowDelta and potentialDelta; delta is the one `by` ranks on.
+ */
+export function stashScan({character,build,characters=[],items=[],threshold=UPGRADE_AT,ctx={},by='current'}={}){
+  const byPotential=by==='potential';
   const b=build&&build.slots?build:effectiveBuild(build);
   const out={upgrades:[],checked:0,scored:0,close:[]};
   if(!character||!b)return out;
@@ -63,12 +70,18 @@ export function stashScan({character,build,characters=[],items=[],threshold=UPGR
       // Charm slots past the ones the character has (and the build lists) aren't real options
       if(/^charm\d$/.test(slot)&&!character.equipment?.[slot]&&!b.slots?.[slot]&&slot!==STASH_CHARMS.find(s=>!character.equipment?.[s]))continue;
       const grade=gradeItem(item,t),score=grade?.score;if(score==null)continue;
-      const cur=gradeOf(slot),delta=score-(cur.score??0);
-      if(!best||delta>best.delta)best={item,from,slot,score,current:cur.item,currentScore:cur.score,currentPotential:cur.potential,delta,target:t.name||null,_t:t,_g:grade};
+      const cur=gradeOf(slot),nowDelta=score-(cur.score??0);
+      // By potential every candidate slot needs its own potential (rings/charms differ by what is worn there)
+      const potential=byPotential?itemPotential(item,t,grade,ctx):undefined;
+      const delta=byPotential?Math.round((potential??score)-(cur.potential??cur.score??0)):nowDelta;
+      if(!best||delta>best.delta)best={item,from,slot,score,potential,current:cur.item,currentScore:cur.score,currentPotential:cur.potential,delta,nowDelta,target:t.name||null,_t:t,_g:grade};
     }
     if(!best)continue;
-    // Potential only for the slot shown (an improvement plan per item, not per slot)
-    best.potential=itemPotential(item,best._t,best._g,ctx);delete best._t;delete best._g;
+    // By current: potential only for the slot shown (an improvement plan per item, not per slot)
+    if(!byPotential)best.potential=itemPotential(item,best._t,best._g,ctx);
+    delete best._t;delete best._g;
+    best.potentialDelta=Math.round((best.potential??best.score)-(best.currentPotential??best.currentScore??0));
+    best.by=byPotential?'potential':'current';
     out.scored++;
     if(best.delta>=threshold)out.upgrades.push(best);
     else if(best.delta>-threshold)out.close.push(best);

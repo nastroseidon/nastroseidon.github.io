@@ -2,7 +2,20 @@ import {talismanLimits,limitTalisman} from './talisman.mjs';
 import {limitHands} from './weapon-hands.mjs';
 const now = () => new Date().toISOString();
 const id = () => globalThis.crypto?.randomUUID?.() || 'id-'+Date.now()+'-'+Math.random().toString(36).slice(2);
-const copy = state => structuredClone(state);
+/**
+ * Deep copy of the armory for an edit. Objects and arrays are copied; strings are shared, since a string can't
+ * be changed in place. structuredClone also copied every photo (data URLs, ~150 MB in a well-used armory), so
+ * one bulk save of 10 items needed over 1.5 GB at its peak and iPhone Safari reloaded the page, losing the scan
+ * (0.49.1). The state is JSON-like (it is stored and synced as JSON); anything else falls back to structuredClone.
+ */
+export function cloneState(value){
+  if(value===null||typeof value!=='object')return value;
+  if(Array.isArray(value)){const out=new Array(value.length);for(let i=0;i<value.length;i++)out[i]=cloneState(value[i]);return out}
+  const proto=Object.getPrototypeOf(value);
+  if(proto!==Object.prototype&&proto!==null)return structuredClone(value);
+  const out={};for(const key of Object.keys(value))out[key]=cloneState(value[key]);return out;
+}
+const copy = state => cloneState(state);
 const updateCharacter = (state, characterId, update) => {
   const next=copy(state), c=next.characters.find(x=>x.id===characterId);
   if(!c) throw new Error('Character not found');
