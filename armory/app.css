@@ -1219,3 +1219,13 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 }
 
 .rereadbox{margin:0 0 10px;padding:8px 10px;border:1px dashed #8a6a3e;border-radius:6px;background:rgba(201,162,122,.06)}.rereadbox p{margin:0 0 6px;color:#d8b98e}
+/* 0.49.0 Attuned Primordial Dust is scarce: optional reroll step, why it was left out, best item to spend it on */
+.opttag{display:inline-block;margin-left:6px;padding:1px 6px;border:1px solid #6b5a3a;border-radius:3px;font-size:.68rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);vertical-align:middle}
+.craftstep.optional .stepno,.planlist .step.optional .stepno{background:transparent;border-style:dashed;color:var(--muted)}
+.rerollskip{margin:10px 0 0;padding-left:10px;border-left:2px solid #6b5a3a}
+.dustbox h2{margin-bottom:4px}
+.dustpick{display:block;width:100%;text-align:left;background:#0d0a0a;border:1px solid #3a2d1c;color:var(--text);padding:10px;margin-top:8px}
+.dustpick.best{border-color:#9a6a2a}
+.dustpick strong{display:block;font-size:.9rem}
+.dustpick small{display:block;color:var(--muted);font-size:.78rem;margin-top:3px;line-height:1.35}
+.dustmore summary{cursor:pointer;margin-top:8px;font-size:.82rem;color:var(--muted)}

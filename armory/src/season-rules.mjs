@@ -4,6 +4,7 @@
 // the player's items, aspects and skills), source (ptr = test-server notes, shown as unconfirmed;
 // livestream / announcement; patch-notes or confirmed:true once checked against the live patch notes), date.
 // crafting.cube: the season's Horadric Cube recipes that upgrade plans use (name, cost, what it keeps).
+// scarce (optional): the material in short supply; upgrade plans then offer that recipe only when it is likely to help.
 export const SEASON_RULES={
  "updated": "2026-11-28",
  "seasons": [
@@ -23,6 +24,8 @@ export const SEASON_RULES={
       "key": "affix-value-reroll",
       "name": "Affix Value Reroll",
       "cost": "1 Attuned + 100 Raw Primordial Dust",
+      "scarce": "Attuned Primordial Dust",
+      "scarceNote": "Attuned Primordial Dust drops far less in Season 16 than before. Uber Tristram is the steadiest source; Nightmare Dungeon chests drop it now and then.",
       "items": "Rare or better, not Mythic",
       "keeps": "Greater, tempered and enchanted affixes and the aspect",
       "text": "Rerolls the values of every base affix; the affix types stay."
