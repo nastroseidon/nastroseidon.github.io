@@ -1,8 +1,20 @@
 {
- "version": "0.48.0",
+ "version": "0.49.0",
  "date": "2026-12-10",
- "summary": "Gear and Talisman cards show the item's build score as now / potential; the Unique or Aspect roll reads as a share of its range instead of /100",
+ "summary": "Affix Value Reroll weighs scarce Attuned Primordial Dust: offered only when likely to help, with odds; dashboard names the best item to spend it on",
  "entries": [
+  {
+   "version": "0.49.0",
+   "date": "2026-12-10",
+   "summary": "Affix Value Reroll weighs scarce Attuned Primordial Dust: offered only when likely to help, with odds; dashboard names the best item to spend it on",
+   "details": [
+    "Nick (2026-12-10): \"This season the attuned primordial dust drops considerably less. I've had 3 so far … It will be hard to do affix value refills if it takes one each attempt.\" Other players report the same (some estimate about 100 times rarer); Uber Tristram is the steadiest source. The crafting plan offered the Cube's Affix Value Reroll whenever any affix sat below 90% of its range, and listed only those low affixes, though the recipe rerolls every base value except the enchanted, tempered and Greater ones, so good rolls can drop too.",
+    "Worth-it rerolls only: the plan now works out the odds of one reroll (each value lands anywhere in its range with the same chance; the game doesn't publish the odds). The step appears only when one roll beats the item at least half the time and adds at least 1 fit point on average. It is marked Optional, names every affix it rerolls (affixes the guide doesn't use are labelled), and says e.g. \"About 78% chance one roll beats this item (average +3.4 fit)\". When it is left out, one line says why. The upgrade queue's next step skips optional steps (rerollOdds, REROLL_WORTH in src/item-grade.mjs).",
+    "Best use of your Attuned Primordial Dust: a dashboard box names the equipped item where one reroll helps the build most, with its odds; tap it to open that slot. Up to four runners-up fold away. With nothing worth it, it says to save the dust.",
+    "Season rules: a Cube recipe can name a scarce material (src/season-rules.mjs); Season 16's Affix Value Reroll names Attuned Primordial Dust.",
+    "Tests: tests/upgrade-plan.test.mjs (Nick's Runic Skullcap: 78% / +3.4, reroll kept; a nearly finished helm: left out)."
+   ]
+  },
   {
    "version": "0.48.0",
    "date": "2026-12-10",
@@ -81,19 +93,6 @@
     "Shared stash on a computer or tablet (760px and wider): items are equal-size tiles in rows and columns instead of full-width rows, and each tile shows the stats that matter without a tap: the aspect with its value and roll (x/100), and up to four affixes, the ones the item's best build wants first (✓, Greater Affixes ★), \"+N more\" for the rest, then Compare and Delete. Type headings, the Sort menu, tabs, ▲ upgrades and keep/salvage tags are unchanged. Phones keep the single-column rows with full detail on tap.",
     "Tests: tests/kept-choices.test.mjs; tests/stash-sort.test.mjs covers type-then-grade.",
     "Fixed: the portable file (Sanctuary_Armory.html) stopped at start-up since 0.46.1 (\"Identifier 'classNames' has already been declared\": two modules used the same top-level name); renamed the one in src/extract.mjs."
-   ]
-  },
-  {
-   "version": "0.46.1",
-   "date": "2026-12-09",
-   "summary": "Gear from another class's cache can be found and read: names, affixes and aspects no longer hidden by the active character's class",
-   "details": [
-    "What was wrong (Nick, 2026-12-09): the Season 16 Tier 24 Resplendent Cache gave seven items (Kilt of Blackwing, Accord of the Wilds, Adventurer's Gloves of Anger Management, Sovereign Greaves of the Ursine Horror, Warlord Greathelm of the Shapeshifter, Envenomed Jungle Cleaver, Skovosian Buskin of the Unholy Confederate) that \"can't be reviewed, even manually\". None of them is missing from the game data (3.3.0.74415 has all seven uniques and aspects). The scan was reading each item against the active character's class, and a cache drops any class's gear: with a Necromancer open, the Druid uniques were hidden from the name list (\"No match\") and Druid rows (Willpower, Ravens, Companion Skills, Poison Damage Multiplier) were flagged \"not an affix this item type can roll\" or snapped to look-alikes.",
-    "Fix: the name list now also shows another class's items, after the character's own, marked (\"Unique Pants · Druid only\"). A scan reads an item against its own class when it carries a unique or an affix the active class can't have (the affix list for a Ring grows from 27 to 41 for a Druid ring on a Necromancer), and a Horadric set line like \"Song of the Old Mountain: Damage while Healthy\" is offered the same way. The Claude reader is given every class's affix names. A unique whose title was lost is also identified from another class's list when the character's own has no match.",
-    "Also fixed while checking the 7 items: twelve affixes in the item data had a junk label from an unrendered game formula (\"Evade Movement Speed: 0\", \"Movement Bonus On Elite Kill: 0\"); the Evade one is the row on the Sovereign Greaves, now \"Evade Grants Movement Speed\", and the others are named the way the tooltip says. Four item names (Kilt of Blackwing, Bane of Ahjad-Den, Galvanic Azurite, Sunstained War-Crozier) had a no-break space in the game text; they are plain spaces now, so a typed or scanned name compares equal.",
-    "Legendaries: Anger Management, Ursine Horror, Unholy Confederate, Envenomed and Shapeshifter aspects are all in the Codex data and are recognised from their text (tests). Legendary names themselves (\"Sovereign Greaves of the Ursine Horror\") are made up per drop and can't be listed; they were never in the name list by design (0.35.1).",
-    "Tests: tests/cache-items.test.mjs, with the seven photos and their expected readings in tests/samples/tier24-cache/.",
-    "Not changed: Maxroll's game data can't be reached from the cloud, so the item data was patched in place and was not re-downloaded; the daily refresh still runs from GitHub Actions, and buildCatalog has the same two fixes for the next refresh."
    ]
   }
  ]

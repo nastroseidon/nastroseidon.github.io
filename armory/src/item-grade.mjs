@@ -136,7 +136,7 @@ export function gradeItem(item,target){
   const tip=parseNumber(target.itemPower),ip=parseNumber(item.itemPower);
   if(tip&&ip)comps.push({key:'power',label:'Item power',max:5,points:5*Math.min(1,ip/tip),detail:ip+' of '+tip});
   const max=comps.reduce((s,c)=>s+c.max,0),pts=comps.reduce((s,c)=>s+c.points,0);
-  return {score:max?Math.round(100*pts/max):null,components:comps.map(c=>({...c,points:Math.round(c.points*10)/10})),affixRows:rows,aspect,identity,extras};
+  return {score:max?Math.round(100*pts/max):null,raw:max?100*pts/max:null,components:comps.map(c=>({...c,points:Math.round(c.points*10)/10})),affixRows:rows,aspect,identity,extras};
 }
 
 // ---------------------------------------------------------------- improvement plan
@@ -153,6 +153,44 @@ function seasonOf(ctx){
 const cubeRecipe=(season,key)=>(season?.crafting?.cube||[]).find(r=>r.key===key)||null;
 // Target value for an affix the guide wants: the guide's own value, else the top of the item's range
 const wantedValue=(t,a)=>parseNumber(t?.idealValue)!=null?t.idealValue:a?.max!=null?a.max:null;
+
+// ---------------------------------------------------------------- Affix Value Reroll odds (0.49.0)
+// The recipe rerolls every base affix value except the enchanted, tempered and Greater ones. The fit score is
+// linear in each affix's place in its range, so each rerolled affix adds weight × (new roll − old roll); the
+// weights come from grading the item with that affix at the bottom and at the top of its range. New rolls are
+// assumed to land evenly across the range (the game doesn't publish the odds). Sampled with a fixed seed, so
+// the same item always gets the same numbers.
+export const REROLL_WORTH={chance:0.5,gain:1};   // offer the reroll when it beats the item at least half the time, +1 fit on average
+const REROLL_SAMPLES=2000;
+const pctText=p=>Math.round(p*100)+'%';
+function seededRandom(seed=20261210){let s=seed>>>0;return ()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/4294967296}}
+/**
+ * Odds that one Affix Value Reroll improves this item's fit for the target.
+ * @returns {affixes:[{name,value,min,max,unit,wanted,goal,roll}], chanceBetter, chanceWorse, averageGain, goodRoll} or null
+ *   goodRoll: the gain one roll in ten reaches or beats. protect: name of an affix the plan enchants first.
+ */
+export function rerollOdds(item,target,grade=gradeItem(item,target),{protect=null}={}){
+  if(!item||!target||grade?.raw==null)return null;
+  const base=grade.raw,list=[];
+  (item.affixes||[]).forEach((a,i)=>{
+    if(!a||a.kind==='temper'||a.kind==='implicit'||a.enchanted||a.greaterAffix||(protect&&a.name===protect))return;
+    const min=parseNumber(a.min),max=parseNumber(a.max),v=parseNumber(a.value);
+    if(min==null||max==null||v==null||!(max>min))return;
+    const at=val=>{const sim={...item,affixes:item.affixes.map((x,k)=>k===i?{...x,value:val}:x)};return gradeItem(sim,target)?.raw??base};
+    const low=at(min),high=at(max),row=grade.affixRows.find(r=>r.item===a&&r.target);
+    list.push({name:a.name,value:a.value,min:a.min,max:a.max,unit:a.unit,roll:Math.max(0,Math.min(1,(v-min)/(max-min))),weight:high-low,wanted:Boolean(row&&high>low),goal:row?wantedValue(row.target,a):null});
+  });
+  if(!list.length)return null;
+  const rnd=seededRandom(),gains=[];
+  let better=0,worse=0,sum=0;
+  for(let n=0;n<REROLL_SAMPLES;n++){
+    let g=0;for(const a of list)if(a.weight)g+=a.weight*(rnd()-a.roll);
+    gains.push(g);sum+=g;if(g>0.05)better++;else if(g<-0.05)worse++;
+  }
+  gains.sort((a,b)=>a-b);
+  const r1=x=>Math.round(x*10)/10;
+  return {affixes:list.map(({weight,...a})=>a),chanceBetter:better/REROLL_SAMPLES,chanceWorse:worse/REROLL_SAMPLES,averageGain:r1(sum/REROLL_SAMPLES),goodRoll:r1(gains[Math.floor(REROLL_SAMPLES*0.9)]),current:r1(base)};
+}
 
 /**
  * The upgrade path for an item as an ordered crafting plan: only what this item still needs, in the order the
@@ -224,13 +262,28 @@ export function improvementPlan(item,target,grade,ctx={}){
   }else if(mythic&&missing.length){
     for(const r of missing)notReachable.push({what:r.target.name,why:'Mythic Uniques can’t be enchanted.'});
   }
-  // 2. Horadric Cube: Affix Value Reroll for low base rolls (keeps the enchanted, tempered and Greater affixes)
+  // 2. Horadric Cube: Affix Value Reroll (keeps the enchanted, tempered and Greater affixes). It costs an Attuned
+  // Primordial Dust, which is scarce in Season 16 (Nick had 3 in the first week), and it rerolls EVERY other base
+  // value at once, so good rolls can drop too. Offered only when one roll is likely to help (rerollOdds), as an
+  // optional step; otherwise plan.reroll says why it was left out. (0.49.0)
   const avr=cubeRecipe(season,'affix-value-reroll');
+  let avrOdds=null;
   if(avr&&!mythic&&!/common|magic/i.test(rarity)){
     const low=grade.affixRows.filter(r=>r.status==='present'&&r.item&&r.item!==enchanted&&!r.item.enchanted&&!r.item.greaterAffix&&r.item.kind!=='temper'&&r.quality?.roll!=null&&r.quality.roll<0.9);
     if(low.length){
-      const parts=low.map(r=>{const goal=wantedValue(r.target,r.item);return r.target.name+' '+fmtNum(r.item.value,r.item.unit)+(goal!=null?' → '+fmtNum(goal,r.item.unit):'')});
-      add('Horadric Cube',avr.name,['Rerolls the values: **'+listText(parts)+'**.',(enchantedNow?'Keeps your enchanted '+enchantedNow.name+'. ':'Keeps the affix types. ')+'Cost: '+avr.cost+' per roll.'],false,{kind:'reroll',affixes:low.map(r=>r.item.name)});
+      const swapped=steps.find(s=>s.kind==='enchant'&&s.from&&s.from!==s.to)?.from;
+      const odds=rerollOdds(item,target,grade,{protect:swapped});
+      if(odds){
+        avrOdds={...odds,recipe:avr.name,cost:avr.cost,scarce:avr.scarce||null,worth:odds.chanceBetter>=REROLL_WORTH.chance&&odds.averageGain>=REROLL_WORTH.gain};
+        if(avrOdds.worth){
+          const parts=odds.affixes.map(a=>a.name+' '+fmtNum(a.value,a.unit)+(a.wanted?(a.goal!=null?' → '+fmtNum(a.goal,a.unit):''):' (not used by the guide)'));
+          add('Horadric Cube',avr.name,[
+            avr.scarce?'Only if you have a spare **'+avr.scarce+'**.':null,
+            'Rerolls every base value: **'+listText(parts)+'**.',
+            'About **'+pctText(odds.chanceBetter)+'** chance one roll beats this item (average +'+fmtNum(odds.averageGain)+' fit). Rolls you like can drop too.',
+            (enchantedNow?'Keeps your enchanted '+enchantedNow.name+'. ':'Keeps the affix types. ')+'Cost: '+avr.cost+' per roll.'],false,{kind:'reroll',optional:Boolean(avr.scarce),affixes:odds.affixes.map(a=>a.name),odds:{chanceBetter:odds.chanceBetter,averageGain:odds.averageGain}});
+        }
+      }
     }
   }
   // 3. Horadric Cube: recipes the player has recorded
@@ -279,7 +332,7 @@ export function improvementPlan(item,target,grade,ctx={}){
   if(!steps.length)verdict={kind:'done',title:'Finished',text:'Nothing left to craft on this item for this build.'};
   else if(affixGaps)verdict={kind:'rework',title:affixGaps+' target affix'+(affixGaps>1?'es':'')+' out of reach',text:(reroll&&!unique?'Only a '+reroll.name+' (random) or a better base can add '+(affixGaps>1?'them':'it')+'. ':'A better base is the way to get '+(affixGaps>1?'them':'it')+'. ')+'The steps below still help in the meantime.'};
   else verdict={kind:'keep',title:'Keep this item',text:'Every missing piece can be crafted'+(reroll&&!unique?', so don’t '+reroll.name+' it again':'')+'.'};
-  return {steps,potential,notReachable,verdict};
+  return {steps,potential,notReachable,verdict,reroll:avrOdds};
 }
 
 /** Compare a candidate with the equipped item for the same slot. */

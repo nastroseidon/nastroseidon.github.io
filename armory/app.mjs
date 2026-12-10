@@ -696,7 +696,7 @@ function armoryTasks(c,b){
     if(n.status==='ready'||ownSlots.has(n.slot)||kcSlotKept(state,c,n.slot))continue;
     const target=b.slots?.[targetSlot(b,n.slot)];if(!target)continue;
     if(n.item){
-      const fit=gradeItem(n.item,target),plan=fit?.score!=null?improvementPlan(n.item,target,fit,ctx):null,step=plan?.steps?.[0];
+      const fit=gradeItem(n.item,target),plan=fit?.score!=null?improvementPlan(n.item,target,fit,ctx):null,step=plan?.steps?.find(s=>!s.optional)||plan?.steps?.[0];
       if(step&&plan.verdict?.kind!=='replace'){out.craft.push({key:'craft:'+n.slot,kind:'craft',slot:n.slot,title:craftTitle(step,n.slot),sub:[boldOf(step),step.station].filter(Boolean).join(' · '),plan,fit});continue}
     }
     const p=piece(n.slot);
@@ -849,7 +849,7 @@ function renderDashboard(){
     +'<div class="toolbar charactions">'+button('Scan character','scan-character',c.id,'quiet')+button('Edit stats','edit-stats',c.id,'quiet')+button('Share','share-character',c.id,'quiet')+'</div>';
   const frame='<section class="equipframe class-'+esc(cls)+'" aria-label="Equipment slots"><div class="portrait" aria-hidden="true"></div><div class="slotcol">'+ARM_LEFT.map(s=>slotCardHtml(c,b,s,tasks,sel)).join('')+'</div><div class="slotcol">'+ARM_RIGHT.map(s=>slotCardHtml(c,b,s,tasks,sel)).join('')+talismanCardHtml(c,b,sel)+'</div></section>'
     +'<div class="equiplinks"><button type="button" data-action="dash-tab" data-id="build"><strong>Build fit · '+(fit?.score??'—')+' / 100</strong><small>Compare variants →</small></button><button type="button" data-action="dash-tab" data-id="farm"><strong>Farming routes</strong><small>Find missing gear →</small></button><button type="button" data-action="dash-tab" data-id="stats"><strong>Character stats</strong><small>Review recorded setup →</small></button></div>';
-  const alerts=changesStrip(c)+seasonPanel(c);
+  const alerts=changesStrip(c)+seasonPanel(c)+dustPickHtml(c,b);
   return '<div class="page dash armory dash-filter-'+needFilter+'"><div class="phoneswitch">'+switcherHtml(c)+'</div>'+head
     // 0.47.0: the inspector is its own column, sticky beside everything below the portrait, so nothing waits under a gap
     +'<div class="armgrid"><div class="armcenter">'+frame+'</div><div class="insrail"><aside class="inspector" id="armInspector" aria-label="Selected slot"><div class="insscroll" id="armInsScroll">'+inspectorHtml(c,b,sel)+'</div><div class="insmore" aria-hidden="true">More below ▾</div></aside></div><div class="armrest">'
@@ -1145,9 +1145,39 @@ function upgradePlanHtml(plan,score,{intro=true}={}){
   const bold=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
   const v=plan.verdict&&plan.verdict.kind!=='replace'?'<div class="planverdict '+plan.verdict.kind+'"><strong>'+esc(plan.verdict.title)+'.</strong> '+esc(plan.verdict.text)+'</div>':'';
   const head=intro&&best?'<p class="muted small">Up to <strong>'+plan.potential+'</strong> for this build (from '+score+' now) if the green steps land top rolls.</p>':'';
-  const steps=(plan.steps||[]).length?'<ol class="planlist">'+plan.steps.map(st=>'<li class="step'+(st.scored?' scored':'')+'"><span class="stepno">'+st.step+'</span><div><strong class="steptitle">'+esc(st.station)+' — '+esc(st.action)+'</strong>'+((st.bullets||[]).length?'<ul class="stepbul">'+st.bullets.map(x=>'<li>'+bold(x)+'</li>').join('')+'</ul>':st.detail?'<p>'+esc(st.detail)+'</p>':'')+'</div></li>').join('')+'</ol>':'';
+  const steps=(plan.steps||[]).length?'<ol class="planlist">'+plan.steps.map(st=>'<li class="step'+(st.scored?' scored':'')+(st.optional?' optional':'')+'"><span class="stepno">'+st.step+'</span><div><strong class="steptitle">'+esc(st.station)+' — '+esc(st.action)+(st.optional?' <span class="opttag">Optional</span>':'')+'</strong>'+((st.bullets||[]).length?'<ul class="stepbul">'+st.bullets.map(x=>'<li>'+bold(x)+'</li>').join('')+'</ul>':st.detail?'<p>'+esc(st.detail)+'</p>':'')+'</div></li>').join('')+'</ol>':'';
   const out=(plan.notReachable||[]).length?'<details class="unreachable"><summary>Not reachable by crafting ('+plan.notReachable.length+')</summary><ul>'+plan.notReachable.map(n=>'<li>'+esc(n.what)+': '+esc(n.why)+'</li>').join('')+'</ul></details>':'';
-  return v+head+steps+out;
+  return v+head+steps+rerollSkipHtml(plan)+out;
+}
+// 0.49.0: Attuned Primordial Dust is scarce. When the plan leaves the Affix Value Reroll out, say why in one line.
+function rerollSkipHtml(plan){
+  const r=plan?.reroll;if(!r||r.worth)return '';
+  const pc=x=>Math.round(x*100)+'%';
+  const why=r.averageGain<0?'a roll is more likely to lower this item than raise it ('+pc(r.chanceWorse)+' worse, '+pc(r.chanceBetter)+' better)'
+    :r.chanceBetter<0.5?'one roll beats this item only '+pc(r.chanceBetter)+' of the time':'one roll adds only +'+r.averageGain+' fit on average';
+  return '<p class="rerollskip muted small">'+esc(r.recipe)+' left out: '+why+'.'+(r.scarce?' Keep your '+esc(r.scarce)+' for a better candidate.':'')+'</p>';
+}
+// The equipped item where one Affix Value Reroll helps the build most (the season's dust is scarce).
+function dustPicks(c,b){
+  if(!c||!b)return null;
+  const ctx=planCtx(c),recipe=(ctx.season?.crafting?.cube||[]).find(r=>r.key==='affix-value-reroll');
+  if(!recipe?.scarce)return null;
+  const picks=[];
+  for(const slot of Object.keys(c.equipment||{})){
+    const item=itemFor(c,slot),target=b.slots?.[targetSlot(b,slot)];if(!item||!target)continue;
+    const fit=gradeItem(item,target);if(fit?.score==null)continue;
+    const r=improvementPlan(item,target,fit,ctx).reroll;
+    if(r?.worth)picks.push({slot,item,r});
+  }
+  picks.sort((x,y)=>y.r.averageGain-x.r.averageGain||y.r.chanceBetter-x.r.chanceBetter);
+  return {recipe,picks};
+}
+function dustPickHtml(c,b){
+  const d=dustPicks(c,b);if(!d)return '';
+  const line=(p,first)=>'<button type="button" class="dustpick'+(first?' best':'')+'" data-action="arm-select" data-id="slot:'+esc(p.slot)+'"><strong>'+esc(slotShort(p.slot))+': '+esc(p.item.name||'')+'</strong><small>'+Math.round(p.r.chanceBetter*100)+'% chance one roll improves it · average +'+p.r.averageGain+' fit · 1 in 10 rolls +'+p.r.goodRoll+' or more</small></button>';
+  const body=d.picks.length?line(d.picks[0],true)+(d.picks.length>1?'<details class="dustmore"><summary>'+(d.picks.length-1)+' more worth a reroll</summary>'+d.picks.slice(1,5).map(p=>line(p,false)).join('')+'</details>':'')
+    :'<p class="muted small">No equipped item is likely to improve with a reroll right now. Save your '+esc(d.recipe.scarce)+'.</p>';
+  return '<section class="sectionbox dustbox"><h2>Best use of your '+esc(d.recipe.scarce)+'</h2><p class="muted small">'+esc(d.recipe.name)+' costs '+esc(d.recipe.cost)+' and rerolls every base value except enchanted, tempered and Greater affixes. '+esc(d.recipe.scarceNote||'')+'</p>'+body+'</section>';
 }
 function versionsHtml(item){
   const v=item.versions||[];if(!v.length)return '';
@@ -1166,7 +1196,7 @@ function craftStepHtml(st,first,itemId=null,index=0){
   const where=st.station==='Horadric Cube'?'Use the Horadric Cube':st.station==='Drops'?'Look for it on drops':'Visit the '+st.station;
   const done=itemId&&st.kind&&st.kind!=='drops'?'<button type="button" class="stepdone" data-action="craft-step" data-id="'+esc(itemId+'|'+index)+'" aria-label="Mark step '+st.step+' done and record the result"><span class="stepbox" aria-hidden="true"></span>Done? Record it</button>':'';
   const swapNote=swap?swap.replace('Re-scan after the change to update the record.','Tick Done after the change and enter what you got.'):'';
-  return '<li class="craftstep'+(first?' first':'')+(st.scored?' scored':'')+'"><span class="stepno">'+st.step+'</span><div class="stepbody"><div class="stephead"><div><strong>'+esc(st.action)+'</strong><small>'+esc(where)+(st.scored?' · counts toward potential':'')+'</small></div>'+done+'</div>'+((itemId?swapNote:swap)||((st.bullets||[]).length?'<ul class="stepbul">'+st.bullets.map(x=>'<li>'+bold(x)+'</li>').join('')+'</ul>':''))+'</div></li>';
+  return '<li class="craftstep'+(first?' first':'')+(st.scored?' scored':'')+(st.optional?' optional':'')+'"><span class="stepno">'+st.step+'</span><div class="stepbody"><div class="stephead"><div><strong>'+esc(st.action)+(st.optional?' <span class="opttag">Optional</span>':'')+'</strong><small>'+esc(where)+(st.scored?' · counts toward potential':'')+'</small></div>'+done+'</div>'+((itemId?swapNote:swap)||((st.bullets||[]).length?'<ul class="stepbul">'+st.bullets.map(x=>'<li>'+bold(x)+'</li>').join('')+'</ul>':''))+'</div></li>';
 }
 // ----- Crafting record (0.46.0): tick a plan step once it's done in game and type in what it rolled. The entry is
 // the item's truth until it changes again; the plan is worked out from it (src/crafting-log.mjs).
@@ -1284,6 +1314,7 @@ function itemDetail(id,slot){
       +(v&&vt?'<div class="verdictbar v-'+vt[0]+'"><strong>'+esc(vt[1])+'</strong><span>'+esc(v.kind==='rework'||v.kind==='replace'?v.title+'. '+v.text:v.text)+'</span></div>':'')
       +enchantMarkHtml(item)
       +(steps.length?'<ol class="craftsteps">'+steps.map((st,i)=>craftStepHtml(st,i===0,item.id,i)).join('')+'</ol>':'')
+      +rerollSkipHtml(plan)
       +craftDoneHtml(item)
       +((plan?.notReachable||[]).length?'<details class="unreachable"><summary>Not reachable by crafting ('+plan.notReachable.length+')</summary><ul>'+plan.notReachable.map(n=>'<li>'+esc(n.what)+': '+esc(n.why)+'</li>').join('')+'</ul></details>':'')
       +'</div></section>'
