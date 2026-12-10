@@ -12,7 +12,7 @@ import {changeAlerts,dataFreshness,noteStatus,changeKey,changesBannerDue} from '
 import {codexFor,setCodexUnlocked} from './src/codex.mjs';
 import {farmingGuide} from './src/farming.mjs';
 import {stashScan,bestUses,ownedCandidates} from './src/stash-scan.mjs';
-import {STASH_SORTS,normalizeStashSort,sortStashItems,groupByType,sortByTypeThenGrade,typeFamily,normalizeCollapsedTypes,toggleCollapsedType} from './src/stash-sort.mjs';
+import {STASH_SORTS,normalizeStashSort,sortStashItems,groupByType,groupByFavorite,isFavorite,sortByTypeThenGrade,typeFamily,normalizeCollapsedTypes,toggleCollapsedType} from './src/stash-sort.mjs';
 import {kcActive,kcSlotKept,kcFilterUpgrades,kcRecord,kcAdd,kcRemove} from './src/kept-choices.mjs';
 import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDecision,retryRead,RECOVERY_KEY,WRITE_ATTEMPTS} from './src/storage-guard.mjs';
 import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,generalValue,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
@@ -886,11 +886,13 @@ function tileStatsHtml(i,u){
   if(!asp&&!shown.length)return '';
   return '<ul class="tilestats">'+asp+shown.map(a=>'<li class="'+(isWanted(a)?'want':'')+'"><span title="'+esc(a.name)+'">'+(isWanted(a)?'✓ ':'')+(a.greaterAffix?'★ ':'')+esc(a.name)+'</span><b>'+esc(val(a))+'</b></li>').join('')+((i.affixes||[]).length>shown.length?'<li class="tmore">+'+((i.affixes||[]).length-shown.length)+' more</li>':'')+'</ul>';
 }
+function favButton(i,where=''){const on=isFavorite(i);return '<button type="button" class="favbtn'+(where?' '+where:'')+(on?' on':'')+'" data-action="toggle-favorite" data-id="'+esc(i.id)+'" aria-pressed="'+on+'" aria-label="'+(on?'Remove '+esc(tname(i))+' from favorites':'Mark '+esc(tname(i))+' as a favorite')+'" title="'+(on?'Favorite (tap to remove)':'Mark as favorite')+'"><span aria-hidden="true">'+(on?'★':'☆')+'</span></button>'}
+function toggleFavorite(id){const it=state.items.find(x=>x.id===id);if(!it)return;if(it.favorite)delete it.favorite;else it.favorite=true;save();render()}
 function stashRowHtml(i,uses){
   const tab=Number(i.stashTab)||null,tri=i.triage?.tier;
   const info='<div><strong title="'+esc(tname(i))+'">'+esc(tname(i))+'</strong>'+tid(i)+'<small>'+esc(/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(tab?'Tab '+tab:'No tab')+(generalOf(i)!=null?' · General '+generalOf(i):'')+'</small>'+(tri?'<span class="rowtier tier-'+tri+'" title="'+esc(TIER_TAG[tri]+' · '+triageScoreText(i.triage))+'">'+esc(TIER_TAG[tri])+' · '+triageScoreText(i.triage)+'</span>':'')+bestUseHtml(uses.get(i.id))+tileStatsHtml(i,uses.get(i.id))+'</div>';
   if(stashSelect)return '<label class="row selrow'+(stashSelect.has(i.id)?' on':'')+'"><input type="checkbox" data-stash-pick="'+esc(i.id)+'"'+(stashSelect.has(i.id)?' checked':'')+' aria-label="Select '+esc(tname(i))+'">'+info+'</label>';
-  return '<div class="row'+(tri?' rowtier-'+tri:'')+'"><button type="button" class="rowopen" data-action="item-detail" data-id="'+esc(i.id)+'" aria-label="Open '+esc(tname(i))+'" title="Open item details"></button>'+info.replace('<div>','<div class="rowinfo">')+'<div class="rowactions">'+button('Compare','compare-item',i.id,'secondary')+flameButton(i.id,{name:i.name})+'</div></div>';
+  return '<div class="row'+(tri?' rowtier-'+tri:'')+'"><button type="button" class="rowopen" data-action="item-detail" data-id="'+esc(i.id)+'" aria-label="Open '+esc(tname(i))+'" title="Open item details"></button>'+info.replace('<div>','<div class="rowinfo">')+favButton(i,'corner')+'<div class="rowactions">'+button('Compare','compare-item',i.id,'secondary')+flameButton(i.id,{name:i.name})+'</div></div>';
 }
 function selectBarHtml(items){
   const n=stashSelect.size;
@@ -940,6 +942,7 @@ function stashSortHtml(){
 }
 function sortedStashRowsHtml(items,uses){
   const sorted=sortStashItems(items,stashSort,i=>stashValue(i,uses));
+  if(stashSort.key==='game')return groupByFavorite(sorted).map(g=>'<h3 class="listgroup stashtype stashfavgroup"><span>'+(g.id==='fav'?'<span class="favstar" aria-hidden="true">★</span> ':'')+esc(g.label)+' <span class="typecount">'+g.items.length+'</span></span></h3>'+g.items.map(i=>stashRowHtml(i,uses)).join('')).join('');
   if(stashSort.key!=='type')return sorted.map(i=>stashRowHtml(i,uses)).join('');
   // 0.50.0: each type heading folds its section away; the count stays on the heading. A typed search
   // opens every section so matches are never hidden.
@@ -1336,7 +1339,7 @@ function itemDetail(id,slot){
   const where=!item?'Not recorded':wornBy?'Equipped on '+wornBy.name:item.location==='stash'?'In the '+poolLabel(item)+' stash':item.location==='withdrawal'?'Season withdrawal':item.location||'Saved';
   const ctxLine=(item?.rarity?'<span class="rar">'+esc(item.rarity)+'</span> · ':'')+esc(where)+(talIdentityText(item)?' · '+esc(talIdentityText(item)):'')+(b?' · '+esc(b.name)+(b.stage?' / '+esc(b.stage):''):'');
   const actions=(item?.location==='withdrawal'?button('Review / Transfer','review-withdrawal',item.id,'primary'):'')
-    +(item?button('Compare','compare-item',item.id,'secondary')+'<button type="button" class="oxbtn" data-action="rescan-item" data-id="'+esc(item.id)+'">Re-scan item</button>'+flameButton(item.id,{name:item.name}):'');
+    +(item?favButton(item)+button('Compare','compare-item',item.id,'secondary')+'<button type="button" class="oxbtn" data-action="rescan-item" data-id="'+esc(item.id)+'">Re-scan item</button>'+flameButton(item.id,{name:item.name}):'');
   // Crafting plan
   const v=plan?.verdict,vt={keep:['good','✓ Keep and improve'],done:['match','✓ Finished'],rework:['craft','Rework or replace'],replace:['bad','Replace this item']}[v?.kind]||null;
   const steps=plan?.steps||[];
@@ -3143,6 +3146,7 @@ document.addEventListener('click',async event=>{
     else if(action==='undo-craft'){const at=state.items.findIndex(i=>i.id===id);try{const label=state.items[at].craftLog?.[0]?.label;state.items[at]=undoLastCraft(state.items[at]);await save();itemDetail(id);render();toast((label||'Entry')+' undone.')}catch(err){toast(err.message)}}
     else if(action==='revert-item'){const it=state.items.find(i=>i.id===id);state=revertItemUpgrade(state,id);await save();itemDetail(id);render();toast(it.name+' is back to the version before its last update.')}
     else if(action==='remove-item')await removeWithUndo([id]);
+    else if(action==='toggle-favorite')toggleFavorite(id);
     else if(action==='charm-stash')await stashCharm(id);
     else if(action==='charm-equip')await equipCharm(id);
     else if(action==='apply-charm-plan')await applyCharmPlan();

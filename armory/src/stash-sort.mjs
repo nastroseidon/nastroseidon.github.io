@@ -8,7 +8,8 @@ export const STASH_SORTS=[
   {id:'current',label:'Current score'},
   {id:'potential',label:'Potential score'},
   {id:'general',label:'General score'},
-  {id:'type',label:'Item type, then grade'}
+  {id:'type',label:'Item type, then grade'},
+  {id:'game',label:'Game order (favorites last)',dirs:false}
 ];
 // 0.47.0 (Nick, 2026-12-09): items sort by item type first, then by build grade when a build is active
 export const DEFAULT_STASH_SORT={key:'type',dir:'asc'};
@@ -40,6 +41,24 @@ export function normalizeStashSort(v){
   return {key,dir};
 }
 
+// 0.53.0 (Nick, 2026-12-10): "Game order" copies the in-game Sort Stash button. Everything that is not
+// a favorite comes first, best quality (rarity, then item power) to worst; then the favorites, same order.
+const SS_RARITY_RANK={mythic:6,unique:5,set:4,legendary:4,rare:3,magic:2,common:1};
+export function qualityRank(item){return SS_RARITY_RANK[String(item?.rarity||'').toLowerCase()]||0}
+export function isFavorite(item){return item?.favorite===true}
+function gameOrderCmp(a,b){
+  return (isFavorite(a.item)?1:0)-(isFavorite(b.item)?1:0)
+    ||qualityRank(b.item)-qualityRank(a.item)
+    ||(ssNum(b.item.itemPower)??-1)-(ssNum(a.item.itemPower)??-1)
+    ||ssCollator.compare(ssNameOf(a.item),ssNameOf(b.item));
+}
+/** Game order splits into two runs for headings: not favorites, then favorites. */
+export function groupByFavorite(sorted){
+  const groups=[{id:'normal',label:'Not favorites',items:[]},{id:'fav',label:'Favorites',items:[]}];
+  for(const item of sorted||[])groups[isFavorite(item)?1:0].items.push(item);
+  return groups.filter(g=>g.items.length);
+}
+
 const ssCollator=new Intl.Collator(undefined,{sensitivity:'base',numeric:true});
 const ssNameOf=i=>String(i?.name??'');
 const ssNum=v=>typeof v==='number'&&Number.isFinite(v)?v:null;
@@ -56,6 +75,7 @@ export function sortStashItems(items,sort,valueOf=()=>({})){
   const byName=(a,b)=>ssCollator.compare(ssNameOf(a.item),ssNameOf(b.item));
   let cmp;
   if(key==='upgrades')cmp=(a,b)=>(b.v.upgrade?1:0)-(a.v.upgrade?1:0)||byName(a,b);
+  else if(key==='game')cmp=gameOrderCmp;
   else if(key==='type')cmp=(a,b)=>sign*(typeFamily(a.item).rank-typeFamily(b.item).rank)||ssGradeCmp(a.v,b.v)||byName(a,b);
   else cmp=(a,b)=>{
     const x=ssNum(a.v[key]),y=ssNum(b.v[key]);
