@@ -43,7 +43,7 @@ export const ITEM_SCHEMA=obj({
   })},
   set_aspect:obj({set_name:{type:'string'},stat:{type:'string'},text:{type:'string'},value:zero,unit:{type:'string',enum:['flat','%','%[x]']},min:zero,max:zero,
     color:{type:'string',enum:['grey','green','gold','unknown']}}),
-  aspect:obj({description:{type:'string'},imprinted:{type:'boolean'},value:zero,unit:{type:'string',enum:['flat','%','%[x]']},min:zero,max:zero}),
+  aspect:obj({description:{type:'string'},imprinted:{type:'boolean'},codex_icon:{type:'string',enum:['swords','none','unclear']},value:zero,unit:{type:'string',enum:['flat','%','%[x]']},min:zero,max:zero}),
   sockets:{type:'array',items:obj({text:{type:'string'},kind:{type:'string',enum:['empty','gem','rune','other']}})},
   unclear:{type:'array',items:{type:'string'}},
 });
@@ -66,6 +66,7 @@ Inside the tooltip, from top to bottom:
   2. aspect, the Legendary aspect: gold text, often with blue or underlined keywords inside ("Gain up to 40% Damage Reduction based on how Injured you are.").
   A Horadric item's ◆ affixes are only the white ◆ lines; the grey or green set line is never an affix. For every other item set_aspect has empty set_name, stat and text, 0 for value, min and max, and color "unknown".
 - aspect: the legendary aspect or unique power sentence (may start with "Imprinted:"), joined into one description, with its first number and bracket (0 for a number or bracket that isn't there). When the item has no aspect, description is empty and the numbers are 0.
+- aspect.codex_icon: whether the tooltip shows a crossed-swords icon (white or red) for the aspect: it means salvaging this item adds the aspect to the Codex of Power or improves its roll. "swords" when you see it, "none" only when the whole tooltip is clearly visible and has no such icon, else "unclear" (a cut-off tooltip, or you cannot tell). The zigzag line and the gold loadout emblem are different icons, not swords.
 - sockets: "Empty Socket" lines (kind empty), socketed gems (gem), runes such as "x20% Physical Damage Multiplier" with a rune icon or "Que (Missing Rune of Ritual)" (rune).
 Stop before flavour text, "Requires Level", "Account Bound" and sell value.
 Numbers: drop thousands separators (1,204 -> 1204). Never guess a number you cannot see: use null and say what was hidden in unclear (for example a row covered by the Scroll Down prompt).`;
@@ -186,7 +187,7 @@ export function readingToItem(r,{slot=null}={}){
     item.setAspect={set,stat,name:set+': '+stat,value:orNull(sa.value),unit:sa.unit||null,...range(sa),description:String(sa.text||set+': '+stat).replace(/\s+/g,' ').trim(),tone:['grey','green','gold'].includes(sa.color)?sa.color:null};
   }
   if(sa||/\bhoradric\b/i.test(itemType||'')&&!/\bseal\b/i.test(itemType||'')){item.horadric=true;if(item.itemType)item.itemType=item.itemType.replace(/\b(?:horadric|ancestral|legendary)\s+/gi,'').trim()}
-  if(r.aspect?.description)item.power={name:rarity==='Unique'||rarity==='Mythic'?item.name:null,description:r.aspect.description.replace(/^imprinted:\s*/i,''),imprinted:!!r.aspect.imprinted,value:orNull(r.aspect.value),unit:r.aspect.unit,...range(r.aspect)};
+  if(r.aspect?.description)item.power={name:rarity==='Unique'||rarity==='Mythic'?item.name:null,description:r.aspect.description.replace(/^imprinted:\s*/i,''),imprinted:!!r.aspect.imprinted,codexIcon:r.aspect.codex_icon==='swords'?'yes':r.aspect.codex_icon==='none'?'no':null,value:orNull(r.aspect.value),unit:r.aspect.unit,...range(r.aspect)};
   if(r.unclear?.length)item.unclear=r.unclear;
   return item;
 }

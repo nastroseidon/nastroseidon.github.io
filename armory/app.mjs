@@ -9,7 +9,7 @@ import {githubClient,runSync} from './src/sync.mjs';
 import {seasonFor,unavailableReason,seasonImpact,diffSize} from './src/season.mjs';
 import {SEASON_RULES} from './src/season-rules.mjs';
 import {changeAlerts,dataFreshness,noteStatus,changeKey,changesBannerDue} from './src/change-alerts.mjs';
-import {codexFor,setCodexUnlocked} from './src/codex.mjs';
+import {codexFor,setCodexUnlocked,aspectLedgerStatus,recordAspectSalvage,codexRealm,codexInRealm} from './src/codex.mjs';
 import {farmingGuide} from './src/farming.mjs';
 import {stashScan,bestUses,ownedCandidates} from './src/stash-scan.mjs';
 import {tidyStash} from './src/stash-tidy.mjs';
@@ -29,7 +29,7 @@ import {isExtensionExport,readExtensionExport} from './src/importers/extension-e
 import {usageRecord} from './src/api-usage.mjs';
 import {trimHistory,trimHistoryEntry} from './src/history-trim.mjs';
 import {keepPhoto,photoFile,isPhotoReadError,LOST_PHOTO_MESSAGE} from './src/bulk-photo.mjs';
-import {searchItems,legendaryNameHint,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect} from './src/catalog-match.mjs';
+import {searchItems,legendaryNameHint,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect,codexAspectName} from './src/catalog-match.mjs';
 
 const $=id=>document.getElementById(id);
 // Editions: 'server' (local Node server on the Mac), 'portable' (single file, no server), 'web' (GitHub Pages / home screen app)
@@ -164,6 +164,21 @@ function talLimits(c){return c?talismanLimits(c,state.items):null}
 // …and the offhand target locked while the character wields a two-handed weapon (src/weapon-hands.mjs)
 // Codex of Power for one character: its own build's aspects, unlocks shared across the account
 function codexOf(c){return c?codexFor({codex:state.codex||[],character:c,build:build(c),characters:state.characters}):[]}
+// Best roll per aspect (0.55.0): what salvaging a scanned item would do to the Codex, and the record when it is salvaged
+function aspectLedger(item){
+  const name=codexAspectName(item,itemCatalog);
+  return name?aspectLedgerStatus({codex:codexInRealm(state.codex||[],codexRealm(char()),state.characters),name,power:item.power,icon:item.power?.codexIcon||null}):null;
+}
+function aspectLedgerHtml(item){
+  const st=aspectLedger(item);if(!st||!st.text)return '';
+  return '<p class="codexnote small '+(st.teaches?'learns':'')+'"><strong>Codex of Power'+(st.teaches?' · learn this':'')+':</strong> '+esc(st.text)+'</p>';
+}
+function learnAspect(item,{at=new Date().toISOString(),realm=codexRealm(char())}={}){
+  const name=codexAspectName(item,itemCatalog);if(!name)return null;
+  state.codex||=[];
+  const r=recordAspectSalvage(state.codex,{name,item,icon:item.power?.codexIcon||null,characterId:char()?.id||null,at,realm,characters:state.characters});
+  return r.learned?{name,status:r.status}:null;
+}
 function build(c=char()){const b=effectiveBuild(savedBuild(c));return b&&c?limitHands(limitTalisman(b,talLimits(c)),c,state.items,itemCatalog):b}
 function poolLabel(record){return record?.realm==='eternal'?'Eternal':record?.realm==='seasonal'?'Seasonal · Season '+(record.season||'unassigned'):'Character type unassigned'}
 function selectedStash(){
@@ -1092,7 +1107,7 @@ function currentSetupEditor(characterId){
 const nameCollator=new Intl.Collator(undefined,{sensitivity:'base',numeric:true});
 function byName(get=x=>x?.name){return (a,b)=>nameCollator.compare(String(get(a)??''),String(get(b)??''))}
 function alpha(list,get){return [...list].sort(byName(get))}
-function codexGroup(title,list){return list.length?'<h3 class="listgroup">'+esc(title)+' <span>'+list.length+'</span></h3><div class="codexgrid">'+list.map(a=>'<label><input type="checkbox" data-codex="'+esc(a.name)+'" '+(a.unlocked?'checked':'')+'> '+esc(a.name)+(a.actualRoll!=null?' · '+a.actualRoll+'%':'')+'</label>').join('')+'</div>':''}
+function codexGroup(title,list){return list.length?'<h3 class="listgroup">'+esc(title)+' <span>'+list.length+'</span></h3><div class="codexgrid">'+list.map(a=>'<label><input type="checkbox" data-codex="'+esc(a.name)+'" '+(a.unlocked?'checked':'')+'> '+esc(a.name)+(a.bestValue!=null?' · best '+Math.round(a.bestValue*100)/100+(a.bestUnit&&a.bestUnit!=='flat'?String(a.bestUnit).replace('[x]',''):'')+(a.actualRoll!=null?' ('+a.actualRoll+'% of its range)':''):a.actualRoll!=null?' · '+a.actualRoll+'%':'')+'</label>').join('')+'</div>':''}
 function dashboardExtras(c,b){
   const counts={};for(const slot of Object.keys(c.equipment||{})){const i=itemFor(c,slot);if(slot.startsWith('charm')&&i?.setName)counts[i.setName]=(counts[i.setName]||0)+1}
   const sets=alpha(Object.entries(counts),([name])=>name).map(([name,count])=>'<div class="row"><div><strong>'+esc(name)+' · '+count+' pieces</strong><small>'+esc(Object.entries(b?.talisman?.setBonuses?.[name]||{}).filter(([k])=>/^\d+$/.test(k)&&sealSetTier(k,b?.talismanLimits)<=count).map(([,v])=>v).join('; ')||'Set effect unverified')+'</small></div></div>').join('');
@@ -2370,7 +2385,7 @@ function scanGrade(){
     +(target?'<details class="dcard dmore"><summary>Full rolls and ranges</summary><div class="dcardbody"><p class="muted small">Graded for <strong>'+esc(b?.name||'no build')+(b?.variantName?' · '+esc(b.variantName):'')+'</strong> · '+esc(slotNames[slot]||slot)+' · guide item: <strong>'+esc(target.name||'any')+'</strong>'+(target.aspect?' with '+esc(target.aspect):'')+'</p><div class="tablewrap"><table class="gradetable"><thead><tr><th></th><th>This item</th><th>Equipped</th></tr></thead><tbody>'+compRows+'</tbody></table></div><div class="tablewrap"><table class="gradetable"><thead><tr><th>Guide affix</th><th>Guide value</th><th>This item<small>'+esc(it.name||'')+'</small></th><th>Equipped<small>'+esc(current?.name||'nothing equipped')+'</small></th></tr></thead><tbody>'+affixRows+'</tbody></table></div>'+(extras?'<p class="muted">Not used by the guide:</p><ul class="compactlist">'+extras+'</ul>':'')+'</div></details>':'')
     +(target?'<details class="dcard dmore"><summary>'+(equippedMatches(it,target)?'This is the guide’s item · next steps':'How to get the guide’s item')+'</summary><div class="dcardbody">'+acquisitionHtml(c,b,slot,equippedMatches(it,target)?it:current)+'</div></details>':'')
     +'<details class="dcard dmore"><summary>Other uses before salvage</summary><div class="dcardbody">'+usesHtml(it)+'</div></details>';
-  scanStep(3,'Compare '+(slotNames[slot]||'item').toLowerCase(),steps+decisionHtml({cand:it,current,target,slot,b,upg:verdictOf,g,gc,origin:(rescan?'Re-scan of a saved item':strongMatch?'Possible duplicate of a saved item':'Scanned drop')+(it.rarity?' · '+it.rarity:''),candLabel:'Scanned',actions,consequence,gaps,picker:ringPicker,before:charmAdviceHtml(it,c,b)+(strongMatch?'':sameNameHtml(it,{exclude:rescan?.id}))+matchHtml,side,after:more}));
+  scanStep(3,'Compare '+(slotNames[slot]||'item').toLowerCase(),steps+decisionHtml({cand:it,current,target,slot,b,upg:verdictOf,g,gc,origin:(rescan?'Re-scan of a saved item':strongMatch?'Possible duplicate of a saved item':'Scanned drop')+(it.rarity?' · '+it.rarity:''),candLabel:'Scanned',actions,consequence,gaps,picker:ringPicker,before:aspectLedgerHtml(it)+charmAdviceHtml(it,c,b)+(strongMatch?'':sameNameHtml(it,{exclude:rescan?.id}))+matchHtml,side,after:more}));
   document.querySelectorAll('[data-scan-edit]').forEach(b=>b.onclick=scanVerify);
   document.querySelectorAll('[data-scan-prevto]').forEach(sel=>sel.onchange=()=>{scanPrevTo=sel.value;document.querySelectorAll('[data-scan-prevto]').forEach(o=>{o.value=sel.value})});
   document.querySelectorAll('[data-ring-pick]').forEach(btn=>btn.onclick=()=>{if(btn.dataset.ringPick===slot)return;const m=$('modal'),top=m.scrollTop;scan.ringLocked=true;it.slot=btn.dataset.ringPick;scanGrade();$('modal').scrollTop=top});
@@ -2409,7 +2424,9 @@ function scanGrade(){
     state=addItem(state,record);const saved=state.items.at(-1);
     if(action==='equip'){try{const same=talSameNameWorn(c,saved,state.items);state=equipItem(state,c.id,saved.id,same?same.slot:saved.slot,{previous:scanPrevTo,stashTab:openTab(sharedStashItems(state.items,c))})}catch(error){state.items=state.items.filter(i=>i.id!==saved.id);toast(error.message);return}}
     else state.history.push({id:crypto.randomUUID(),at:new Date().toISOString(),type:'item_'+action,itemId:saved.id,characterId:c?.id||null,note:record.name+(g?.score!=null?' · scored '+g.score:'')});
-    await afterScanSave(action==='equip'?record.name+' equipped on '+c.name+(current?'. '+tfull(current)+(scanPrevTo==='salvaged'?' marked salvaged':' moved to the stash'):'')+'.':record.name+' '+(action==='stash'?'kept in stash':action==='salvaged'?'marked salvaged':'ignored')+'.',null,action==='equip'?'dashboard':'inventory');
+    const learned=action==='salvaged'?learnAspect(record):null;
+    if(learned)state.history.push({id:crypto.randomUUID(),at:new Date().toISOString(),type:'codex_learned',itemId:saved.id,characterId:c?.id||null,note:'Codex: '+learned.name+' · '+learned.status.text});
+    await afterScanSave(action==='equip'?record.name+' equipped on '+c.name+(current?'. '+tfull(current)+(scanPrevTo==='salvaged'?' marked salvaged':' moved to the stash'):'')+'.':record.name+' '+(action==='stash'?'kept in stash':action==='salvaged'?'marked salvaged':'ignored')+'.'+(learned?' Codex updated: '+learned.name+'.':''),null,action==='equip'?'dashboard':'inventory');
   });
 }
 
@@ -2731,7 +2748,7 @@ function bulkTriage(){
   const merge=bulk.merge,c=merge?null:char(),scope=bulk.scope||selectedStash();
   const confirmed=bulk.entries.filter(e=>e.status==='confirmed');
   const items=confirmed.map(e=>({...structuredClone(e.scan.item),id:'bulk:'+e.id,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null}));
-  const ctx={codex:merge?(state.codex||[]):codexOf(c),craftingRules:state.craftingRules||[]};
+  const ctx={codex:merge?codexInRealm(state.codex||[],'eternal',state.characters):codexOf(c),craftingRules:state.craftingRules||[]};
   const builds=state.builds.filter(b=>!b.archived),characters=state.characters.filter(x=>!x.archived);
   const rated=triageItems({items,character:c,builds,characters,stashItems:merge?mergeStashItems(merge):sharedStashItems(state.items,scope),allItems:state.items,ctx,slotNames});
   // Merge: a scan of an item already recorded in the season's stash (or withdrawal storage) moves or
@@ -2770,6 +2787,7 @@ function triageCardHtml(r){
     +(r.existing?'<p class="matchnote small">Recorded as '+esc(tname(r.existing))+' ('+esc(r.existing.location==='withdrawal'?'withdrawal storage':'Season '+(r.existing.season||r.existing.originSeason||'?')+' stash')+'). Keep moves that record to Eternal; Salvage marks it salvaged.</p>':'')
     +(r.general.standouts?.length?'<div class="tstats" aria-label="Standout stats">'+(r.strongStats?'<span class="tstatlabel">Strong stats</span>':'')+r.general.standouts.map(st=>'<span class="tstat'+(st.greaterAffix?' ga':'')+(st.played?.length?' main':'')+'">'+esc(describeStat(st))+'</span>').join('')+'</div>':'')
     +(it.setAspect?setAspectHtml(it,bulk?.merge?null:char(),{compact:true}):'')
+    +(bulk?.merge?'':aspectLedgerHtml(it))
     +sameNameHtml(it,{exclude:r.duplicate?.id||r.existing?.id})
     +'<ul class="tfits">'+fits+'</ul>'+(r.worn||bulk?.gear?'':upgradeHtml(r.upgrade,{compact:true,who:char()?.name||''})+(merge?'':charmAdviceHtml(r.item,char(),char()?build(char()):null)))+(!bulk?.gear&&r.reasons.filter(x=>!/^Strong stats:/.test(x)).length?'<ul class="treasons">'+r.reasons.filter(x=>!/^Strong stats:/.test(x)).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')
     +equipNoteHtml(r)
@@ -2891,15 +2909,17 @@ async function bulkSaveRun(list,scope){
       const rec=state.items.find(i=>i.id===itemId);if(rec&&!r.duplicate){rec.stashTab=openTab(tabItems,bulk.tab);tabItems.push(rec)}
     }
   }
+  const learnedAspects=[];
   for(const r of salvaged){
     const e=r.entry;
+    const learned=learnAspect(r.existing||e.scan.item,{at,realm:scope.realm==='eternal'?'eternal':scope.realm==='seasonal'?'seasonal':codexRealm(char())});if(learned)learnedAspects.push(learned.name);
     if(r.existing&&moveExisting(r,{location:'salvaged',ownerCharacterId:null}))continue;
     // Salvaged items are a record only: no photos, so a big clean-up doesn't fill the device's storage
     const record={...structuredClone(e.scan.item),images:[],imageHash:e.scan.hash||null,sourceStatus:'Bulk scanned and reviewed by the user',location:'salvaged',ownerCharacterId:null,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null,triage:{tier:r.tier,current:r.current,potential:r.potential,basis:r.basis,general:r.general.score,at}};
     state=addItem(state,record);
   }
   const merge=bulk.merge,skipped=list.length-keepers.length-salvaged.length;
-  state.history.push({id:crypto.randomUUID(),at,type:'bulk_scan',characterId:merge?null:c?.id||null,note:(merge?'Season-end merge'+(merge.season?' (Season '+merge.season+')':'')+', batch '+merge.batch+': ':bulk.gear?'Equipped gear scan: ':'Bulk scan: ')+(equipped?equipped+' equipped'+(takenOff?' ('+takenOff+' taken off, '+(bulk.prevTo==='salvaged'?'marked salvaged':'to the stash')+')':'')+', ':'')+keepers.length+' kept'+(firstTab?' (tab '+firstTab+')':'')+', '+salvaged.length+' marked salvaged, '+skipped+' skipped'});
+  state.history.push({id:crypto.randomUUID(),at,type:'bulk_scan',characterId:merge?null:c?.id||null,note:(merge?'Season-end merge'+(merge.season?' (Season '+merge.season+')':'')+', batch '+merge.batch+': ':bulk.gear?'Equipped gear scan: ':'Bulk scan: ')+(equipped?equipped+' equipped'+(takenOff?' ('+takenOff+' taken off, '+(bulk.prevTo==='salvaged'?'marked salvaged':'to the stash')+')':'')+', ':'')+keepers.length+' kept'+(firstTab?' (tab '+firstTab+')':'')+', '+salvaged.length+' marked salvaged, '+skipped+' skipped'+(learnedAspects.length?'. Codex updated: '+learnedAspects.join(', '):'')});
   if(!await save()){state=stateBefore0;throw new Error('the browser couldn’t write to storage')}
   if(merge){
     merge.totals.kept+=keepers.length;merge.totals.salvaged+=salvaged.length;merge.totals.skipped+=skipped;
@@ -3228,7 +3248,7 @@ document.addEventListener('change',event=>{
   const pick=event.target.dataset?.stashPick;
   if(event.target.id==='selTab'&&stashSelect?.size&&event.target.value){moveToTab([...stashSelect],Number(event.target.value));return}
   const tp=event.target.dataset?.tidyPick;if(tp&&tidyPick){if(event.target.checked)tidyPick.add(tp);else tidyPick.delete(tp);const rm=$('tidyRemove');if(rm){rm.disabled=!tidyPick.size;rm.textContent='Remove '+tidyPick.size}return}
-  if(pick&&stashSelect){if(event.target.checked)stashSelect.add(pick);else stashSelect.delete(pick);event.target.closest('.selrow')?.classList.toggle('on',event.target.checked);updateSelectBar();return}if(event.target.dataset.codex){state.codex=setCodexUnlocked(state.codex||[],{name:event.target.dataset.codex,characterId:char()?.id,unlocked:event.target.checked});save();render()}if(event.target.id==='stashPool'){stashPool=event.target.value;render()}if(event.target.id==='stashSort'){const k=event.target.value;setStashSort({key:k,dir:k==='type'?'asc':'desc'})}if(event.target.id==='homeFilter'){homeFilter=event.target.value;render()}if(event.target.id==='homeSort'){homeSort=event.target.value;render()}if(event.target.id==='showArchived'){showArchived=event.target.checked;render()}});
+  if(pick&&stashSelect){if(event.target.checked)stashSelect.add(pick);else stashSelect.delete(pick);event.target.closest('.selrow')?.classList.toggle('on',event.target.checked);updateSelectBar();return}if(event.target.dataset.codex){state.codex=setCodexUnlocked(state.codex||[],{name:event.target.dataset.codex,characterId:char()?.id,unlocked:event.target.checked,realm:codexRealm(char()),characters:state.characters});save();render()}if(event.target.id==='stashPool'){stashPool=event.target.value;render()}if(event.target.id==='stashSort'){const k=event.target.value;setStashSort({key:k,dir:k==='type'?'asc':'desc'})}if(event.target.id==='homeFilter'){homeFilter=event.target.value;render()}if(event.target.id==='homeSort'){homeSort=event.target.value;render()}if(event.target.id==='showArchived'){showArchived=event.target.checked;render()}});
 // Version shown bottom-left. The server reports its own version; a mismatch means an old server is still
 // running or the browser kept an old page.
 function showDataFreshness(){

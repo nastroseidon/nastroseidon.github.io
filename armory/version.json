@@ -1,8 +1,17 @@
 {
- "version": "0.54.1",
+ "version": "0.55.0",
  "date": "2026-12-10",
- "summary": "A Legendary Seal can have 6 Charm slots: slot count is recorded, not guessed from rarity",
+ "summary": "Best roll per Codex aspect: scans say what salvaging would learn; salvaging records it",
  "entries": [
+  {
+   "version": "0.55.0",
+   "date": "2026-12-10",
+   "summary": "Best roll per Codex aspect: scans say what salvaging would learn; salvaging records it",
+   "details": [
+    "Nick (2026-12-10): track the best stat found per aspect, since the same aspect rolls higher at Ancestral and Horadric quality; only salvaging an item with crossed swords teaches the game's Codex, so saving or equipping a new aspect or better roll does not. The Codex records (one per aspect; Nick: every character in the same realm shares one Codex, so all Seasonal characters share one and all Eternal characters share another) now keep the best *value* (bestValue, unit, range top, which item and quality it came from) as well as the % of range. Scans (single and bulk) show a Codex line by the aspect's proper name (from the game's aspect list, never the effect text): *new aspect*, *better roll*, *already known*, or *can't beat your Codex* when the item's quality tops out below your best. Claude reads the crossed-swords icon (codex_icon) and the game wins over the app's own record. Salvage (bulk) and Mark salvaged (single) record the roll when it teaches; Keep, Equip and Skip never do. Uniques and Mythics have no Codex aspect and are left out. The Codex panel shows the best value. No data is stored outside the app's normal state, which already syncs to the private data repo.",
+    "Tests: tests/aspect-ledger.test.mjs."
+   ]
+  },
   {
    "version": "0.54.1",
    "date": "2026-12-10",
@@ -62,14 +71,6 @@
    "details": [
     "Nick (2026-12-10): \"Overall usage wise, it is laggy... Things are loading MUCH slower now.\" The synced armory (GitHub armory/state.json) was 28 MB. 22 MB was change history: each item edit kept the item's photos before and after (one entry 8 MB), and each build import/refresh kept a full copy of the build (up to 3 MB, already in the build library). Every save, sync and start-up on the iPhone parsed and wrote all of it. History now keeps what happened and drops the copies (src/history-trim.mjs): existing entries are trimmed once at start-up, new ones are trimmed as written. Item photos on the items themselves, builds and every item's data are untouched.",
     "Tests: tests/history-trim.test.mjs."
-   ]
-  },
-  {
-   "version": "0.52.2",
-   "date": "2026-12-10",
-   "summary": "Bulk scan: a read Claude can't finish no longer loads the on-device reader (crashed iPhone); waits longer, then Read again",
-   "details": [
-    "Nick (2026-12-10): crashes even with 3, 5, 8 or 10 photos; \"Waiting on Claude\" shown first. When Claude stayed busy past 4 tries, the bulk read switched to on-device text recognition, which loads a ~100 MB engine and 2000 px canvases and can run an iPhone out of memory (page reloads to the character screen); it can't read TV photos anyway. Bulk reads now try 7 times with waits, and if Claude still can't answer the photo stays in the list with Read again (and Read failed again). Single scans are unchanged."
    ]
   }
  ]
