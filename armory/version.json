@@ -1,8 +1,17 @@
 {
- "version": "0.53.0",
+ "version": "0.54.0",
  "date": "2026-12-10",
- "summary": "Stash Game order sort and favorites",
+ "summary": "Tidy stash: clear items better copies already cover; scans stop recommending outclassed gear",
  "entries": [
+  {
+   "version": "0.54.0",
+   "date": "2026-12-10",
+   "summary": "Tidy stash: clear items better copies already cover; scans stop recommending outclassed gear",
+   "details": [
+    "Nick (2026-12-10): compare good general gear with what is already in the stash before saying keep it, and add a way to tidy the stash and list what can be removed in the same order as the sort, so it can be cleared from the in-game vault. New src/stash-tidy.mjs: an item is outclassed when enough better items of the same type are already in the stash (best 3 rings, 7 charms, 2 of anything else), ranked by general value, then potential, then item power. A Unique or Mythic only counts against copies of itself. A class-limited better item only outclasses items limited to the same classes. Favorites and upgrades for a character are never listed. Tidy stash (stash toolbar) lists them in Game order with tab numbers, why each one is covered and the best item covering it; all are ticked, ★ keeps one, Remove deletes the ticked ones with Undo. Scans and bulk scans use the same rule: good general gear the stash already has enough better copies of is now rated Salvage (\"Already covered: N better helms in your stash\") instead of Keep · good gear. Mythics and gear that is good for this build are unchanged.",
+    "Tests: tests/stash-tidy.test.mjs."
+   ]
+  },
   {
    "version": "0.53.0",
    "date": "2026-12-10",
@@ -61,15 +70,6 @@
    "details": [
     "Nick (2026-12-10): \"when it gets to be 3-5 images in for the readings, sometimes, the entire app crashes and restarts to the character selection screen\" (24 photos). iPhone Safari drops the page when it runs out of memory. Each photo being read was held three times (kept bytes, a File copy and a full-size data URL), and canvases used for resizing and cropping kept their pixels until Safari freed them. Now a read keeps only the bytes and a small thumbnail; the full image is made from the bytes when you check or save the item, canvases are zeroed after use, and there is a short pause between reads. A batch holds 10 photos.",
     "Tests: tests/bulk-read-memory.test.mjs."
-   ]
-  },
-  {
-   "version": "0.52.0",
-   "date": "2026-12-10",
-   "summary": "Stash item-type sections collapse and expand; the count stays on the heading",
-   "details": [
-    "Nick (2026-12-10): \"Within the Stash, let's add the ability to collapse the item type section if we want. It would still need to maintain the amount held within that type.\" On the stash page sorted by item type, each type heading (Helms, Rings, Charms…) is now a tap target with a ▾/▸ arrow; folding a section hides its items and keeps the count on the heading (\"▸ RINGS 4\"). Collapse all / Open all sits beside the \"N of M items shown\" line. The choice is remembered on this device (sanctuaryArmory.stashCollapsed) and applies on phone, tablet and desktop. Typing in Find items opens every section so a match is never hidden. Helpers normalizeCollapsedTypes and toggleCollapsedType live in src/stash-sort.mjs; unknown ids are dropped.",
-    "Tests: tests/stash-sort.test.mjs (toggle in/out, unknown ids dropped, every type group collapsible)."
    ]
   }
  ]

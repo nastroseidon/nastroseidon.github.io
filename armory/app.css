@@ -1260,3 +1260,9 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .row{position:relative}
 .favbtn.corner{position:absolute;top:8px;right:8px;z-index:3;min-width:38px;min-height:38px;padding:2px 8px}
 .row:has(>.favbtn.corner) .rowinfo strong{padding-right:44px}
+/* ===== 0.54.0 Tidy stash ===== */
+.list.tidylist .row.tidyrow{position:relative;display:flex;flex-direction:row;align-items:flex-start;justify-content:flex-start;gap:12px;padding-right:56px}
+.tidylist .tidyrow small{display:block}
+.tidylist .tidyrow input{margin-top:6px;width:20px;height:20px;flex:none}
+.tidylist .tidyrow .rowinfo{min-width:0}
+.tidywhy{color:var(--gold2)}
