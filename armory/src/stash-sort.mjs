@@ -97,3 +97,16 @@ export function groupByType(sorted){
   }
   return groups;
 }
+
+// 0.50.0 (Nick, 2026-12-10): item-type sections on the stash page can be collapsed. The list of
+// collapsed section ids is remembered on this device; unknown ids are dropped so a renamed type
+// can never hide items for good.
+const SS_TYPE_IDS=new Set([...TYPE_FAMILIES.map(f=>f[0]),SS_OTHER[0]]);
+export function normalizeCollapsedTypes(raw){
+  return [...new Set((Array.isArray(raw)?raw:[]).filter(id=>typeof id==='string'&&SS_TYPE_IDS.has(id)))];
+}
+export function toggleCollapsedType(list,id){
+  const cur=normalizeCollapsedTypes(list);
+  if(!SS_TYPE_IDS.has(id))return cur;
+  return cur.includes(id)?cur.filter(x=>x!==id):[...cur,id];
+}

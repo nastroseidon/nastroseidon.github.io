@@ -12,7 +12,7 @@ import {changeAlerts,dataFreshness,noteStatus,changeKey,changesBannerDue} from '
 import {codexFor,setCodexUnlocked} from './src/codex.mjs';
 import {farmingGuide} from './src/farming.mjs';
 import {stashScan,bestUses,ownedCandidates} from './src/stash-scan.mjs';
-import {STASH_SORTS,normalizeStashSort,sortStashItems,groupByType,sortByTypeThenGrade} from './src/stash-sort.mjs';
+import {STASH_SORTS,normalizeStashSort,sortStashItems,groupByType,sortByTypeThenGrade,typeFamily,normalizeCollapsedTypes,toggleCollapsedType} from './src/stash-sort.mjs';
 import {kcActive,kcSlotKept,kcFilterUpgrades,kcRecord,kcAdd,kcRemove} from './src/kept-choices.mjs';
 import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDecision,retryRead,RECOVERY_KEY,WRITE_ATTEMPTS} from './src/storage-guard.mjs';
 import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,generalValue,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
@@ -930,8 +930,27 @@ function stashSortHtml(){
 function sortedStashRowsHtml(items,uses){
   const sorted=sortStashItems(items,stashSort,i=>stashValue(i,uses));
   if(stashSort.key!=='type')return sorted.map(i=>stashRowHtml(i,uses)).join('');
-  return groupByType(sorted).map(g=>'<h3 class="listgroup">'+esc(g.label)+' <span>'+g.items.length+'</span></h3>'+g.items.map(i=>stashRowHtml(i,uses)).join('')).join('');
+  // 0.50.0: each type heading folds its section away; the count stays on the heading. A typed search
+  // opens every section so matches are never hidden.
+  const searching=Boolean(stashSearch.trim());
+  return groupByType(sorted).map(g=>{
+    const shut=!searching&&stashCollapsed.includes(g.id);
+    return '<h3 class="listgroup stashtype'+(shut?' shut':'')+'"><button type="button" class="typetoggle" data-action="stash-type-toggle" data-id="'+esc(g.id)+'" aria-expanded="'+!shut+'" aria-label="'+esc(g.label)+', '+g.items.length+' item'+(g.items.length===1?'':'s')+'. Tap to '+(shut?'show':'hide')+'"><span class="typechev" aria-hidden="true">'+(shut?'▸':'▾')+'</span>'+esc(g.label)+' <span class="typecount">'+g.items.length+'</span></button></h3>'
+      +(shut?'':g.items.map(i=>stashRowHtml(i,uses)).join(''));
+  }).join('');
 }
+const STASH_COLLAPSE_KEY='sanctuaryArmory.stashCollapsed';
+function stashFoldAllHtml(items){
+  const ids=[...new Set(items.map(i=>typeFamily(i).id))],allShut=ids.length>0&&ids.every(id=>stashCollapsed.includes(id));
+  return '<button type="button" class="quiet foldall" data-action="stash-fold-all" data-id="'+(allShut?'open':'shut')+'">'+(allShut?'Open all':'Collapse all')+'</button>';
+}
+function foldAllStash(mode,items){
+  const ids=[...new Set(items.map(i=>typeFamily(i).id))];
+  stashCollapsed=mode==='open'?stashCollapsed.filter(x=>!ids.includes(x)):normalizeCollapsedTypes([...stashCollapsed,...ids]);
+  try{localStorage.setItem(STASH_COLLAPSE_KEY,JSON.stringify(stashCollapsed))}catch{}render();
+}
+let stashCollapsed=(()=>{try{return normalizeCollapsedTypes(JSON.parse(localStorage.getItem(STASH_COLLAPSE_KEY)||'[]'))}catch{return []}})();
+function toggleStashType(id){stashCollapsed=toggleCollapsedType(stashCollapsed,id);try{localStorage.setItem(STASH_COLLAPSE_KEY,JSON.stringify(stashCollapsed))}catch{}render()}
 // ----- Stash space: 7 tabs × 50 items per shared stash (src/stash-triage.mjs). The inventory isn't counted.
 let stashTabFilter=null;   // show one tab on the stash page (null = all, 0 = items with no tab)
 let stashSearch='';
@@ -967,7 +986,7 @@ function renderInventory(){
   const uses=bestUses({items:state.items,characters:people,resolveBuild:c=>build(c),ctxFor:planCtx});
   const query=stashSearch.trim().toLocaleLowerCase(),shown=query?tabItems.filter(i=>stashSearchText(i,uses).includes(query)):tabItems;
   const options=[...pools].sort(([a],[b])=>a.localeCompare(b)).map(([k,r])=>'<option value="'+esc(k)+'" '+(k===key?'selected':'')+'>'+esc(poolLabel(r))+'</option>').join('');
-  return '<div class="page"><div class="heading"><div><div class="eyebrow">SHARED STORAGE</div><h1>'+esc(poolLabel(scope))+' Stash</h1><p class="lead">Characters share storage by Seasonal or Eternal status. Seasonal storage is kept separate for each season.</p></div><div class="headbtns">'+button('Bulk scan','bulk-scan','','secondary')+button('Scan or Add Item','scan-item','','primary')+'</div></div><div class="headingcontrols"><label class="field"><span class="fieldlabel">Shared stash</span><select id="stashPool">'+options+'</select></label></div><div class="uselabel">Character:</div><div class="personlist">'+(alpha(people).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div>No saved characters in this stash</div>')+'</div><p class="muted">'+items.length+' stored items. All classes can share this stash; equipping still checks class restrictions.</p>'+(unassigned.length?'<div class="notice">'+unassigned.length+' stored items have unassigned character type or season. Set these fields in their item records before they can enter a shared stash.</div>':'')+'<div class="toolbar">'+button('Season Rollover & Withdrawals','open-seasons','','secondary')+button('Season-end merge review','merge-review',scope.realm==='seasonal'?scope.season:'','secondary')+(items.length&&!stashSelect?button('Select items to remove','stash-select','','quiet'):'')+'</div>'+capacityHtml(items)+stashScanSummary(uses,items)+'<div class="stashbrowse stashtabsbar">'+capacityTabsHtml(items)+(stashSelect?selectBarHtml(shown):'')+'</div><div class="stashbrowse stashfilters"><div class="stashfilterrow"><label class="stashsearch"><span class="fieldlabel">Find items</span><input id="stashSearch" class="search" type="search" placeholder="Name, affix, rarity, score" value="'+esc(stashSearch)+'" aria-label="Search stash item names, affixes, rarity, and scores" autocomplete="off"></label>'+(tabItems.length>1?stashSortHtml():'')+'</div><small class="stashmatchcount" aria-live="polite">'+shown.length+' of '+tabItems.length+' items shown</small></div><div class="list stashlist'+(stashSelect?' selecting':'')+'">'+(shown.length?sortedStashRowsHtml(shown,uses):'<div class="empty">'+(query?'No items match this search in the selected tab.':items.length?'No items recorded in this tab.':'No items in this stash. Scan an item and choose Store to add it here, or use Bulk scan for several at once.')+'</div>')+'</div>'+(unassigned.length?'<section class="sectionbox"><h2>Unassigned storage</h2>'+alpha(unassigned).map(i=>'<div class="row"><strong>'+esc(i.name)+'</strong><div class="rowactions">'+button('Inspect / Assign','item-detail',i.id,'quiet')+flameButton(i.id,{name:i.name})+'</div></div>').join('')+'</section>':'')+removedHtml()+'</div>';
+  return '<div class="page"><div class="heading"><div><div class="eyebrow">SHARED STORAGE</div><h1>'+esc(poolLabel(scope))+' Stash</h1><p class="lead">Characters share storage by Seasonal or Eternal status. Seasonal storage is kept separate for each season.</p></div><div class="headbtns">'+button('Bulk scan','bulk-scan','','secondary')+button('Scan or Add Item','scan-item','','primary')+'</div></div><div class="headingcontrols"><label class="field"><span class="fieldlabel">Shared stash</span><select id="stashPool">'+options+'</select></label></div><div class="uselabel">Character:</div><div class="personlist">'+(alpha(people).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div>No saved characters in this stash</div>')+'</div><p class="muted">'+items.length+' stored items. All classes can share this stash; equipping still checks class restrictions.</p>'+(unassigned.length?'<div class="notice">'+unassigned.length+' stored items have unassigned character type or season. Set these fields in their item records before they can enter a shared stash.</div>':'')+'<div class="toolbar">'+button('Season Rollover & Withdrawals','open-seasons','','secondary')+button('Season-end merge review','merge-review',scope.realm==='seasonal'?scope.season:'','secondary')+(items.length&&!stashSelect?button('Select items to remove','stash-select','','quiet'):'')+'</div>'+capacityHtml(items)+stashScanSummary(uses,items)+'<div class="stashbrowse stashtabsbar">'+capacityTabsHtml(items)+(stashSelect?selectBarHtml(shown):'')+'</div><div class="stashbrowse stashfilters"><div class="stashfilterrow"><label class="stashsearch"><span class="fieldlabel">Find items</span><input id="stashSearch" class="search" type="search" placeholder="Name, affix, rarity, score" value="'+esc(stashSearch)+'" aria-label="Search stash item names, affixes, rarity, and scores" autocomplete="off"></label>'+(tabItems.length>1?stashSortHtml():'')+'</div><div class="stashcountrow">'+(stashSort.key==='type'&&tabItems.length>1&&!stashSearch.trim()?stashFoldAllHtml(shown):'')+'<small class="stashmatchcount" aria-live="polite">'+shown.length+' of '+tabItems.length+' items shown</small></div></div><div class="list stashlist'+(stashSelect?' selecting':'')+'">'+(shown.length?sortedStashRowsHtml(shown,uses):'<div class="empty">'+(query?'No items match this search in the selected tab.':items.length?'No items recorded in this tab.':'No items in this stash. Scan an item and choose Store to add it here, or use Bulk scan for several at once.')+'</div>')+'</div>'+(unassigned.length?'<section class="sectionbox"><h2>Unassigned storage</h2>'+alpha(unassigned).map(i=>'<div class="row"><strong>'+esc(i.name)+'</strong><div class="rowactions">'+button('Inspect / Assign','item-detail',i.id,'quiet')+flameButton(i.id,{name:i.name})+'</div></div>').join('')+'</section>':'')+removedHtml()+'</div>';
 }
 const setupLabels={gear:'Equipment & Talisman',skills:'Skills',paragon:'Paragon',mercenaries:'Mercenaries',warplans:'War Plans',primeEvilPowers:'Prime Evil Powers'};
 let progressionBuildId=null,progressionVariantId=null;
@@ -3021,6 +3040,8 @@ document.addEventListener('click',async event=>{
     else if(action==='switch-build')switchBuildForm();
     else if(action==='scan-item')scanDialog();
     else if(action==='bulk-scan')bulkDialog();
+    else if(action==='stash-type-toggle')toggleStashType(id);
+    else if(action==='stash-fold-all')foldAllStash(id,sharedStashItems(state.items,selectedStash()));
     else if(action==='stash-sort-dir'){setStashSort({key:stashSort.key,dir:stashSort.dir==='asc'?'desc':'asc'})}
     else if(action==='stash-tab'){
       stashTabFilter=id==='all'?null:Number(id);render();
