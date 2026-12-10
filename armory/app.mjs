@@ -26,7 +26,7 @@ import {compareVersions,updateInfo} from './src/updates.mjs';
 import {importSavedGuide} from './src/importers/guide-pages.mjs';
 import {isExtensionExport,readExtensionExport} from './src/importers/extension-export.mjs';
 import {usageRecord} from './src/api-usage.mjs';
-import {searchItems,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect} from './src/catalog-match.mjs';
+import {searchItems,legendaryNameHint,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect} from './src/catalog-match.mjs';
 
 const $=id=>document.getElementById(id);
 // Editions: 'server' (local Node server on the Mac), 'portable' (single file, no server), 'web' (GitHub Pages / home screen app)
@@ -1550,6 +1550,11 @@ function itemEditor(id){
     await save();closeModal();render();
   };
 }
+/** Resolves once the page is on screen: requests made while an iPhone is locked or in another app fail. */
+function whenVisible(){
+  if(typeof document==='undefined'||document.visibilityState!=='hidden')return Promise.resolve();
+  return new Promise(resolve=>{const on=()=>{if(document.visibilityState!=='hidden'){document.removeEventListener('visibilitychange',on);setTimeout(resolve,400)}};document.addEventListener('visibilitychange',on)});
+}
 async function readAsDataURL(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.readAsDataURL(file)})}
 async function sha256(file){const bytes=await file.arrayBuffer();const hash=await crypto.subtle.digest('SHA-256',bytes);return [...new Uint8Array(hash)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const isRing=slot=>/^ring[12]$/.test(slot||'');
@@ -1742,7 +1747,8 @@ async function cropToItem(file,bbox){
     const scale=Math.min(1,1600/sh),canvas=document.createElement('canvas');
     canvas.width=Math.round(sw*scale);canvas.height=Math.round(sh*scale);
     canvas.getContext('2d').drawImage(bmp,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
-    return canvas.toDataURL('image/jpeg',0.9);
+    bmp.close?.();
+    return usableDataURL(canvas.toDataURL('image/jpeg',0.9));
   }catch{return null}
 }
 let rescanId=null;   // set when the scan is a re-scan of a saved item after upgrading it in game
@@ -1801,18 +1807,27 @@ async function claudeServerReady(){
   return claudeServerStatus;
 }
 async function claudeReady(){const c=claudeConfig();if(c.enabled===false)return false;return ON_SERVER?claudeServerReady():ON_WEB&&!!c.apiKey}
-async function readWithClaude(file){
+async function readWithClaude(file,{onRetry}={}){
   const reader=await import('./src/claude-reader.mjs');
   await loadCatalog();
   const c=claudeConfig(),model=c.model||reader.DEFAULT_MODEL;
   // Before the photo is read the item's class is unknown, so the reader gets every class's affix names
   const knownAffixes=itemCatalog?allAffixChoices(itemCatalog,null):[];
   const image=await reader.prepareImage(file);
-  let reading;
-  if(ON_SERVER){
-    const response=await fetch('api/claude/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...image,knownAffixes,model})});
-    const result=await response.json();if(result?.usage)noteApiUsage(result.usage,result.model||model,'item');if(!response.ok)throw new Error(result.error);reading=result.reading;
-  }else reading=(await reader.callClaude(reader.buildRequest({...image,knownAffixes,model}),{apiKey:c.apiKey,browser:true,onUsage:(u,m)=>noteApiUsage(u,m,'item')})).reading;
+  // A rate limit, an overloaded API or a dropped connection is waited out and asked again (withRetry), and
+  // nothing is sent while the page is hidden (iPhone ends requests when the screen locks or the Camera opens)
+  const once=async()=>{
+    if(ON_SERVER){
+      let response;
+      try{response=await fetch('api/claude/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...image,knownAffixes,model})})}
+      catch(error){throw Object.assign(new Error('Could not reach the Armory server ('+error.message+')'),{network:true})}
+      const result=await response.json().catch(()=>({error:'HTTP '+response.status}));if(result?.usage)noteApiUsage(result.usage,result.model||model,'item');
+      if(!response.ok)throw Object.assign(new Error(result.error),{status:response.status});
+      return result.reading;
+    }
+    return (await reader.callClaude(reader.buildRequest({...image,knownAffixes,model}),{apiKey:c.apiKey,browser:true,onUsage:(u,m)=>noteApiUsage(u,m,'item')})).reading;
+  };
+  const reading=await reader.withRetry(once,{beforeAttempt:whenVisible,onRetry:({wait})=>onRetry?.(wait)});
   const item=reader.readingToItem(reading);
   return {engine:'Claude ('+model+')',text:item.rawText,fullText:item.rawText,item,reading,tooltip:{bbox:reader.readingBox(reading),skipped:[],lines:[]}};
 }
@@ -1867,10 +1882,11 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 async function recognizeFile(file,onProgress){
   let claudeError=null;
   if(await claudeReady()){
-    try{onProgress?.({status:'reading with Claude'});return await readWithClaude(file)}
+    try{onProgress?.({status:'reading with Claude'});return await readWithClaude(file,{onRetry:wait=>onProgress?.({status:'Claude is busy: trying again in '+Math.round(wait/1000)+' s'})})}
     catch(error){claudeError=error.message;toast(error.message+'. Using on-device text recognition instead.')}
   }
-  return {...await recognizeOnDevice(file,onProgress),claudeError};
+  try{return {...await recognizeOnDevice(file,onProgress),claudeError}}
+  catch(error){if(claudeError)throw new Error(claudeError.replace(/\.$/,'')+'. On-device reading failed too ('+error.message+')');throw error}
 }
 async function recognizeOnDevice(file,onProgress){
   if(ON_SERVER){
@@ -2063,6 +2079,21 @@ function readVerifyForm({preserveEmpty=false}={}){
   }
   it.sockets=val('sockets').split(',').map(s=>s.trim()).filter(Boolean).map(name=>({name,empty:/^empty/i.test(name)}));
 }
+/**
+ * A typed Legendary name on an item that wasn't read (rarity Unknown, nothing filled in): set the rarity, the slot its
+ * base item points to and the aspect's text. What the reader or the user already set is left alone. True when changed.
+ */
+function applyLegendaryHint(it){
+  if(!itemCatalog||it.catalogMatch||!it.name)return false;
+  const unread=!it.rarity||/^unknown$/i.test(it.rarity);
+  if(!unread&&!/^legendary$/i.test(it.rarity))return false;
+  const hint=legendaryNameHint(itemCatalog,it.name,{classIndex:scanClassIndex()});if(!hint?.aspect)return false;
+  let changed=false;
+  if(unread){it.rarity='Legendary';changed=true}
+  if(unread&&hint.slot&&hint.slot!==it.slot&&!(it.affixes||[]).some(a=>a.name)){it.slot=hint.slot;it.itemType=typesForSlot(itemCatalog,hint.slot).length===1?typesForSlot(itemCatalog,hint.slot)[0].typeName:(it.itemType||'');changed=true}
+  if(!it.power?.description){it.power={name:hint.aspect.name,description:String(hint.aspect.text||''),value:null,min:null,max:null};changed=true}
+  return changed;
+}
 function scanVerify(){
   const it=scan.item;it.slot=it.slot&&slotNames[it.slot]?it.slot:'helm';
   const {target}=scanTarget(it.slot);
@@ -2071,7 +2102,9 @@ function scanVerify(){
   const powerChoice=it.power?.name&&legendaryTarget&&it.power.name===target.aspect?target.aspect:sim?.matched&&legendaryTarget?target.aspect:it.power?'other':'';
   const image=scan.cropData||scan.imageData;
   const skipped=scan.ocr?.tooltip?.skipped||[];
-  scanStep(2,'Verify the item','<div class="scanlayout"><div class="scanimage">'+(image?'<img id="scanImg" src="'+esc(image)+'" alt="Scanned item">'+(scan.cropData?'<button type="button" class="quiet small" id="toggleCrop">Show full image</button>':''):'<div class="empty">'+(scan.manual?'Manual entry':'No image (pasted text)')+'</div>')+(skipped.length?'<details class="ignored"><summary>Ignored text ('+skipped.length+')</summary><ul>'+skipped.map(s=>'<li><span>'+esc(s.text)+'</span><small>'+esc(s.reason)+'</small></li>').join('')+'</ul></details>':'')+'</div>'
+  const bulkEntry=scan.bulkId?bulk?.entries.find(x=>x.id===scan.bulkId):null,unread=bulkEntry?.status==='failed';
+  const rereadHtml=unread?'<div class="rereadbox"><p class="small">'+esc(bulkEntry.error?'Not read: '+bulkEntry.error.replace(/\.$/,'')+'.':'This photo wasn’t read.')+'</p><button type="button" class="secondary small" id="scanReread"'+(bulk.reading?' disabled':'')+'>Read this photo again</button></div>':'';
+  scanStep(2,'Verify the item','<div class="scanlayout"><div class="scanimage">'+rereadHtml+(image?'<img id="scanImg" src="'+esc(image)+'" alt="Scanned item">'+(scan.cropData?'<button type="button" class="quiet small" id="toggleCrop">Show full image</button>':''):'<div class="empty">'+(scan.manual?'Manual entry':'No image (pasted text)')+'</div>')+(skipped.length?'<details class="ignored"><summary>Ignored text ('+skipped.length+')</summary><ul>'+skipped.map(s=>'<li><span>'+esc(s.text)+'</span><small>'+esc(s.reason)+'</small></li>').join('')+'</ul></details>':'')+'</div>'
     +'<form id="verifyForm" class="scanfields itemform" autocomplete="off"><section class="itemform-section"><h3>Item identity</h3><p class="muted small">'+(scan.manual?'Pick the item from the list, then enter the numbers from the game.':'Check each value against the image. Mark tempered and Greater Affixes; the tooltip text alone can’t show them.')+'</p>'+engineNote()+catalogBadge(it)+'<div class="fieldrow">'+field('Item name','name',it.name)+select('Slot','slot',Object.keys(slotNames).map(s=>({value:s,label:slotNames[s]})),it.slot)+'</div><div class="fieldrow">'+select('Rarity','rarity',['Unknown','Legendary','Unique','Mythic','Set','Rare','Magic'],it.rarity||'Unknown')+(itemCatalog&&typesForSlot(itemCatalog,it.slot).length?select('Item type','itemType',[{value:'',label:'Choose…'},...[...new Set([...typesForSlot(itemCatalog,it.slot).map(t=>t.typeName),...(it.itemType?[it.itemType]:[])])].map(t=>({value:t,label:t}))],it.itemType||''):field('Item type','itemType',it.itemType||''))+decimalField('Item power','itemPower',it.itemPower??'')+'</div></section>'
     +'<section class="itemform-section"><h3>Affixes</h3>'+affixCountHtml(it)+affixPoolNote(it)+'<div class="tablewrap"><table class="affixedit"><thead><tr><th scope="col">Affix</th><th scope="col">Value</th><th scope="col">Unit</th><th scope="col">Range</th><th scope="col">Type</th><th scope="col" title="Greater Affix">Greater Affix</th><th scope="col"></th></tr></thead><tbody>'+(it.affixes||[]).map(affixRowHtml).join('')+'</tbody></table></div><button type="button" class="secondary" id="addAffix">+ Add affix</button></section>'
     +(it.setAspect||it.horadric?'<section class="itemform-section">'+setAspectFormHtml(it)+'</section>':'')
@@ -2083,6 +2116,7 @@ function scanVerify(){
   const f=$('verifyForm');
   f.addEventListener('input',event=>{if(event.target.matches('[data-numeric], [name="name"], [data-f="name"]')){event.target.classList.remove('invalid');event.target.removeAttribute('aria-invalid')}});
   $('scanBack').onclick=scan.bulkId?bulkCheck:scanDialog;
+  if($('scanReread'))$('scanReread').onclick=()=>{bulkCheck();bulkReread([bulkEntry.id])};
   if($('toggleCrop'))$('toggleCrop').onclick=()=>{const full=$('scanImg').src===scan.imageData;$('scanImg').src=full?scan.cropData:scan.imageData;$('toggleCrop').textContent=full?'Show full image':'Show item only'};
   if($('addSetAspect'))$('addSetAspect').onclick=()=>{readVerifyForm({preserveEmpty:true});scan.item.horadric=true;scan.item.setAspect={set:'',stat:'',name:'',value:null,min:null,max:null,tone:null};scanVerify();setTimeout(()=>f.elements.setAspectName?.focus(),0)};
   if(f.elements.setAspectName&&itemCatalog)attachPicker(f.elements.setAspectName,{search:q=>filterChoices(setAspectChoices(itemCatalog,scanTypeKey(scan.item),scanClassIndex()),q).map(value=>({value})),strict:false});
@@ -2093,7 +2127,15 @@ function scanVerify(){
   f.elements.rarity.onchange=()=>{readVerifyForm({preserveEmpty:true});if(!scan.item.catalogMatch&&catalogRarity(scan.item.rarity))scan.item=withCatalog(scan.item);scanVerify()};
   if(f.elements.itemType?.tagName==='SELECT')f.elements.itemType.onchange=()=>{readVerifyForm({preserveEmpty:true});scanVerify()};
   const nameInput=f.elements.name,ci=scanClassIndex();
-  if(itemCatalog)attachPicker(nameInput,{search:q=>searchItems(itemCatalog,q,{classIndex:ci,slot:scan.item.slot,limit:25}).map(i=>({value:i.name,note:i.rarity+' '+i.typeName+(i.offClass?' · '+i.offClass+' only':'')})),strict:false});
+  // Uniques, Mythics and Set items come from the list; a Legendary or rare name is used as typed, and its aspect
+  // and base item are recognised (legendaryNameHint) so typing one no longer ends in "No match"
+  if(itemCatalog)attachPicker(nameInput,{search:q=>{
+    const listed=searchItems(itemCatalog,q,{classIndex:ci,slot:scan.item.slot,limit:25}).map(i=>({value:i.name,note:i.rarity+' '+i.typeName+(i.offClass?' · '+i.offClass+' only':'')}));
+    const typed=String(q||'').trim();if(typed.length<3||listed.some(o=>o.value.toLowerCase()===typed.toLowerCase()))return listed;
+    const hint=legendaryNameHint(itemCatalog,typed,{classIndex:ci});
+    const note=hint?.aspect?'Legendary · '+hint.aspect.name+(hint.slot?' · '+(slotNames[hint.slot]||hint.slot):''):'Use this name (Legendaries and rares aren’t in the list)';
+    return hint?.aspect?[{value:typed,note},...listed]:[...listed,{value:typed,note}];
+  },strict:false});
   // Affix names: a searchable list of the affixes this item type can roll (tempers: any affix for the class)
   f.querySelectorAll('[data-affix-row]:not([data-fixed]) [data-f="name"]').forEach(input=>{
     const row=input.closest('[data-affix-row]');
@@ -2104,6 +2146,7 @@ function scanVerify(){
     const entry=matchItemName(itemCatalog,nameInput.value,{classIndex:ci,slot:scan.item.slot,itemType:scan.item.itemType,rarity:f.elements.rarity?.value,threshold:0.9});
     readVerifyForm({preserveEmpty:true});
     if(entry&&entry.key!==scan.item.catalogMatch?.key){scan.item=applyCatalogItem(scan.item,entry,itemCatalog,{classIndex:ci});scanVerify();setTimeout(()=>document.querySelector('[data-affix-row] [data-f="value"]')?.focus(),0)}
+    else if(!entry&&applyLegendaryHint(scan.item))scanVerify();
     else if(!entry&&scan.item.catalogMatch===undefined)scanVerify();
   });
   if($('affixCount'))$('affixCount').onchange=()=>{
@@ -2301,16 +2344,36 @@ function mergeDialog(season=null){
   bulkCapture();
 }
 const MERGE_SCOPE={realm:'eternal',season:null};
-async function bulkThumb(file){
-  try{const bmp=await createImageBitmap(file),scale=Math.min(1,240/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return c.toDataURL('image/jpeg',0.7)}
-  catch{return null}
+/** A canvas data URL, or null when the browser gave back an empty one ("data:," when iPhone Safari is out of memory). */
+function usableDataURL(url){return typeof url==='string'&&url.length>100&&/^data:image\//.test(url)?url:null}
+// Each bulk photo is copied into memory when it is added: its hash, a thumbnail and a working copy at most
+// BULK_WORK_SIDE px on the long side. Before 0.47.4 the reader went back to the camera's File for every step and
+// decoded the full photo three times without letting go: on iPhone a photo could become unreadable later
+// ("Couldn't read" with no photo to enter it by hand from), and once memory ran out every photo after it failed.
+const BULK_WORK_SIDE=2400;
+async function bulkPrepare(file){
+  let bytes=null,hash=null;
+  try{bytes=await file.arrayBuffer();hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('')}catch{}
+  const original=bytes?new File([bytes],file.name||'photo.jpg',{type:file.type||'image/jpeg'}):file;
+  let thumb=null,work=original,bmp=null;
+  try{
+    bmp=await createImageBitmap(original);
+    const draw=(side,quality)=>{const scale=Math.min(1,side/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return {c,scale,url:()=>usableDataURL(c.toDataURL('image/jpeg',quality))}};
+    thumb=draw(240,0.7).url();
+    const big=draw(BULK_WORK_SIDE,0.9);
+    if(big.scale<1){const blob=await new Promise(r=>big.c.toBlob(r,'image/jpeg',0.9));if(blob?.size>1000)work=new File([blob],(file.name||'photo').replace(/\.\w+$/,'')+'.jpg',{type:'image/jpeg'})}
+    big.c.width=big.c.height=0;
+  }catch{}
+  finally{bmp?.close?.()}
+  return {file:work,thumb,hash};
 }
 async function bulkAddFiles(files){
   const images=[...files].filter(f=>/^image\//.test(f.type||'image/'));
   const room=Math.max(0,BATCH_SIZE-bulk.entries.length),left=images.length-room;
   if(left>0)toast('A batch holds '+BATCH_SIZE+' photos: '+left+' left out. Read this batch, then scan the next one.');
   for(const file of images.slice(0,room)){
-    bulk.entries.push({id:crypto.randomUUID(),file,thumb:await bulkThumb(file),status:'queued',scan:null,decision:null});
+    const p=await bulkPrepare(file);
+    bulk.entries.push({id:crypto.randomUUID(),file:p.file,thumb:p.thumb,hash:p.hash,status:'queued',scan:null,decision:null,error:null});
   }
   bulkQueueRefresh();
 }
@@ -2399,47 +2462,58 @@ $('modal').addEventListener('close',stopBulkCamera);
 // Read every queued photo, one at a time (OCR and Claude both work best one by one)
 async function bulkReadAll(){
   if(bulk.reading)return;bulk.reading=true;const run=bulk;
-  await loadCatalog();
-  for(const e of run.entries){
-    if(bulk!==run)break;
-    if(e.status!=='queued')continue;
-    e.status='reading';bulkCheckRefresh();
+  try{await bulkReadQueued(run)}finally{run.reading=false;bulkReadingNow=false;bulkCheckRefresh()}
+}
+async function bulkReadQueued(run){
+  try{await loadCatalog()}catch{}
+  // One photo at a time, in order; photos queued again ("Read again") while this runs are picked up too
+  for(let e;bulk===run&&(e=run.entries.find(x=>x.status==='queued'));){
+    e.status='reading';e.error=null;e.note=null;bulkCheckRefresh();
+    // The photo is kept whatever happens below, so an item that can't be read can still be entered from it
+    let imageData=null;
+    try{imageData=await readAsDataURL(e.file)}catch{}
+    e.scan={file:e.file,imageData:imageData||e.thumb||null,hash:e.hash||null,bulkId:e.id};
     try{
-      const imageData=await readAsDataURL(e.file),hash=await sha256(e.file);
-      e.scan={file:e.file,imageData,hash,bulkId:e.id};
+      if(!e.scan.hash)e.scan.hash=await sha256(e.file).catch(()=>null);
       bulkReadingNow=true;
-      const result=await recognizeFile(e.file,()=>{});
+      const result=await recognizeFile(e.file,p=>{if(/busy/.test(p?.status||'')){e.note=p.status;bulkCheckRefresh()}});
       e.scan.ocr=result;e.scan.item=withCatalog(result.item||parseTooltip(result.text));
       bulkReadingNow=false;
       e.scan.cropData=await cropToItem(e.file,result.tooltip?.bbox);
       e.status=e.scan.item?.name?'ready':'failed';
+      if(e.status==='failed')e.error=result.claudeError||'No item name found in the photo';
     }catch(error){
       bulkReadingNow=false;
-      e.scan={...(e.scan||{file:e.file,bulkId:e.id}),item:{name:'',slot:scanDefaultSlot(),rarity:'Unknown',affixes:[]},manual:true,error:error.message};
-      e.status='failed';
+      e.scan={...e.scan,item:{name:'',slot:scanDefaultSlot(),rarity:'Unknown',affixes:[]},manual:true,error:error.message};
+      e.status='failed';e.error=error.message;
     }
+    e.note=null;
     if(e.status==='failed'&&!e.scan.item?.affixes)e.scan.item={name:'',slot:scanDefaultSlot(),rarity:'Unknown',affixes:[]};
     bulkCheckRefresh();
   }
-  run.reading=false;bulkCheckRefresh();
 }
+/** The first part of a read error, for the one-line reason under a failed photo (the Verify form shows all of it). */
+function shortReadError(m){return String(m||'').split(/\. On-device/)[0].replace(/^Claude answered with an error: /,'Claude: ').replace(/\.$/,'')}
 const BULK_STATUS={queued:'Waiting',reading:'Reading…',ready:'Ready to check',failed:'Couldn’t read: enter by hand',confirmed:'Confirmed'};
 function bulkRowsHtml(){
   return bulk.entries.map((e,i)=>{
     const it=e.scan?.item,img=e.scan?.cropData||e.thumb;
     const sub=it?.name?esc(it.rarity&&it.rarity!=='Unknown'?it.rarity+' ':'')+esc(slotNames[it.slot]||it.slot||''):'';
-    const btn=e.status==='ready'||e.status==='failed'?'<button type="button" class="'+(e.status==='ready'?'primary':'secondary')+' small" data-bulk-check="'+esc(e.id)+'">Check</button>':e.status==='confirmed'?'<button type="button" class="quiet small" data-bulk-check="'+esc(e.id)+'">Edit</button>':'';
-    return '<div class="bulkrow st-'+e.status+'"><span class="bulknum">'+(i+1)+'</span>'+(img?'<img src="'+esc(img)+'" alt="">':'<span class="bulkimg"></span>')+'<div><strong>'+(it?.name?esc(it.name):'<span class="muted">Photo '+(i+1)+'</span>')+'</strong>'+tid(it)+'<small>'+sub+(sub?' · ':'')+'<span class="bulkst">'+(e.status==='confirmed'?'✓ ':'')+esc(BULK_STATUS[e.status])+'</span></small></div>'+btn+'<button type="button" class="quiet small thumbx2" data-bulk-remove="'+esc(e.id)+'" aria-label="Leave out photo '+(i+1)+'">✕</button></div>';
+    const why=e.status==='failed'&&e.error?'<small class="bulkwhy">'+esc(shortReadError(e.error))+'</small>':e.status==='reading'&&e.note?'<small class="bulkwhy">'+esc(e.note)+'</small>':'';
+    const again=e.status==='failed'&&!bulk.reading?'<button type="button" class="quiet small" data-bulk-reread="'+esc(e.id)+'">Read again</button>':'';
+    const btn='<span class="bulkbtns">'+again+(e.status==='ready'||e.status==='failed'?'<button type="button" class="'+(e.status==='ready'?'primary':'secondary')+' small" data-bulk-check="'+esc(e.id)+'">Check</button>':e.status==='confirmed'?'<button type="button" class="quiet small" data-bulk-check="'+esc(e.id)+'">Edit</button>':'')+'</span>';
+    return '<div class="bulkrow st-'+e.status+'"><span class="bulknum">'+(i+1)+'</span>'+(img?'<img src="'+esc(img)+'" alt="">':'<span class="bulkimg"></span>')+'<div><strong>'+(it?.name?esc(it.name):'<span class="muted">Photo '+(i+1)+'</span>')+'</strong>'+tid(it)+'<small>'+sub+(sub?' · ':'')+'<span class="bulkst">'+(e.status==='confirmed'?'✓ ':'')+esc(BULK_STATUS[e.status])+'</span></small></div>'+btn+'<button type="button" class="quiet small thumbx2" data-bulk-remove="'+esc(e.id)+'" aria-label="Leave out photo '+(i+1)+'">✕</button>'+why+'</div>';
   }).join('');
 }
 function bulkCheck(){
   const done=bulk.entries.filter(e=>e.status==='confirmed').length;
   bulkStep(BULK_STEP.check,'Check each item','<p>Check each item against its photo and fix anything misread, as with a single scan. Results use only confirmed items.</p><div class="bulkprogress" id="bulkProgress"></div><div class="bulklist" id="bulkList"></div>'
-    +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkMore">Add more photos</button><button type="button" class="secondary" id="bulkNext">Check next</button><button type="button" class="primary" id="bulkResults"'+(done?'':' disabled')+'>See results</button></div>');
+    +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkMore">Add more photos</button><button type="button" class="secondary" id="bulkRetry" hidden>Read failed again</button><button type="button" class="secondary" id="bulkNext">Check next</button><button type="button" class="primary" id="bulkResults"'+(done?'':' disabled')+'>See results</button></div>');
   $('bulkMore').onclick=()=>bulkCapture();
   if(bulk.entries.length>=BATCH_SIZE)$('bulkMore').hidden=true;
   $('bulkNext').onclick=()=>{const e=nextToCheck();if(e)bulkVerify(e.id);else toast(bulk.reading?'The next item is still being read.':'Every item is confirmed.')};
   $('bulkResults').onclick=()=>bulkResults();
+  $('bulkRetry').onclick=()=>bulkReread(bulk.entries.filter(e=>e.status==='failed').map(e=>e.id));
   bulkCheckRefresh();
 }
 const nextToCheck=()=>bulk.entries.find(e=>e.status==='ready')||bulk.entries.find(e=>e.status==='failed');
@@ -2450,8 +2524,17 @@ function bulkCheckRefresh(){
   $('bulkList').innerHTML=bulkRowsHtml();
   $('bulkResults').disabled=!done;$('bulkResults').textContent=done&&done<n?'See results ('+done+' of '+n+')':'See results';
   $('bulkNext').hidden=!nextToCheck()&&!bulk.reading;
+  const failed=bulk.entries.filter(e=>e.status==='failed').length;
+  if($('bulkRetry')){$('bulkRetry').hidden=!failed||bulk.reading;$('bulkRetry').textContent='Read '+(failed===1?'the failed photo':'the '+failed+' failed photos')+' again'}
+  document.querySelectorAll('[data-bulk-reread]').forEach(b=>b.onclick=()=>bulkReread([b.dataset.bulkReread]));
   document.querySelectorAll('[data-bulk-check]').forEach(b=>b.onclick=()=>bulkVerify(b.dataset.bulkCheck));
   document.querySelectorAll('[data-bulk-remove]').forEach(b=>b.onclick=()=>{bulk.entries=bulk.entries.filter(e=>e.id!==b.dataset.bulkRemove);bulkCheckRefresh()});
+}
+/** Send photos that couldn't be read back through the reader (after a rate limit or a dropped connection). */
+function bulkReread(ids){
+  for(const e of bulk.entries)if(ids.includes(e.id)&&e.status==='failed'){e.status='queued';e.scan=null;e.error=null}
+  if(!$('bulkList'))bulkCheck();
+  bulkReadAll();bulkCheckRefresh();
 }
 function bulkVerify(id){
   const e=bulk.entries.find(x=>x.id===id);if(!e?.scan)return;

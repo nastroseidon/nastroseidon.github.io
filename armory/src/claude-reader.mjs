@@ -90,7 +90,7 @@ async function post(body,{apiKey,fetchImpl=globalThis.fetch,browser=false,signal
   if(browser)headers['anthropic-dangerous-direct-browser-access']='true';
   let response;
   try{response=await fetchImpl(API_URL,{method:'POST',headers,body:JSON.stringify(body),signal})}
-  catch(error){if(error?.name==='AbortError')throw error;throw new Error('Could not reach Claude ('+(error?.message||'network error')+')')}
+  catch(error){if(error?.name==='AbortError')throw error;throw Object.assign(new Error('Could not reach Claude ('+(error?.message||'network error')+')'),{network:true})}
   const data=await response.json().catch(()=>null);
   if(!response.ok){
     const message=data?.error?.message||('HTTP '+response.status);
@@ -98,10 +98,36 @@ async function post(body,{apiKey,fetchImpl=globalThis.fetch,browser=false,signal
       :response.status===429?'Claude is busy or the key is over its limit, try again shortly'
       :/credit balance/i.test(message)?'The Anthropic account has no credit left: add some at console.anthropic.com'
       :'Claude answered with an error: '+message);
-    err.status=response.status;throw err;
+    err.status=response.status;err.retryAfter=Number(response.headers?.get?.('retry-after'))||0;throw err;
   }
   if(data?.usage){try{onUsage?.(data.usage,data.model||body.model)}catch{}}
   return data;
+}
+
+// Answers worth asking again: rate limit, overloaded, a server hiccup, or the phone dropping the connection
+// (a locked screen or a switch to the Camera app ends requests in flight on iPhone).
+export const RETRYABLE_STATUS=new Set([408,409,429,500,502,503,504,529]);
+export function isRetryable(error){
+  if(!error||error.name==='AbortError')return false;
+  return error.status?RETRYABLE_STATUS.has(error.status):Boolean(error.network);
+}
+/**
+ * Run fn, and when it fails with a passing error (above) wait and run it again: retry-after when the API sends one,
+ * else 2 s, 4 s, 8 s… (at most maxDelay). Before 0.47.4 one 429 in a bulk scan sent that photo and, while the
+ * limit lasted, every photo after it to on-device reading, which can't read TV photos: the whole rest of the batch
+ * came back "Couldn't read". beforeAttempt runs before each try (the app waits there until the page is visible).
+ */
+export async function withRetry(fn,{attempts=4,baseDelay=2000,maxDelay=20000,sleep=ms=>new Promise(r=>setTimeout(r,ms)),onRetry,beforeAttempt}={}){
+  for(let attempt=1;;attempt++){
+    await beforeAttempt?.(attempt);
+    try{return await fn(attempt)}
+    catch(error){
+      if(attempt>=attempts||!isRetryable(error))throw error;
+      const wait=Math.min(maxDelay,error.retryAfter>0?error.retryAfter*1000:baseDelay*2**(attempt-1));
+      onRetry?.({attempt,wait,error});
+      await sleep(wait);
+    }
+  }
 }
 
 /** Send the request. Browser calls need the direct-access header (the viewer's own key, on their own device). */
@@ -181,6 +207,9 @@ export async function prepareImage(file,maxSide=1568){
   const scale=Math.min(1,maxSide/Math.max(bmp.width,bmp.height));
   const canvas=document.createElement('canvas');canvas.width=Math.round(bmp.width*scale);canvas.height=Math.round(bmp.height*scale);
   canvas.getContext('2d').drawImage(bmp,0,0,canvas.width,canvas.height);
+  bmp.close?.();   // a decoded photo holds tens of MB until closed; iPhone runs out after a few
   const url=canvas.toDataURL('image/jpeg',0.9);
+  // iPhone Safari answers "data:," instead of throwing when it has no memory left for the canvas
+  if(url.length<100)throw new Error('This phone ran out of memory preparing the photo');
   return {imageBase64:url.slice(url.indexOf(',')+1),mediaType:'image/jpeg'};
 }

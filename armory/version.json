@@ -1,8 +1,20 @@
 {
- "version": "0.47.3",
- "date": "2026-12-09",
- "summary": "Review fixes for 0.47.2: phone Roll range fields, slimmer sticky stash bar, Codex ticks save reliably on iPhone",
+ "version": "0.47.4",
+ "date": "2026-12-10",
+ "summary": "Bulk scan: one failed photo no longer fails the rest; failed photos keep their photo and can be read again; Legendary names can be typed",
  "entries": [
+  {
+   "version": "0.47.4",
+   "date": "2026-12-10",
+   "summary": "Bulk scan: one failed photo no longer fails the rest; failed photos keep their photo and can be read again; Legendary names can be typed",
+   "details": [
+    "Once one photo failed, every photo after it failed too (Nick, 2026-12-09): the bulk reader sent the photos to Claude one after another with no second try. A single rate limit (429), an overloaded answer (529) or a dropped connection (an iPhone locks its screen or opens the Camera app, which ends requests in flight) sent that photo to on-device reading, which can't read TV photos, and while the limit lasted every later photo went the same way: the rest of the batch came back *Couldn't read: enter by hand*. Claude requests now wait and ask again (retry-after when the API gives one, else 2 s, 4 s, 8 s), never while the page is hidden; the row says \"Claude is busy: trying again in N s\" meanwhile. Errors that asking again can't fix (bad key, no credit) still fall back at once. The Mac server passes 429/529 on so its edition retries too (withRetry in src/claude-reader.mjs, claudeErrorStatus in server.mjs).",
+    "No photo on the Verify form of a photo that wasn't read: the reader went back to the camera's file for every step and decoded the full photo three times without closing it. On iPhone that file could become unreadable later and memory ran out after a few photos, so a failed photo was left with no picture to enter it from. Each photo is now copied into memory when added (hash, thumbnail and a working copy at most 2400 px), decoded photos are closed, and a failed read always keeps its photo (the thumbnail at worst).",
+    "Read again: a failed photo shows why it failed (\"Claude: Could not process image\") with Read again; the check list has Read the N failed photos again, and the Verify form of a failed photo has Read this photo again.",
+    "Typing a Legendary's name found nothing (Juggernaut's Warlord Leg Plates): the item list holds only Uniques, Mythics and Set items, since a Legendary's name is its aspect plus its base item. The name list now offers what you typed, marked \"Legendary · Juggernaut's Aspect · Pants\", and picking it on an unread photo sets the rarity to Legendary, the slot and type from the base item, and the aspect's text (legendaryNameHint, slotFromBaseName in src/catalog-match.mjs). Other names show \"Use this name\" instead of *No match*.",
+    "Tests: tests/bulk-scan-resilience.test.mjs."
+   ]
+  },
   {
    "version": "0.47.3",
    "date": "2026-12-09",
@@ -87,20 +99,6 @@
     "Exact requirement on every set aspect: instead of a bare Active/Inactive, the Horadric set aspect says what it needs and what you wear: \"Needs 2 of 5 Peace of the Black Shroud Charms (game data), you wear 1.\"",
     "Rule setting (Talisman tab → Horadric set aspects → Change): Nick wasn't sure the game turns the set aspect on at 2 Charms, so the rule is a choice: *Follow game data (2-piece bonus)* (default) or *All the set's Charms*. It applies everywhere: item views, scans, Best Charms, build fit.",
     "The scan's colour is the game's answer: a gold set aspect in a scan always counts as active, whatever the rule or recorded Charms say; grey or green counts as not active when photographed, with a \"re-scan to confirm\" note when your Charms now say it should be on. Green (never equipped) is ignored once the character wears the item."
-   ]
-  },
-  {
-   "version": "0.45.0",
-   "date": "2026-12-08",
-   "summary": "Best Charms right now: Talisman sets weighed against single Charm affixes; Stash / Equip / Scrap on every Charm",
-   "details": [
-    "Which Charms to wear (Nick, 2026-12-08): the Talisman tab opens with Best Charms right now, the combination of Charms you own that helps the build most at this moment, set bonuses included. Nick's example: the guide wants set A but you own one A Charm, and you own two of set B. B's 2-piece bonus is worth more than A1's affixes on their own, so the plan equips B1 and B2 and says so in plain steps (\"Equip … : activates Peace of the Black Shroud's 2-piece bonus\", \"Skip Phoba of the Blood Binder: you own 1 of the 2 … its first bonus needs\", \"Next: 1 more Word of the Blood Binder Charm turns on its 2-piece bonus\"). Equip these Charms swaps them in one tap, with Undo. Set chips show each set's count and active tier; *Set bonuses* lists every tier's text, on or off.",
-    "Set tiers from the game data (3.3.0.74415): class sets activate at 2, 3 and 5 Charms; small generic sets at 2 and 3, or only 2. Seal of the Diamond Mind lowers each tier by one (minimum 2). The Season 16 Torment generic sets (Lethality, Cruel Fate, Adept Action, Deceptive Insight, Bone Breaking…) have no set entry in Maxroll's data; their tiers are read from the set powers with the same number and marked \"effect text unverified\". The item catalog now has a sets section and every set Charm its set; the daily refresh keeps it current.",
-    "Horadric set aspects switch on with the set's 2-piece bonus: the game data gives every Horadric set line the condition \"this set's bonus count is at least 2\" (Icy Veins: \"at least a two-set bonus\"), so the 1st aspect works once 2 Charms of its set are worn, not only with all five as 0.39.0 assumed. The 2nd aspect is always on. Horadric jewelry that adds +1 to a set's count is counted. The plan says which Horadric aspects a swap switches on.",
-    "Never two Charms with the same name (Nick, 2026-12-08): the plan never picks two, Equip refuses a second copy (any path: scan, bulk scan, stash), and equipping a copy swaps it with the worn one.",
-    "Stash / Equip / Scrap on every Charm (Nick, 2026-12-08): each worn Charm on the Talisman tab has Stash (takes it off, Undo) and the flame Scrap; a new Charms in your stash list has Equip (fills an open slot, else swaps a same-name copy or the Charm worth least; a second Unique swaps the worn Unique) and Scrap. Charms in the best plan are listed first.",
-    "Everywhere else: the Upgrades list and the Armory queue show one \"Equip your best Charms\" entry instead of slot-by-slot Charm swaps; single and bulk scans of a Charm say Equip or Keep in stash with the set reason; build fit gains a *Talisman set bonuses* part (the guide's set tiers that fit your Seal, active now); the Farm tab lists Charm set bonuses within reach with the Charms to find.",
-    "How Charms are weighed (only to compare choices, not damage): each Charm 1–10 from its affixes against the guide's Charm targets (+3 when the guide names it); each active set tier 10–20 points by tier, full for the guide's sets, less for other sets (more when the bonus names something the build uses); a Horadric set aspect switched on 4–6. Seal slot and Unique Charm limits always hold. Ties keep what you wear."
    ]
   }
  ]
