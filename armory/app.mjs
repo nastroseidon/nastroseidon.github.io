@@ -2488,7 +2488,7 @@ function bulkCapture(){
   const intro=merge?'<p>Photograph up to '+BATCH_SIZE+' items'+(merge.season?' from the Season '+esc(merge.season)+' stash':'')+', check each one, and see what to keep in Eternal and what to salvage. Every item is rated as <strong>gear in general</strong>, not for any particular character: main stat, crit chance, crit damage and other widely wanted stats, how well they rolled, Greater Affixes, item power and rarity.</p>'+(merge.batch>1?'<p class="small muted">So far: kept '+merge.totals.kept+', salvaged '+merge.totals.salvaged+'.</p>':'')
     :gear?'<p>Record what <strong>'+esc(gear.name)+'</strong> is wearing. The Character screen shows only item icons, so open each equipped item’s tooltip there and take one photo per item (up to '+BATCH_SIZE+' at a time). You check each item, then each one is equipped in its slot. Anything it replaces goes to the stash unless you choose otherwise.</p>'
     :'<p>Photograph a batch of up to '+BATCH_SIZE+' items, then check each one and see which are good gear worth keeping, which are good for this build, and which are safe to salvage.</p>';
-  bulkStep(BULK_STEP.capture,merge?'Season-end merge':gear?'Scan equipped gear':'Bulk Scan',intro+'<div id="camPanel"></div>'
+  bulkStep(BULK_STEP.capture,merge?'Season-end merge':gear?'Scan equipped gear':'Bulk Scan','<div id="camPanel"></div>'
     +'<div class="bulkcapture">'
     // 0.50.0: the camera that stays open comes first. iPhone Safari never reopens its own Camera screen without
     // a fresh tap (each picker session is one photo), so the Camera-app button always costs a tap per item.
@@ -2499,6 +2499,8 @@ function bulkCapture(){
     +'<label class="secondary filebtn"><input id="bulkFiles" type="file" accept="image/*" multiple>Choose photos or screenshots</label>'
     +'<p class="muted small camhint">Or take all the shots in the Camera app first, then choose them here in one go.</p></div>'
     +'<div class="bulkhead"><strong id="bulkCount"></strong></div><div id="bulkQueue"></div>'
+    // 0.52.5: the buttons come first so Take photos is on screen without scrolling past the explanation
+    +'<div class="bulkintro">'+intro+'</div>'
     +'<label class="field bulktab"><span class="fieldlabel">'+(merge?'Which Eternal stash tab will kept items go in?':gear?'Stash tab for anything taken off or kept':'Which stash tab are these items in?')+'</span><select id="bulkTab"><option value="">'+(merge?'First tab with room':'Not sure / new items')+'</option>'+cap.tabs.map(t=>'<option value="'+t.tab+'"'+(Number(bulk.tab)===t.tab?' selected':'')+'>Tab '+t.tab+' · '+t.count+' of '+TAB_SIZE+' recorded</option>').join('')+'</select><small class="muted">Kept items are recorded in this tab. '+esc(capacityLine(cap))+'</small></label>'
     +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkCancel">Cancel</button><button type="button" class="primary" id="bulkRead" disabled>Read items</button></div>');
   bulkQueueRefresh();
@@ -2524,6 +2526,7 @@ async function openBulkCamera(){
   bulkZoom=clampZoom(savedCamZoom(),bulkHwZoom);
   panel.innerHTML='<div class="campanel"><div class="camview" id="camView"><video id="camVideo" playsinline autoplay muted></video><div class="camflash" id="camFlash"></div><span class="camzoomnow" id="camZoomNow"></span></div><div class="camzoom" role="group" aria-label="Zoom">'+zooms.map(z=>'<button type="button" class="quiet small" data-cam-zoom="'+z+'">'+z+'×</button>').join('')+'</div><div class="cambar"><button type="button" class="secondary small" id="camDone">Done</button><button type="button" class="shutter" id="camShoot" aria-label="Capture item"></button><span class="camcount"><b id="camCount">'+bulk.entries.length+'/'+BATCH_SIZE+'</b> taken</span></div><p class="muted small">Fill the frame with one item’s tooltip, hold steady, tap the button. Move to the next item and tap again: the camera stays open.</p></div>';
   const v=$('camVideo');v.srcObject=bulkCam;
+  panel.scrollIntoView?.({block:'start'});
   setBulkZoom(bulkZoom,track,v,false);
   document.querySelectorAll('[data-cam-zoom]').forEach(b=>b.onclick=()=>setBulkZoom(Number(b.dataset.camZoom),track,v));
   bindPinchZoom($('camView'),track,v);
