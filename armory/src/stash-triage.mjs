@@ -11,6 +11,7 @@ import {gradeItem,improvementPlan,affixQuality,affixKey,aspectMatch,upgradeCheck
 import {effectiveBuild} from './core.mjs';
 import {talismanLimits,limitTalisman} from './talisman.mjs';
 import {weaponHands,limitOffhand} from './weapon-hands.mjs';
+import {outclassInfo} from './stash-tidy.mjs';
 
 // ---------------------------------------------------------------- stash capacity
 // Diablo IV's shared stash: 7 tabs of 50 items once every tab is unlocked. The player's own inventory is
@@ -262,7 +263,8 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
   // What this character wears, plus what is kept in the stash, compete with the batch for this build
   const worn=Object.values(character?.equipment||{}).map(id=>allItems.find(i=>i.id===id)).filter(Boolean);
   const competitors=[...new Map([...stashItems,...worn].filter(i=>!batchIds.has(i.id)).map(i=>[i.id,i])).values()];
-  const rated=items.map(item=>({item,fit:fitOf(item),general:generalValue(item)}));
+  const genCache=new Map(),generalOf=i=>{if(!genCache.has(i))genCache.set(i,generalValue(i));return genCache.get(i)},outCache=new Map();
+  const rated=items.map(item=>({item,fit:fitOf(item),general:generalOf(item)}));
   // Redundant for this build: enough better items of the same kind already kept or worn (or earlier in the batch)
   for(const r of rated){
     const f=r.fit;if(!f)continue;
@@ -297,7 +299,15 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
     else if(scoreHigh)reasons.push('Good gear: general value '+general.score+(general.potential>general.score?' → '+general.potential:''));
     if(thisBuild&&goodFit(thisBuild))reasons.push('Good for this build ('+thisBuild.score+(thisBuild.potential>thisBuild.score?' → '+thisBuild.potential+' with crafting':'')+')');
     if(!generalHigh&&thisBuild?.redundant&&fitsWell(thisBuild))reasons.push(thisBuild.better+' better '+familyLabel(thisBuild.family)+' already kept or worn for this build');
-    const tier=generalHigh?'any':thisGood?'build':'salvage';
+    // 0.54.0 (Nick, 2026-12-10): good general gear is only worth keeping if the stash doesn't already hold
+    // enough better items of that kind. Mythics and anything good for this build stay.
+    let outclassed=null;
+    if(generalHigh&&!mythic&&!thisGood){
+      const pool=[...stashItems.filter(i=>!batchIds.has(i.id)),...rated.map(r=>r.item).filter(i=>i!==item)];
+      outclassed=outclassInfo(item,pool,{valueOf:i=>{const g=i===item?general:generalOf(i);return {score:g.score,potential:g.potential}},cache:outCache});
+    }
+    const tier=outclassed?'salvage':generalHigh?'any':thisGood?'build':'salvage';
+    if(outclassed){const top=outclassed.better[0],tg=generalOf(top);reasons.length=0;reasons.push('Already covered: '+outclassed.better.length+' better '+(outclassed.family==='unique'?'cop'+(outclassed.better.length===1?'y':'ies')+' of '+item.name:familyLabel(outclassed.family))+' in your stash'+(outclassed.family==='unique'?'':' (best: '+top.name+', general '+tg.score+' vs '+general.score+')'))}
     // The legendary aspect: worth extracting when the Codex doesn't have it, or has a lower roll
     let aspect=null;
     const aspectName=item.power?.name&&!/unique|mythic/i.test(item.rarity||'')?item.power.name:aspectUsers(item,builds)[0]?.aspect||null;
@@ -310,7 +320,7 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
       if(status==='missing')reasons.push(aspectName+' isn’t in your Codex yet: extract it at the Occultist'+(tier==='salvage'?' before salvaging':''));
       else if(status==='better')reasons.push(aspectName+' rolls higher here ('+roll+'%) than your Codex ('+theirs+'%): extract it'+(tier==='salvage'?' before salvaging':''));
     }
-    if(tier==='salvage'&&!(thisBuild?.redundant&&fitsWell(thisBuild)))reasons.push('Not strong enough to keep: general value '+general.score+(general.potential>general.score?' → '+general.potential+' after crafting':'')+(standouts.length?', one strong stat':', no strong stats'));
+    if(tier==='salvage'&&!outclassed&&!(thisBuild?.redundant&&fitsWell(thisBuild)))reasons.push('Not strong enough to keep: general value '+general.score+(general.potential>general.score?' → '+general.potential+' after crafting':'')+(standouts.length?', one strong stat':', no strong stats'));
     // The headline scores: this build when it is kept for this build, else the general value
     const head=!generalHigh&&thisGood?thisBuild:null;
     return {item,tier,suggestion:tier==='salvage'?'salvage':'keep',current:head?head.score:general.score,potential:head?head.potential:general.potential,basis:head?'this build':'general value',thisBuild,general,strongStats,aspect,equipped,upgrade,reasons};
