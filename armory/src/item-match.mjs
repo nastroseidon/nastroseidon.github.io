@@ -103,6 +103,22 @@ export function findUpgradeMatches(scanned,items,{scope=null,min=MATCH_POSSIBLE,
 }
 
 /**
+ * Is the scan this very item, unchanged? Used where a scan must not be mistaken for a second copy that merely
+ * looks alike (a bulk scan of new drops). Same name and slot, the same affixes with the same values, the same
+ * item power and Greater Affixes. A copy with a higher roll or another affix is a different item.
+ */
+export function isSameItem(saved,scanned){
+  if(upgradeConfidence(saved,scanned).confidence<MATCH_STRONG)return false;
+  const a=imAffixList(saved),b=imAffixList(scanned);
+  if(a.length!==b.length)return false;
+  const cls=classifyAffixChanges(saved,scanned);
+  if(cls.removed.length||cls.enchant||cls.tempers.length||cls.unexplained.length||cls.pairs.length!==a.length)return false;
+  for(const [o,n] of cls.pairs){const x=imNum(o.value),y=imNum(n.value);if(x==null||y==null?(x!==y):Math.abs(x-y)>1e-9)return false}
+  if(imNum(saved.power?.value)!==imNum(scanned.power?.value))return false;
+  return true;
+}
+
+/**
  * What changed between the saved item and the new scan, named after the craft that does it.
  * @returns [{kind:'enchant'|'imprint'|'temper'|'masterwork'|'value'|'socket'|'affix'|'power'|'name', text}]
  */
