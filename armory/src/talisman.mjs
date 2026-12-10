@@ -36,6 +36,7 @@ export const SEAL_CHOICES=[
   {key:'magic',label:'Magic Seal',rarity:'Magic',charms:3,uniqueCharms:1},
   {key:'rare',label:'Rare Seal',rarity:'Rare',charms:4,uniqueCharms:1},
   {key:'legendary',label:'Legendary Seal',rarity:'Legendary',charms:5,uniqueCharms:1},
+  {key:'legendary6',label:'Legendary Seal (found or Cube-made with 6 slots)',rarity:'Legendary',charms:6,uniqueCharms:1},
   {key:'ancestral',label:'Ancestral Legendary Seal',rarity:'Legendary',ancestral:true,charms:6,uniqueCharms:1},
   {key:'annihilus',label:'Annihilus (Unique)',rarity:'Unique',name:'Annihilus',charms:6,uniqueCharms:1},
   {key:'severed-finger',label:'Seal of the Severed Finger (Mythic)',rarity:'Mythic',name:'Seal of the Severed Finger',charms:5,uniqueCharms:2},
@@ -81,7 +82,7 @@ export function talismanLimits(character,items=[]){
   const picked=character?.talismanSeal;
   if(picked&&typeof picked==='object'){
     const choice=SEAL_CHOICES.find(c=>c.key===picked.key);
-    cap=sealCapacity(choice?{name:choice.name,rarity:choice.rarity,ancestral:choice.ancestral,slotsUnlocked:picked.charms??null}:picked);
+    cap=sealCapacity(choice?{name:choice.name,rarity:choice.rarity,ancestral:choice.ancestral,slotsUnlocked:picked.charms??(choice.key==='legendary6'?choice.charms:null)}:picked);
     if(cap){source='picked';if(choice)cap.label=choice.label}
   }
   if(!cap){cap=sealCapacity(sealItemFor(character,items));if(cap)source='seal'}

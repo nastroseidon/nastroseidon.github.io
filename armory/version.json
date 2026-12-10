@@ -1,8 +1,17 @@
 {
- "version": "0.54.0",
+ "version": "0.54.1",
  "date": "2026-12-10",
- "summary": "Tidy stash: clear items better copies already cover; scans stop recommending outclassed gear",
+ "summary": "A Legendary Seal can have 6 Charm slots: slot count is recorded, not guessed from rarity",
  "entries": [
+  {
+   "version": "0.54.1",
+   "date": "2026-12-10",
+   "summary": "A Legendary Seal can have 6 Charm slots: slot count is recorded, not guessed from rarity",
+   "details": [
+    "Nick (2026-12-10): some Legendary Seals roll 6 slots, found that way or made by putting 3 of the same Legendary Seal in the Horadric Cube (3 to 1 Transmutation). A 6-slot one is worth more than a 5-slot one. Rarity only gives the default (Legendary 5); a recorded slot count always wins. New: Seal scans read the slot count when it shows (charm_slots), Edit item details has a Charm slots choice for Seals, a Legendary Seal (6 slots) choice in Which Seal is equipped, and the Seal's grade now includes a Charm slots part so 6 slots score above 5.",
+    "Tests: tests/talisman.test.mjs."
+   ]
+  },
   {
    "version": "0.54.0",
    "date": "2026-12-10",
@@ -61,15 +70,6 @@
    "summary": "Bulk scan: a read Claude can't finish no longer loads the on-device reader (crashed iPhone); waits longer, then Read again",
    "details": [
     "Nick (2026-12-10): crashes even with 3, 5, 8 or 10 photos; \"Waiting on Claude\" shown first. When Claude stayed busy past 4 tries, the bulk read switched to on-device text recognition, which loads a ~100 MB engine and 2000 px canvases and can run an iPhone out of memory (page reloads to the character screen); it can't read TV photos anyway. Bulk reads now try 7 times with waits, and if Claude still can't answer the photo stays in the list with Read again (and Read failed again). Single scans are unchanged."
-   ]
-  },
-  {
-   "version": "0.52.1",
-   "date": "2026-12-10",
-   "summary": "Bulk scan: reading many photos no longer crashes iPhone (each read held three copies of every photo)",
-   "details": [
-    "Nick (2026-12-10): \"when it gets to be 3-5 images in for the readings, sometimes, the entire app crashes and restarts to the character selection screen\" (24 photos). iPhone Safari drops the page when it runs out of memory. Each photo being read was held three times (kept bytes, a File copy and a full-size data URL), and canvases used for resizing and cropping kept their pixels until Safari freed them. Now a read keeps only the bytes and a small thumbnail; the full image is made from the bytes when you check or save the item, canvases are zeroed after use, and there is a short pause between reads. A batch holds 10 photos.",
-    "Tests: tests/bulk-read-memory.test.mjs."
    ]
   }
  ]
