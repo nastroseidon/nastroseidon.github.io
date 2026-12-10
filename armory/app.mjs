@@ -26,6 +26,7 @@ import {compareVersions,updateInfo} from './src/updates.mjs';
 import {importSavedGuide} from './src/importers/guide-pages.mjs';
 import {isExtensionExport,readExtensionExport} from './src/importers/extension-export.mjs';
 import {usageRecord} from './src/api-usage.mjs';
+import {keepPhoto,photoFile,isPhotoReadError,LOST_PHOTO_MESSAGE} from './src/bulk-photo.mjs';
 import {searchItems,legendaryNameHint,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect} from './src/catalog-match.mjs';
 
 const $=id=>document.getElementById(id);
@@ -2365,7 +2366,10 @@ async function bulkPrepare(file){
     big.c.width=big.c.height=0;
   }catch{}
   finally{bmp?.close?.()}
-  return {file:work,thumb,hash};
+  // 0.47.5: keep the bytes, not the Blob. On iPhone a Blob can go unreadable later (Safari lets go of its data,
+  // e.g. while the Camera app is open), and "Read again" then failed instantly on the same dead Blob.
+  const photo=work===original&&bytes?{bytes:new Uint8Array(bytes),name:original.name,type:original.type}:await keepPhoto(work,{name:work.name,type:work.type});
+  return {file:photo?null:work,photo,thumb,hash};
 }
 async function bulkAddFiles(files){
   const images=[...files].filter(f=>/^image\//.test(f.type||'image/'));
@@ -2373,7 +2377,7 @@ async function bulkAddFiles(files){
   if(left>0)toast('A batch holds '+BATCH_SIZE+' photos: '+left+' left out. Read this batch, then scan the next one.');
   for(const file of images.slice(0,room)){
     const p=await bulkPrepare(file);
-    bulk.entries.push({id:crypto.randomUUID(),file:p.file,thumb:p.thumb,hash:p.hash,status:'queued',scan:null,decision:null,error:null});
+    bulk.entries.push({id:crypto.randomUUID(),file:p.file,photo:p.photo,thumb:p.thumb,hash:p.hash,status:'queued',scan:null,decision:null,error:null});
   }
   bulkQueueRefresh();
 }
@@ -2470,28 +2474,35 @@ async function bulkReadQueued(run){
   for(let e;bulk===run&&(e=run.entries.find(x=>x.status==='queued'));){
     e.status='reading';e.error=null;e.note=null;bulkCheckRefresh();
     // The photo is kept whatever happens below, so an item that can't be read can still be entered from it
+    // A new File from the kept bytes for every read, so Read again never reuses a Blob that has gone unreadable
+    const file=photoFile(e.photo,e.file);
     let imageData=null;
-    try{imageData=await readAsDataURL(e.file)}catch{}
-    e.scan={file:e.file,imageData:imageData||e.thumb||null,hash:e.hash||null,bulkId:e.id};
+    try{imageData=await readAsDataURL(file)}catch{}
+    e.scan={file,imageData:imageData||e.thumb||null,hash:e.hash||null,bulkId:e.id};
     try{
-      if(!e.scan.hash)e.scan.hash=await sha256(e.file).catch(()=>null);
+      if(!e.scan.hash)e.scan.hash=await sha256(file).catch(()=>null);
       bulkReadingNow=true;
-      const result=await recognizeFile(e.file,p=>{if(/busy/.test(p?.status||'')){e.note=p.status;bulkCheckRefresh()}});
+      const result=await recognizeFile(file,p=>{if(/busy/.test(p?.status||'')){e.note=p.status;bulkCheckRefresh()}});
       e.scan.ocr=result;e.scan.item=withCatalog(result.item||parseTooltip(result.text));
       bulkReadingNow=false;
-      e.scan.cropData=await cropToItem(e.file,result.tooltip?.bbox);
+      e.scan.cropData=await cropToItem(file,result.tooltip?.bbox);
       e.status=e.scan.item?.name?'ready':'failed';
-      if(e.status==='failed')e.error=result.claudeError||'No item name found in the photo';
+      if(e.status==='failed')e.error=lostPhotoError(e,result.claudeError)||result.claudeError||'No item name found in the photo';
     }catch(error){
       bulkReadingNow=false;
       e.scan={...e.scan,item:{name:'',slot:scanDefaultSlot(),rarity:'Unknown',affixes:[]},manual:true,error:error.message};
-      e.status='failed';e.error=error.message;
+      e.status='failed';e.error=lostPhotoError(e,error.message)||error.message;
     }
     e.note=null;
+    // Safari let go of this read's File part way through: read once more from a fresh copy, without a tap
+    if(e.status==='failed'&&e.photo&&isPhotoReadError(e.error)&&!e.photoRetried){e.photoRetried=true;e.status='queued';continue}
+    e.photoRetried=false;
     if(e.status==='failed'&&!e.scan.item?.affixes)e.scan.item={name:'',slot:scanDefaultSlot(),rarity:'Unknown',affixes:[]};
     bulkCheckRefresh();
   }
 }
+/** A clear message when the photo's own data is gone and there are no kept bytes to read it from (older entries). */
+function lostPhotoError(e,message){return !e.photo&&isPhotoReadError(message)?LOST_PHOTO_MESSAGE:null}
 /** The first part of a read error, for the one-line reason under a failed photo (the Verify form shows all of it). */
 function shortReadError(m){return String(m||'').split(/\. On-device/)[0].replace(/^Claude answered with an error: /,'Claude: ').replace(/\.$/,'')}
 const BULK_STATUS={queued:'Waiting',reading:'Reading…',ready:'Ready to check',failed:'Couldn’t read: enter by hand',confirmed:'Confirmed'};
