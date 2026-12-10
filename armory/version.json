@@ -1,8 +1,17 @@
 {
- "version": "0.52.6",
+ "version": "0.53.0",
  "date": "2026-12-10",
- "summary": "Bulk scan results stay in the order the photos were taken",
+ "summary": "Stash Game order sort and favorites",
  "entries": [
+  {
+   "version": "0.53.0",
+   "date": "2026-12-10",
+   "summary": "Stash Game order sort and favorites",
+   "details": [
+    "Nick (2026-12-10): sort the stash like the game's Sort Stash button: best items first for everything not favorited, then the same order for the favorites. Each stash item now has a star (top-right of its row or tile, and on the item page) that marks it a favorite; it is saved with the item and syncs. The new Sort option \"Game order (favorites last)\" lists Not favorites first, then Favorites, each ordered by quality (Mythic, Unique, Legendary or Set, Rare, Magic, Common) and then item power high to low, ties A-Z. Headings show the counts. The default sort is unchanged.",
+    "Tests: tests/stash-sort.test.mjs."
+   ]
+  },
   {
    "version": "0.52.6",
    "date": "2026-12-10",
@@ -62,12 +71,6 @@
     "Nick (2026-12-10): \"Within the Stash, let's add the ability to collapse the item type section if we want. It would still need to maintain the amount held within that type.\" On the stash page sorted by item type, each type heading (Helms, Rings, Charms…) is now a tap target with a ▾/▸ arrow; folding a section hides its items and keeps the count on the heading (\"▸ RINGS 4\"). Collapse all / Open all sits beside the \"N of M items shown\" line. The choice is remembered on this device (sanctuaryArmory.stashCollapsed) and applies on phone, tablet and desktop. Typing in Find items opens every section so a match is never hidden. Helpers normalizeCollapsedTypes and toggleCollapsedType live in src/stash-sort.mjs; unknown ids are dropped.",
     "Tests: tests/stash-sort.test.mjs (toggle in/out, unknown ids dropped, every type group collapsible)."
    ]
-  },
-  {
-   "version": "0.51.1",
-   "date": "2026-12-10",
-   "summary": "Bulk scan saves kept items on iPhone: saving no longer copies every photo in the armory (it ran the phone out of memory and reloaded the app to the home screen), and a failed save now says so and keeps your results",
-   "details": []
   }
  ]
 }

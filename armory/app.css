@@ -1252,3 +1252,11 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .upgradeby button small{font-size:.68rem;color:var(--muted);line-height:1.25}
 .upgradeby button.on{background:#51322d66;border-color:var(--gold);color:var(--gold2)}
 .upgradeby button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+/* ===== 0.53.0 Favorites and Game order on the stash ===== */
+.favbtn{min-width:40px;min-height:40px;padding:6px 10px;border:1px solid #644b44;border-radius:2px;background:transparent;color:var(--muted);font-size:1.15rem;line-height:1}
+.favbtn.on{color:var(--gold2);border-color:var(--gold);background:#3a2b1c}
+.favbtn:hover,.favbtn:focus-visible{border-color:var(--gold2);color:var(--gold2)}
+.stashfavgroup .favstar{color:var(--gold2)}
+.row{position:relative}
+.favbtn.corner{position:absolute;top:8px;right:8px;z-index:3;min-width:38px;min-height:38px;padding:2px 8px}
+.row:has(>.favbtn.corner) .rowinfo strong{padding-right:44px}
