@@ -1,8 +1,16 @@
 {
- "version": "0.52.3",
+ "version": "0.52.4",
  "date": "2026-12-10",
- "summary": "Much faster app: the change history no longer keeps whole photos and builds (armory was 28 MB, 22 MB of it history)",
+ "summary": "Much faster taps: the Talisman/charm and upgrade-odds calculations no longer repeat the same work thousands of times per tap",
  "entries": [
+  {
+   "version": "0.52.4",
+   "date": "2026-12-10",
+   "summary": "Much faster taps: the Talisman/charm and upgrade-odds calculations no longer repeat the same work thousands of times per tap",
+   "details": [
+    "Nick (2026-12-10): \"it takes roughly 4-7+ seconds when selecting a button for it to respond\". Reproduced with his real synced armory in Chromium: every tap that redraws the character page took about 8 s (desktop speed; longer on a phone). The best-Charms search tries every combination of set pieces and, for each, re-read the same text and re-matched the same affix names; the Dust reroll odds (0.49.0) simulated 2,000 rolls per item on every draw. Now affix names, set-text words, piece names and reroll odds are worked out once and reused (affixKey, talWords, talPieceKey, rerollOdds; results are identical). The same taps now take about 0.35 s."
+   ]
+  },
   {
    "version": "0.52.3",
    "date": "2026-12-10",
@@ -64,18 +72,6 @@
     "Better now (default, same as before) lists owned items whose score today beats the worn item's score today. Better potential lists owned items whose best reachable score with crafting beats the worn item's best. Each side changes the list under the Upgrades tab, the Already own queue, the inspector text and the farm \"you already own\" note, and labels the gain \"now\" or \"pot.\". The choice is remembered on this device.",
     "stashScan takes by: 'current' | 'potential'; every entry carries nowDelta, potentialDelta, and delta for the chosen mode (src/stash-scan.mjs). Shared-stash \"best use\" is unchanged.",
     "Tests: tests/upgrade-by.test.mjs (a low-rolled helm beats Leoric's Crown today but not on potential)."
-   ]
-  },
-  {
-   "version": "0.49.0",
-   "date": "2026-12-10",
-   "summary": "Affix Value Reroll weighs scarce Attuned Primordial Dust: offered only when likely to help, with odds; dashboard names the best item to spend it on",
-   "details": [
-    "Nick (2026-12-10): \"This season the attuned primordial dust drops considerably less. I've had 3 so far … It will be hard to do affix value refills if it takes one each attempt.\" Other players report the same (some estimate about 100 times rarer); Uber Tristram is the steadiest source. The crafting plan offered the Cube's Affix Value Reroll whenever any affix sat below 90% of its range, and listed only those low affixes, though the recipe rerolls every base value except the enchanted, tempered and Greater ones, so good rolls can drop too.",
-    "Worth-it rerolls only: the plan now works out the odds of one reroll (each value lands anywhere in its range with the same chance; the game doesn't publish the odds). The step appears only when one roll beats the item at least half the time and adds at least 1 fit point on average. It is marked Optional, names every affix it rerolls (affixes the guide doesn't use are labelled), and says e.g. \"About 78% chance one roll beats this item (average +3.4 fit)\". When it is left out, one line says why. The upgrade queue's next step skips optional steps (rerollOdds, REROLL_WORTH in src/item-grade.mjs).",
-    "Best use of your Attuned Primordial Dust: a dashboard box names the equipped item where one reroll helps the build most, with its odds; tap it to open that slot. Up to four runners-up fold away. With nothing worth it, it says to save the dust.",
-    "Season rules: a Cube recipe can name a scarce material (src/season-rules.mjs); Season 16's Affix Value Reroll names Attuned Primordial Dust.",
-    "Tests: tests/upgrade-plan.test.mjs (Nick's Runic Skullcap: 78% / +3.4, reroll kept; a nearly finished helm: left out)."
    ]
   }
  ]
