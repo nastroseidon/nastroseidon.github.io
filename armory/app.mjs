@@ -14,7 +14,7 @@ import {farmingGuide} from './src/farming.mjs';
 import {stashScan,bestUses,ownedCandidates} from './src/stash-scan.mjs';
 import {STASH_SORTS,normalizeStashSort,sortStashItems,groupByType,sortByTypeThenGrade} from './src/stash-sort.mjs';
 import {kcActive,kcSlotKept,kcFilterUpgrades,kcRecord,kcAdd,kcRemove} from './src/kept-choices.mjs';
-import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDecision,retryRead,RECOVERY_KEY} from './src/storage-guard.mjs';
+import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDecision,retryRead,RECOVERY_KEY,WRITE_ATTEMPTS} from './src/storage-guard.mjs';
 import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,generalValue,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
 import {recordCraft,undoLastCraft,markEnchanted,mergeEditedAffixes,manualConflicts,keepManualEntries,enchantedAffix,enchantable,craftLogLines,craftValueText,CRAFT_KINDS,MAX_TEMPERS} from './src/crafting-log.mjs';
 import {findUpgradeMatches,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
@@ -45,16 +45,22 @@ const dbName='sanctuary-armory-v2';
 let initialSeed,state,view='home',selectedId=null,homeSearch='',homeFilter='all',homeSort='updated',showArchived=false,stashPool=null;
 function db(){return new Promise((resolve,reject)=>{const request=indexedDB.open(dbName,1);request.onupgradeneeded=()=>request.result.createObjectStore('app');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)})}
 async function dbGet(key='state'){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('app','readonly');const r=tx.objectStore('app').get(key);r.onsuccess=()=>{d.close();resolve(r.result)};r.onerror=()=>{d.close();reject(r.error)}})}
-async function dbPut(value,key='state'){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('app','readwrite');tx.objectStore('app').put(value,key);tx.oncomplete=()=>{d.close();resolve()};tx.onerror=()=>{d.close();reject(tx.error)}})}
+async function dbPutOnce(value,key){const d=await db();return new Promise((resolve,reject)=>{let tx;const fail=e=>{try{d.close()}catch{}reject(e||new Error('IndexedDB write failed'))};try{tx=d.transaction('app','readwrite');tx.objectStore('app').put(value,key)}catch(e){fail(e);return}tx.oncomplete=()=>{d.close();resolve()};tx.onerror=()=>fail(tx.error);tx.onabort=()=>fail(tx.error)})}
+// Safari sometimes answers "An internal error was encountered in the Indexed Database server" (often after the app was in the
+// background). A fresh connection a moment later usually works, so writes are retried like reads (src/storage-guard.mjs).
+async function dbPut(value,key='state'){const r=await retryRead(()=>dbPutOnce(value,key),{attempts:WRITE_ATTEMPTS});if(!r.ok)throw r.error;}
 let stateVersion=0;
 // storageLocked: the saved armory couldn't be read, so nothing may be written until the app is reopened
 // (src/storage-guard.mjs). recoveryHasData: the photo-free recovery copy holds an armory with data.
-let storageLocked=false,recoveryHasData=false,recoveryTimer=null;
+let storageLocked=false,recoveryHasData=false,recoveryTimer=null,saveRun=null,saveAgain=false;
 async function save(){
   if(storageLocked||!state){toast('Not saved: your saved armory couldn’t be opened. Close the app completely and open it again.');return}
   stateVersion++;
   talAssignCopyNumbers(state.items||[]);
-  try{await dbPut(state);scheduleRecoveryCopy()}catch(e){toast('Storage failed, this change wasn’t saved: '+e.message+'. Your earlier data is still on this device.')}
+  // One write at a time: quick taps (Codex ticks) queue one more write of the newest state instead of racing.
+  if(saveRun){saveAgain=true;return saveRun}
+  saveRun=(async()=>{do{saveAgain=false;try{await dbPut(state);scheduleRecoveryCopy()}catch(e){toast('Storage failed, this change wasn’t saved ('+(e?.message||'unknown error')+'). Close the app completely and open it again; your earlier data is still on this device.')}}while(saveAgain);saveRun=null})();
+  await saveRun;
   scheduleSync();
 }
 function scheduleRecoveryCopy(ms=3000){clearTimeout(recoveryTimer);recoveryTimer=setTimeout(writeRecoveryCopy,ms)}
@@ -950,7 +956,7 @@ function renderInventory(){
   const uses=bestUses({items:state.items,characters:people,resolveBuild:c=>build(c),ctxFor:planCtx});
   const query=stashSearch.trim().toLocaleLowerCase(),shown=query?tabItems.filter(i=>stashSearchText(i,uses).includes(query)):tabItems;
   const options=[...pools].sort(([a],[b])=>a.localeCompare(b)).map(([k,r])=>'<option value="'+esc(k)+'" '+(k===key?'selected':'')+'>'+esc(poolLabel(r))+'</option>').join('');
-  return '<div class="page"><div class="heading"><div><div class="eyebrow">SHARED STORAGE</div><h1>'+esc(poolLabel(scope))+' Stash</h1><p class="lead">Characters share storage by Seasonal or Eternal status. Seasonal storage is kept separate for each season.</p></div><div class="headbtns">'+button('Bulk scan','bulk-scan','','secondary')+button('Scan or Add Item','scan-item','','primary')+'</div></div><div class="headingcontrols"><label class="field"><span class="fieldlabel">Shared stash</span><select id="stashPool">'+options+'</select></label></div><div class="uselabel">Character:</div><div class="personlist">'+(alpha(people).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div>No saved characters in this stash</div>')+'</div><p class="muted">'+items.length+' stored items. All classes can share this stash; equipping still checks class restrictions.</p>'+(unassigned.length?'<div class="notice">'+unassigned.length+' stored items have unassigned character type or season. Set these fields in their item records before they can enter a shared stash.</div>':'')+'<div class="toolbar">'+button('Season Rollover & Withdrawals','open-seasons','','secondary')+button('Season-end merge review','merge-review',scope.realm==='seasonal'?scope.season:'','secondary')+(items.length&&!stashSelect?button('Select items to remove','stash-select','','quiet'):'')+'</div>'+capacityHtml(items)+stashScanSummary(uses,items)+'<div class="stashbrowse">'+capacityTabsHtml(items)+'<div class="stashfilterrow"><label class="stashsearch"><span class="fieldlabel">Find items</span><input id="stashSearch" class="search" type="search" placeholder="Name, affix, rarity, score" value="'+esc(stashSearch)+'" aria-label="Search stash item names, affixes, rarity, and scores" autocomplete="off"></label>'+(tabItems.length>1?stashSortHtml():'')+'</div><small class="stashmatchcount" aria-live="polite">'+shown.length+' of '+tabItems.length+' items shown</small>'+(stashSelect?selectBarHtml(shown):'')+'</div><div class="list stashlist'+(stashSelect?' selecting':'')+'">'+(shown.length?sortedStashRowsHtml(shown,uses):'<div class="empty">'+(query?'No items match this search in the selected tab.':items.length?'No items recorded in this tab.':'No items in this stash. Scan an item and choose Store to add it here, or use Bulk scan for several at once.')+'</div>')+'</div>'+(unassigned.length?'<section class="sectionbox"><h2>Unassigned storage</h2>'+alpha(unassigned).map(i=>'<div class="row"><strong>'+esc(i.name)+'</strong><div class="rowactions">'+button('Inspect / Assign','item-detail',i.id,'quiet')+flameButton(i.id,{name:i.name})+'</div></div>').join('')+'</section>':'')+removedHtml()+'</div>';
+  return '<div class="page"><div class="heading"><div><div class="eyebrow">SHARED STORAGE</div><h1>'+esc(poolLabel(scope))+' Stash</h1><p class="lead">Characters share storage by Seasonal or Eternal status. Seasonal storage is kept separate for each season.</p></div><div class="headbtns">'+button('Bulk scan','bulk-scan','','secondary')+button('Scan or Add Item','scan-item','','primary')+'</div></div><div class="headingcontrols"><label class="field"><span class="fieldlabel">Shared stash</span><select id="stashPool">'+options+'</select></label></div><div class="uselabel">Character:</div><div class="personlist">'+(alpha(people).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div>No saved characters in this stash</div>')+'</div><p class="muted">'+items.length+' stored items. All classes can share this stash; equipping still checks class restrictions.</p>'+(unassigned.length?'<div class="notice">'+unassigned.length+' stored items have unassigned character type or season. Set these fields in their item records before they can enter a shared stash.</div>':'')+'<div class="toolbar">'+button('Season Rollover & Withdrawals','open-seasons','','secondary')+button('Season-end merge review','merge-review',scope.realm==='seasonal'?scope.season:'','secondary')+(items.length&&!stashSelect?button('Select items to remove','stash-select','','quiet'):'')+'</div>'+capacityHtml(items)+stashScanSummary(uses,items)+'<div class="stashbrowse stashtabsbar">'+capacityTabsHtml(items)+(stashSelect?selectBarHtml(shown):'')+'</div><div class="stashbrowse stashfilters"><div class="stashfilterrow"><label class="stashsearch"><span class="fieldlabel">Find items</span><input id="stashSearch" class="search" type="search" placeholder="Name, affix, rarity, score" value="'+esc(stashSearch)+'" aria-label="Search stash item names, affixes, rarity, and scores" autocomplete="off"></label>'+(tabItems.length>1?stashSortHtml():'')+'</div><small class="stashmatchcount" aria-live="polite">'+shown.length+' of '+tabItems.length+' items shown</small></div><div class="list stashlist'+(stashSelect?' selecting':'')+'">'+(shown.length?sortedStashRowsHtml(shown,uses):'<div class="empty">'+(query?'No items match this search in the selected tab.':items.length?'No items recorded in this tab.':'No items in this stash. Scan an item and choose Store to add it here, or use Bulk scan for several at once.')+'</div>')+'</div>'+(unassigned.length?'<section class="sectionbox"><h2>Unassigned storage</h2>'+alpha(unassigned).map(i=>'<div class="row"><strong>'+esc(i.name)+'</strong><div class="rowactions">'+button('Inspect / Assign','item-detail',i.id,'quiet')+flameButton(i.id,{name:i.name})+'</div></div>').join('')+'</section>':'')+removedHtml()+'</div>';
 }
 const setupLabels={gear:'Equipment & Talisman',skills:'Skills',paragon:'Paragon',mercenaries:'Mercenaries',warplans:'War Plans',primeEvilPowers:'Prime Evil Powers'};
 let progressionBuildId=null,progressionVariantId=null;
@@ -1515,7 +1521,7 @@ function itemEditor(id){
     return {name:get('name').value,value:get('value').value,unit:get('unit').value,min:get('min').value,max:get('max').value,kind:get('kind').value,greaterAffix:get('ga').checked};
   });
   const renderAffixes=rows=>{
-    tbody.innerHTML=rows.map((affix,index)=>affixRowHtml(affix,index,{editableFixed:true,removableFixed:true})).join('');
+    tbody.innerHTML=rows.map((affix,index)=>affixRowHtml(affix,index)).join('');
     tbody.querySelectorAll('[data-remove-affix]').forEach(button=>button.onclick=()=>{
       const current=readAffixDraft();current.splice(Number(button.dataset.removeAffix),1);renderAffixes(current);
     });
@@ -2938,7 +2944,10 @@ $('scanBtn').onclick=scanDialog;$('importGuideBtn').onclick=()=>guideDialog();
 $('backupBtn').onclick=()=>{setMenuOpen(false);backupDialog()};
 $('restoreBtn').onclick=()=>$('restoreFile').click();
 $('restoreFile').onchange=async()=>{const file=$('restoreFile').files[0];if(!file)return;try{await importAnyFile(file)}catch(error){toast('Import failed: '+error.message)}finally{$('restoreFile').value=''}};
-document.addEventListener('input',event=>{if(event.target.id==='homeSearch'||event.target.id==='stashSearch'){const id=event.target.id;if(id==='homeSearch')homeSearch=event.target.value;else stashSearch=event.target.value;const pos=event.target.selectionStart;render();const input=$(id);input.focus();input.setSelectionRange(pos,pos)}});
+// Search boxes re-render the page; the stash one waits for a pause in typing (it scores every item per render).
+let searchTimer=null;
+function rerenderSearch(id){const el=$(id);const pos=el?.selectionStart??null;render();const input=$(id);if(input){input.focus();if(pos!=null)input.setSelectionRange(pos,pos)}}
+document.addEventListener('input',event=>{const id=event.target.id;if(id==='homeSearch'){homeSearch=event.target.value;rerenderSearch(id)}else if(id==='stashSearch'){stashSearch=event.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{if(view==='inventory')rerenderSearch(id)},180)}});
 document.addEventListener('change',event=>{
   const pick=event.target.dataset?.stashPick;
   if(event.target.id==='selTab'&&stashSelect?.size&&event.target.value){moveToTab([...stashSelect],Number(event.target.value));return}

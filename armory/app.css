@@ -149,6 +149,8 @@ code{background:#140e0e;padding:1px 5px;border-radius:3px;font-size:.85em}
   .affixedit td{display:block;padding:0}
   .affixedit td:first-child{grid-column:1/-1;min-width:0}
   .affixedit .range{min-width:0}
+  .affixedit td.range::before{grid-column:1/-1}
+  .affixedit td[data-label="Actions"]::before{content:none}
   .affixedit .center{display:flex;align-items:center;gap:6px;justify-content:flex-start}
   .affixedit .center:before{content:'GA';font-size:.75rem;color:var(--muted)}
   .scorecards{grid-template-columns:1fr 1fr}
@@ -980,6 +982,7 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .insfitrow strong.outof{white-space:nowrap}.insfitrow .nowpot{display:block;margin:2px 0 0}
 /* 0.44.0 Stash sort */
 .stashbrowse{margin:10px 0 14px;border:1px solid var(--line);background:#100c0c}
+.stashtabsbar{margin-bottom:0}.stashfilters{border-top:0;margin-top:0}
 .stashbrowse .captabs{padding:9px 10px 7px;border-bottom:1px solid var(--line);align-items:stretch}
 .stashbrowse .captab{min-height:44px}
 .stashfilterrow{display:grid;grid-template-columns:minmax(180px,1fr) auto;align-items:end;gap:10px;padding:9px 10px 5px}
@@ -1143,26 +1146,29 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 }
 @media(min-width:760px){.stashlist .row .rowactions .flamebtn,.stashlist .row .rowactions .secondary{min-height:30px;padding:4px 10px;font-size:.74rem}}
 @media(max-width:1100px){
-  .stashbrowse{position:sticky;top:64px;z-index:4;margin:0 -16px 12px;background:#0b0909f5;box-shadow:0 7px 16px #0009;backdrop-filter:blur(10px)}
+  .stashbrowse{margin:0 -16px 12px;background:#0b0909f5}
+  .stashtabsbar{position:sticky;top:64px;z-index:4;margin-bottom:0;box-shadow:0 7px 16px #0009;backdrop-filter:blur(10px)}
+  .stashtabsbar .captabs{border-bottom:0}
+  .stashtabsbar .selectbar{position:static;margin:0 8px 8px;box-shadow:none}
+  .stashfilters{border-top:0}
   .stashbrowse .captabs{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin;padding:7px 10px}
   .stashbrowse .captab{flex:0 0 70px;min-width:70px;scroll-snap-align:start}
   .stashsearch .fieldlabel{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
   .stashlist .row .rowactions .flamebtn,.stashlist .row .rowactions .secondary{min-height:44px}
   .stashbrowse .selectbar button,.stashbrowse .selectbar select{min-height:44px}
 }
-@media(max-width:950px){.stashbrowse{top:56px}}
+@media(max-width:950px){.stashtabsbar{top:56px}}
 @media(max-width:759px){
   .stashfilterrow{grid-template-columns:minmax(0,1fr);gap:7px;padding:7px 10px 4px}
   .stashsort label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
   .stashsort select{flex:1 1 150px;padding:8px 6px}
   .stashsort .sortdir{padding:8px}
-  .stashbrowse .selectbar{position:static;margin:4px 8px 8px;box-shadow:none}
   .stashlist .row .rowactions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
   .stashlist .row .rowactions button{min-width:0}
   .stashlist .row .rowinfo strong{overflow-wrap:anywhere}
   .stashlist .row .rowinfo>small{white-space:normal;overflow-wrap:anywhere}
 }
-@media(max-width:360px){.stashbrowse{top:109px}}
+@media(max-width:360px){.stashtabsbar{top:109px}}
 .keptlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:6px 10px}
 .keptlist>.listgroup,.keptlist>p{grid-column:1/-1;margin-bottom:0}
 .keptlist .keptrow{margin:0}
