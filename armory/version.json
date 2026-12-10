@@ -1,8 +1,17 @@
 {
- "version": "0.55.0",
+ "version": "0.55.1",
  "date": "2026-12-10",
- "summary": "Best roll per Codex aspect: scans say what salvaging would learn; salvaging records it",
+ "summary": "Nick (2026-12-10): a new item with the same name and similar stats was reported \"already equipped on NerZhul. Skipped.\" when it wasn't equipped or in the stash. Cause: bulk scan reused the re-scan matcher (built to recognise a saved item after an enchant, temper or masterwork) to detect duplicates, so a different drop with the same name whose rolls were a little higher looked like a masterworked copy of the worn item. Now a bulk scan only treats it as already saved when the photo is identical or isSameItem holds: same name, slot, affixes, values, item power and Greater Affixes, nothing enchanted, tempered or raised. Re-scanning from an item (\"Re-scan after upgrading\") is unchanged.",
  "entries": [
+  {
+   "version": "0.55.1",
+   "date": "2026-12-10",
+   "summary": "Nick (2026-12-10): a new item with the same name and similar stats was reported \"already equipped on NerZhul. Skipped.\" when it wasn't equipped or in the stash. Cause: bulk scan reused the re-scan matcher (built to recognise a saved item after an enchant, temper or masterwork) to detect duplicates, so a different drop with the same name whose rolls were a little higher looked like a masterworked copy of the worn item. Now a bulk scan only treats it as already saved when the photo is identical or isSameItem holds: same name, slot, affixes, values, item power and Greater Affixes, nothing enchanted, tempered or raised. Re-scanning from an item (\"Re-scan after upgrading\") is unchanged.",
+   "details": [
+    "Tests: tests/item-match.test.mjs.",
+    "Bulk scan no longer calls a new drop 'already equipped' when it only looks like a saved item"
+   ]
+  },
   {
    "version": "0.55.0",
    "date": "2026-12-10",
@@ -62,15 +71,6 @@
    "summary": "Much faster taps: the Talisman/charm and upgrade-odds calculations no longer repeat the same work thousands of times per tap",
    "details": [
     "Nick (2026-12-10): \"it takes roughly 4-7+ seconds when selecting a button for it to respond\". Reproduced with his real synced armory in Chromium: every tap that redraws the character page took about 8 s (desktop speed; longer on a phone). The best-Charms search tries every combination of set pieces and, for each, re-read the same text and re-matched the same affix names; the Dust reroll odds (0.49.0) simulated 2,000 rolls per item on every draw. Now affix names, set-text words, piece names and reroll odds are worked out once and reused (affixKey, talWords, talPieceKey, rerollOdds; results are identical). The same taps now take about 0.35 s."
-   ]
-  },
-  {
-   "version": "0.52.3",
-   "date": "2026-12-10",
-   "summary": "Much faster app: the change history no longer keeps whole photos and builds (armory was 28 MB, 22 MB of it history)",
-   "details": [
-    "Nick (2026-12-10): \"Overall usage wise, it is laggy... Things are loading MUCH slower now.\" The synced armory (GitHub armory/state.json) was 28 MB. 22 MB was change history: each item edit kept the item's photos before and after (one entry 8 MB), and each build import/refresh kept a full copy of the build (up to 3 MB, already in the build library). Every save, sync and start-up on the iPhone parsed and wrote all of it. History now keeps what happened and drops the copies (src/history-trim.mjs): existing entries are trimmed once at start-up, new ones are trimmed as written. Item photos on the items themselves, builds and every item's data are untouched.",
-    "Tests: tests/history-trim.test.mjs."
    ]
   }
  ]

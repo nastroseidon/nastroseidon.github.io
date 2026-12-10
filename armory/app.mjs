@@ -18,7 +18,7 @@ import {kcActive,kcSlotKept,kcFilterUpgrades,kcRecord,kcAdd,kcRemove} from './sr
 import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDecision,retryRead,RECOVERY_KEY,WRITE_ATTEMPTS} from './src/storage-guard.mjs';
 import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,generalValue,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
 import {recordCraft,undoLastCraft,markEnchanted,mergeEditedAffixes,manualConflicts,keepManualEntries,enchantedAffix,enchantable,craftLogLines,craftValueText,CRAFT_KINDS,MAX_TEMPERS} from './src/crafting-log.mjs';
-import {findUpgradeMatches,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
+import {findUpgradeMatches,isSameItem,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
 import {assignEquipSlots,isEquippedOn} from './src/equip-plan.mjs';
 import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES,setAspectStatus,TAL_HORADRIC_RULES,talSetHoradricRule,talGetHoradricRule,talIdentityText,talLabel,talAssignCopyNumbers,talSameName,talIsTalismanSlot,talCharmPlan,talScanAdvice,talPlanSlots,talSameNameWorn,talCharmValue,talSetOf} from './src/talisman.mjs';
 import {weaponHands,limitHands,handsSummary,HAND_CHOICES,HAND_SLOT_ART} from './src/weapon-hands.mjs';
@@ -2757,7 +2757,7 @@ function bulkTriage(){
   const seasonPool=merge?mergeStashItems(merge).filter(x=>!(x.location==='stash'&&x.realm==='eternal')):[];
   return rated.map((r,i)=>{
     const e=confirmed[i];
-    const dup=state.items.find(x=>e.scan.hash&&x.imageHash===e.scan.hash&&!seasonPool.includes(x))||findUpgradeMatches(r.item,state.items,{scope}).find(m=>m.confidence>=MATCH_STRONG)?.item||null;
+    const dup=state.items.find(x=>e.scan.hash&&x.imageHash===e.scan.hash&&!seasonPool.includes(x))||findUpgradeMatches(r.item,state.items,{scope}).find(m=>m.confidence>=MATCH_STRONG&&isSameItem(m.item,r.item))?.item||null;
     const existing=dup?null:seasonPool.find(x=>e.scan.hash&&x.imageHash===e.scan.hash)||seasonPool.map(x=>({x,c:upgradeConfidence(x,r.item).confidence})).filter(m=>m.c>=MATCH_STRONG).sort((a,b)=>b.c-a.c)[0]?.x||null;
     // Scan Character's equipped gear: these are what the character wears right now, so every one is equipped
     const canEquip=!merge&&Boolean(c)&&(bulk.gear?true:dup?compatibleCharacters(dup,[c]).length>0||isEquippedOn(c,dup.id):compatibleCharacters({...r.item,classIds:r.item.classIds||[]},[c]).length>0);
