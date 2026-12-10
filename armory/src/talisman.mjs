@@ -346,12 +346,22 @@ export const TAL_TIER_POINTS={3:[12,8,20],2:[10,8],1:[12]};
 export const TAL_HORADRIC_POINTS={wanted:6,other:4};
 const TAL_GENERIC_STAT=/damage reduction|maximum life|resist|armor|attack speed|movement speed|all stats|to all skills|critical|damage\b|barrier|life on hit|block|dodge|thorns|lucky hit/i;
 const TAL_COMMON=new Set(['damage','skill','skills','critical','strike','chance','reduction','maximum','life','resistance','resistances','increased','bonus','attack','speed','movement','resource','cost','stats','armor','elites','enemies','seconds','while','your','with','gain','from','that','this','deal','deals','their','each','when','grants','additional','casting','cast','direct','total','percent','healing','potion','lucky','strikes']);
-const talWords=s=>String(s||'').toLowerCase().split(/[^a-z']+/).map(w=>w.replace(/'s$|'/g,'')).filter(w=>w.length>3&&!TAL_COMMON.has(w));
+// 0.52.4: cached by text. The best-Charms search tries every combination and re-read the same set text for each one.
+const WORDS_CACHE=new Map();
+const talWords=s=>{
+  const key=typeof s==='string'?s:String(s||'');
+  let hit=WORDS_CACHE.get(key);
+  if(hit)return hit;
+  hit=key.toLowerCase().split(/[^a-z']+/).map(w=>w.replace(/'s$|'/g,'')).filter(w=>w.length>3&&!TAL_COMMON.has(w));
+  if(WORDS_CACHE.size>3000)WORDS_CACHE.clear();
+  WORDS_CACHE.set(key,hit);return hit;
+};
 const talCharmItem=i=>Boolean(i)&&/^charms?\d*$/i.test(String(i.slot||''));
 const talIsUniqueCharm=i=>/^unique$/i.test(String(i?.rarity||''));
 const talRound=n=>Math.round(n*10)/10;
 // Two Charms with the same name can never be worn together (Nick, 2026-12-08), so the name is the piece
-const talPieceKey=i=>String(i.name||i.catalogKey||i.id||'').toLowerCase().replace(/\s+/g,' ').trim();
+const PIECE_KEYS=new Map();
+const talPieceKey=i=>{const raw=String(i.name||i.catalogKey||i.id||'');let k=PIECE_KEYS.get(raw);if(k===undefined){k=raw.toLowerCase().replace(/\s+/g,' ').trim();if(PIECE_KEYS.size>5000)PIECE_KEYS.clear();PIECE_KEYS.set(raw,k)}return k};
 const talClassBit=character=>{const k=String(character?.classId||character?.class||'').toLowerCase();const i=['sorcerer','druid','barbarian','rogue','necromancer','spiritborn','paladin','warlock'].indexOf(k);return i<0?0:1<<i};
 
 /**
@@ -466,7 +476,7 @@ function talEvaluate(chosen,ctx){
     const set=sets[key];if(!set)continue;
     const pts=TAL_TIER_POINTS[set.tiers.length]||TAL_TIER_POINTS[3];
     const isWanted=wanted.has(key);
-    const tiers=set.tiers.map((t,i)=>{const need=sealSetTier(t.required,limits);const rel=talTierRelevance(set,t,{wanted:isWanted,words});return {...t,need,active:count>=need,points:talRound((pts[i]??pts.at(-1))*rel),relevance:rel}});
+    const tiers=set.tiers.map((t,i)=>{const need=sealSetTier(t.required,limits);const rk=key+'|'+i+'|'+isWanted,rc=ctx.relCache||(ctx.relCache=new Map());let rel=rc.get(rk);if(rel===undefined){rel=talTierRelevance(set,t,{wanted:isWanted,words});rc.set(rk,rel)}return {...t,need,active:count>=need,points:talRound((pts[i]??pts.at(-1))*rel),relevance:rel}});
     const active=tiers.filter(t=>t.active);
     for(const t of active)total+=t.points;
     setRows.push({set,count,wanted:isWanted,tiers,active,next:tiers.find(t=>!t.active)||null,pieces:pieces.get(key)||[]});
@@ -475,7 +485,10 @@ function talEvaluate(chosen,ctx){
     const count=h.link.set?counts.get(h.link.set.key)||0:0,needs=sealSetTier(talHoradricNeeds(h.link).needs,limits);
     const active=Boolean(h.link.set)&&count>=needs;
     const stat=String(h.item.setAspect?.stat||h.item.setAspect?.name||'');
-    const pts=[...talCharmTargets(ctx.build),...Object.values(ctx.build?.slots||{})].some(t=>(t?.affixes||[]).some(a=>affixNameMatch(a.name,stat)))?TAL_HORADRIC_POINTS.wanted:TAL_HORADRIC_POINTS.other;
+    // The build's targets don't change between combinations, so this answer is worked out once per stat for the whole search
+    const hp=ctx.horadricPts||(ctx.horadricPts=new Map());
+    let pts=hp.get(stat);
+    if(pts===undefined){pts=[...talCharmTargets(ctx.build),...Object.values(ctx.build?.slots||{})].some(t=>(t?.affixes||[]).some(a=>affixNameMatch(a.name,stat)))?TAL_HORADRIC_POINTS.wanted:TAL_HORADRIC_POINTS.other;hp.set(stat,pts)}
     if(active)total+=pts;
     return {item:h.item,set:h.link.set,setName:h.link.setName,count,needs,active,points:pts,countBonus:h.link.countBonus};
   });

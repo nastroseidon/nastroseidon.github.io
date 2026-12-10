@@ -16,7 +16,19 @@ const SYNONYMS=[
   [/^(essence|resource) regeneration( \/ second| per second)?$/,'resource regeneration'],
   [/^resource regeneration \/ second$/,'resource regeneration'],
 ];
+// 0.52.4: affixKey is a pure function of the name and is called many thousands of times per screen (every Talisman and
+// charm comparison matches every affix against every other); on Nick's armory a single tap spent 8 s in it. Cached by name.
+const KEY_CACHE=new Map();
 export function affixKey(name){
+  const raw=typeof name==='string'?name:String(name||'');
+  let hit=KEY_CACHE.get(raw);
+  if(hit!==undefined)return hit;
+  hit=computeAffixKey(raw);
+  if(KEY_CACHE.size>5000)KEY_CACHE.clear();
+  KEY_CACHE.set(raw,hit);
+  return hit;
+}
+function computeAffixKey(name){
   let k=String(name||'').toLowerCase().replace(/\+?\[\s*[\d.,]+[\d.,\s%–-]*\]?%?/g,' ').replace(/\[[x+×]\]/g,' ').replace(/[#%+:]/g,' ').replace(/^to\s+/,'').replace(/\s+/g,' ').trim();
   for(const [re,to] of SYNONYMS)if(re.test(k)){k=to;break}
   return k;
@@ -169,7 +181,19 @@ function seededRandom(seed=20261210){let s=seed>>>0;return ()=>{s=(s+0x6D2B79F5)
  * @returns {affixes:[{name,value,min,max,unit,wanted,goal,roll}], chanceBetter, chanceWorse, averageGain, goodRoll} or null
  *   goodRoll: the gain one roll in ten reaches or beats. protect: name of an affix the plan enchants first.
  */
-export function rerollOdds(item,target,grade=gradeItem(item,target),{protect=null}={}){
+// 0.52.4: the odds are worked out from the item and its target alone (the random numbers are seeded), and the upgrade
+// plan asked for them again on every screen draw, thousands of simulated rolls per item. Cached while the item and target are the same objects.
+const ODDS_CACHE=new WeakMap();
+export function rerollOdds(item,target,grade,opts={}){
+  if(!item||!target||typeof item!=='object'||typeof target!=='object')return rerollOddsCalc(item,target,grade,opts);
+  let byTarget=ODDS_CACHE.get(item);if(!byTarget)ODDS_CACHE.set(item,byTarget=new WeakMap());
+  const key=String(opts?.protect??'');
+  let byProtect=byTarget.get(target);if(!byProtect)byTarget.set(target,byProtect=new Map());
+  if(byProtect.has(key))return byProtect.get(key);
+  const out=rerollOddsCalc(item,target,grade,opts);
+  byProtect.set(key,out);return out;
+}
+function rerollOddsCalc(item,target,grade=gradeItem(item,target),{protect=null}={}){
   if(!item||!target||grade?.raw==null)return null;
   const base=grade.raw,list=[];
   (item.affixes||[]).forEach((a,i)=>{
