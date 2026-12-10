@@ -1115,7 +1115,8 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .rollcap b small{font-weight:400;color:var(--muted);font-size:inherit}
 .rollmeter.top .rollcap b{color:var(--pink)}
 .rollmeter .rollbar{margin-top:3px}
-.dash .entry .rollmeter{grid-area:bar}
+.dash .entry .entrymeters{grid-area:bar}
+.scoremeter{margin-top:7px}.scoremeter .fitbar{margin-top:3px;height:4px}.scoremeter .rollcap b small{margin-left:2px}
 .dash .entry .rollmeter .rollbar{margin-top:3px}
 /* ===== 0.48.0 Shared stash as tiles on a computer or tablet: equal-size cards in rows and columns, the stats that
    matter on each card, type headings and sort kept. Phones (under 760px wide) keep the single-column rows. ===== */

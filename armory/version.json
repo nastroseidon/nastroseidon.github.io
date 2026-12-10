@@ -1,8 +1,18 @@
 {
- "version": "0.47.5",
+ "version": "0.48.0",
  "date": "2026-12-10",
- "summary": "Bulk scan: Read again re-reads the photo instead of failing at once with the createImageBitmap Blob error",
+ "summary": "Gear and Talisman cards show the item's build score as now / potential; the Unique or Aspect roll reads as a share of its range instead of /100",
  "entries": [
+  {
+   "version": "0.48.0",
+   "date": "2026-12-10",
+   "summary": "Gear and Talisman cards show the item's build score as now / potential; the Unique or Aspect roll reads as a share of its range instead of /100",
+   "details": [
+    "Nick (2026-12-10): \"would like to see the current score/potential instead of current/100\" on the Gear tab. Each Gear and Talisman card now has a Build score line, e.g. \"71 / 71 now / potential\" or \"17 / 62\", with the bar solid to the score now and hatched up to the potential: the same numbers as the inspector, Compare and stash rows (src/item-grade.mjs itemPotential / scoreOutOf).",
+    "Unique roll / Aspect roll keep their bar but read \"70% of range · above middle\" instead of \"70/100\", so the slash on the card always means now / potential. The roll is where the power's value sits between its worst and best roll; it isn't a score for the build.",
+    "Upgrades list cards are unchanged (they already lead with what's missing)."
+   ]
+  },
   {
    "version": "0.47.5",
    "date": "2026-12-10",
@@ -84,20 +94,6 @@
     "Legendaries: Anger Management, Ursine Horror, Unholy Confederate, Envenomed and Shapeshifter aspects are all in the Codex data and are recognised from their text (tests). Legendary names themselves (\"Sovereign Greaves of the Ursine Horror\") are made up per drop and can't be listed; they were never in the name list by design (0.35.1).",
     "Tests: tests/cache-items.test.mjs, with the seven photos and their expected readings in tests/samples/tier24-cache/.",
     "Not changed: Maxroll's game data can't be reached from the cloud, so the item data was patched in place and was not re-downloaded; the daily refresh still runs from GitHub Actions, and buildCatalog has the same two fixes for the next refresh."
-   ]
-  },
-  {
-   "version": "0.46.0",
-   "date": "2026-12-09",
-   "summary": "Crafting plan steps can be ticked done with the roll you got; the plan respects the one enchanted affix",
-   "details": [
-    "Why the plan was wrong (Nick, 2026-12-09): Nick enchanted \"+3 to Blood Howl\" into Critical Strike Chance +8.5% and typed the change into *Edit item details*. That form rebuilt every affix from the text box and dropped the marks the tooltip doesn't show (enchanted, tempered, Greater Affix), so the plan forgot which affix was enchanted and told him to enchant Damage Over Time Multiplier, which the game won't allow. Edits now keep those marks on the lines you keep, and when you replace exactly one affix it's taken as the enchant (a toast says so). The form also has an *Enchanted affix* choice.",
-    "Tick a step once it's done (crafting plan): every step has Done? Record it. Enchant: pick the affix you enchanted (locked to the enchanted one once there is one) and what it became, with the value and the range from the tooltip bracket. Tempering: the tempered affix, its value and range, and which temper it replaced when both are used. Imprint: the aspect, value and range. Affix Value Reroll and Cube recipes: every current affix with its value and range, so several can change at once. Masterworking: the rank (12 finishes it) and the raised values. Sockets: marks them done. What you enter is the item's record until it changes again, and the plan is worked out from it: finished steps drop out, and the next one follows.",
-    "One enchanted affix: the plan shows which affix is enchanted (\"Mark which affix\" when none is), only offers that affix at the Occultist, and offers to enchant it again for a higher roll when it's already the right affix (\"Enchant it again for 49% Vulnerable Damage Multiplier, now 41%\"). When the enchanted affix is one the guide also uses, the plan swaps it only for a more important target, otherwise the missing one is listed as out of reach with the reason. The game refuses an enchant on a second affix, on a temper, or into an affix the item already has, and so does the record.",
-    "Done so far: under the steps, the recorded steps with what changed, and Undo the last entry.",
-    "Re-scans don't overwrite your entries silently: when *Update this item* would replace a value you entered by hand with a different reading, a box lists them (You entered / Scan reads) with Keep my entries (default) or Use the scan. The enchanted mark and the crafting record always carry over.",
-    "What a scan can tell: Greater Affixes (the star bullet), tempered affixes (their larger bullet icons) and an imprinted aspect (\"Imprinted:\") are read already. Which affix was enchanted usually isn't visible in a photo, so the Claude reader now reports it only when the line itself shows an enchant marker, and never guesses; the record on the plan is the reliable way.",
-    "Lower item power: the enchant step says when the guide's value is for higher item power gear than yours (\"The guide's value is for item power 800; at 650 the top roll is lower\"). Rolls are scored against the item's own range, as before."
    ]
   }
  ]

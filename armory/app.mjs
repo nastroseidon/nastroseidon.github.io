@@ -610,7 +610,17 @@ function rollMeterHtml(item,pos){
   const what=isUnique?'Unique roll':'Aspect roll';
   const range=Number.isFinite(p.min)&&Number.isFinite(p.max)?(p.direction==='lower'?p.max+'–'+p.min:p.min+'–'+p.max)+u.replace('[x]',''):'';
   const tip=(p.name||what)+' rolled '+p.value+u+(range?' in a range of '+range:'')+(p.direction==='lower'?' (lower is better)':'')+': '+pos+'% of the way from the worst to the best roll.';
-  return '<div class="rollmeter'+(pos>=75?' top':'')+'" title="'+esc(tip)+'"><div class="rollcap"><span>'+what+'</span><b>'+pos+'/100 · '+rollBand(pos)+'</b></div><div class="rollbar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pos+'" aria-label="'+esc(tip)+'"><span style="width:'+pos+'%"></span></div></div>';
+  // 0.48.0 (Nick: "current score/potential instead of current/100"): the roll reads as a share of its range, so the
+  // "now / potential" slash on the card belongs to the build score above it (itemScoreMeterHtml)
+  return '<div class="rollmeter'+(pos>=75?' top':'')+'" title="'+esc(tip)+'"><div class="rollcap"><span>'+what+'</span><b>'+pos+'% of range · '+rollBand(pos)+'</b></div><div class="rollbar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pos+'" aria-label="'+esc(tip)+'"><span style="width:'+pos+'%"></span></div></div>';
+}
+// 0.48.0 Gear and Talisman cards: the item's build score now over its potential (most crafting can reach for this
+// build), the same "32 / 74" as the inspector and stash, with the hatched bar up to the potential.
+function itemScoreMeterHtml(item,target){
+  if(!item||!target)return '';
+  const g=gradeItem(item,target),now=g?.score;if(now==null)return '';
+  const cap=itemPotential(item,target,g,planCtx(char())),o=scoreOutOf(now,cap),t=outOfTitle(now,cap,generalOf(item));
+  return '<div class="scoremeter" title="'+esc(t)+'"><div class="rollcap"><span>Build score</span><b class="'+scoreBand(o.now)+'">'+o.now+' / '+(o.known?o.cap:'?')+' <small>now / potential</small></b></div>'+fitBarHtml(now,cap)+'</div>';
 }
 function entryHtml(item,slot,b,rank,kind){
   const target=b?.slots?.[targetSlot(b,slot)];
@@ -620,7 +630,7 @@ function entryHtml(item,slot,b,rank,kind){
   const badge=!item?'Missing':!target?'Targets not imported':correctUnique?'Correct Unique / review rolls':item.power?.name===target?.aspect?'Correct aspect / review base':score?.complete?'On target':score?.missing?.length>=2?'Upgrade item':'Review';
   const summary=kind!=='queue'&&target?priorityHtml(target,score,item):'';
   const needs=kind==='queue'&&item&&score?.missing?.length?'<p class="entryneeds">Needs '+esc(score.missing.map(a=>a.name).join(', '))+'</p>':'';
-  return '<button class="entry '+(!item?'missing':'')+'" data-kind="'+(!item?'missing':score?.complete?'ready':'upgrade')+'" data-action="item-detail" data-id="'+esc(kind==='queue'?slot:item?.id||slot)+'" data-slot="'+esc(slot||'')+'"><div class="entrytop"><span>'+esc(slotNames[slot]||slot||'Objective')+'</span><span>#'+rank+'</span></div><strong>'+esc(item?tname(item):target?.name||'Unrecorded item')+(item?tid(item):'')+'</strong><p class="'+(item&&target?.aspect&&item.power?.name?(item.power.name.toLowerCase()===target.aspect.toLowerCase()?'a3':'a0'):'')+'">'+esc(item?.power?.name||target?.aspect||target?.item||'Open for acquisition details')+(item?.power?.value!=null?' · '+item.power.value+(item.power.unit||''):'')+'</p>'+(pos!==null?rollMeterHtml(item,pos):'')+'<span class="entrypills"><span class="pill '+(!item?'bad':score?.complete?'good':'prov')+'">'+esc(badge)+'</span></span>'+needs+summary+'</button>';
+  return '<button class="entry '+(!item?'missing':'')+'" data-kind="'+(!item?'missing':score?.complete?'ready':'upgrade')+'" data-action="item-detail" data-id="'+esc(kind==='queue'?slot:item?.id||slot)+'" data-slot="'+esc(slot||'')+'"><div class="entrytop"><span>'+esc(slotNames[slot]||slot||'Objective')+'</span><span>#'+rank+'</span></div><strong>'+esc(item?tname(item):target?.name||'Unrecorded item')+(item?tid(item):'')+'</strong><p class="'+(item&&target?.aspect&&item.power?.name?(item.power.name.toLowerCase()===target.aspect.toLowerCase()?'a3':'a0'):'')+'">'+esc(item?.power?.name||target?.aspect||target?.item||'Open for acquisition details')+(item?.power?.value!=null?' · '+item.power.value+(item.power.unit||''):'')+'</p>'+(kind!=='queue'&&item&&target||pos!==null?'<div class="entrymeters">'+(kind!=='queue'?itemScoreMeterHtml(item,target):'')+(pos!==null?rollMeterHtml(item,pos):'')+'</div>':'')+'<span class="entrypills"><span class="pill '+(!item?'bad':score?.complete?'good':'prov')+'">'+esc(badge)+'</span></span>'+needs+summary+'</button>';
 }
 let dashTab='needs',needFilter='all';
 try{const t=sessionStorage.getItem('armory-dash');if(t){const o=JSON.parse(t);dashTab=o.tab||dashTab;needFilter=o.filter||needFilter}}catch{}
