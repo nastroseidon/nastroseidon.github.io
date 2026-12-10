@@ -1,4 +1,4 @@
-import {applyPlannerAffixWeights,upgradeImportedTarget,commitBuildImport,effectiveBuild,assessProgression,saveVariant,activateVariant,itemUses,rolloverSeason,reviewWithdrawal,transferWithdrawal,createStore,createCharacter,editCharacter,stashKey,sharedStashItems,duplicateCharacter,archiveCharacter,deleteCharacter,addBuild,addItem,equipItem,unequipItem,switchBuild,scoreItem,priorityQueue,compatibleCharacters,stageGuideImport,applyGuideReview,diffBuild,rollPercent,affixPlan,importArmory} from './src/core.mjs';
+import {cloneState,applyPlannerAffixWeights,upgradeImportedTarget,commitBuildImport,effectiveBuild,assessProgression,saveVariant,activateVariant,itemUses,rolloverSeason,reviewWithdrawal,transferWithdrawal,createStore,createCharacter,editCharacter,stashKey,sharedStashItems,duplicateCharacter,archiveCharacter,deleteCharacter,addBuild,addItem,equipItem,unequipItem,switchBuild,scoreItem,priorityQueue,compatibleCharacters,stageGuideImport,applyGuideReview,diffBuild,rollPercent,affixPlan,importArmory} from './src/core.mjs';
 import {parseGuideText,parseItemText} from './src/extract.mjs';
 import {parseTooltip,extractTooltip} from './src/item-ocr.mjs';
 import {APP_VERSION} from './src/version.mjs';
@@ -53,16 +53,17 @@ async function dbPut(value,key='state'){const r=await retryRead(()=>dbPutOnce(va
 let stateVersion=0;
 // storageLocked: the saved armory couldn't be read, so nothing may be written until the app is reopened
 // (src/storage-guard.mjs). recoveryHasData: the photo-free recovery copy holds an armory with data.
-let storageLocked=false,recoveryHasData=false,recoveryTimer=null,saveRun=null,saveAgain=false;
+let lastSaveOk=true,storageLocked=false,recoveryHasData=false,recoveryTimer=null,saveRun=null,saveAgain=false;
 async function save(){
-  if(storageLocked||!state){toast('Not saved: your saved armory couldn’t be opened. Close the app completely and open it again.');return}
+  if(storageLocked||!state){toast('Not saved: your saved armory couldn’t be opened. Close the app completely and open it again.');return false}
   stateVersion++;
   talAssignCopyNumbers(state.items||[]);
   // One write at a time: quick taps (Codex ticks) queue one more write of the newest state instead of racing.
   if(saveRun){saveAgain=true;return saveRun}
-  saveRun=(async()=>{do{saveAgain=false;try{await dbPut(state);scheduleRecoveryCopy()}catch(e){toast('Storage failed, this change wasn’t saved ('+(e?.message||'unknown error')+'). Close the app completely and open it again; your earlier data is still on this device.')}}while(saveAgain);saveRun=null})();
+  saveRun=(async()=>{do{saveAgain=false;lastSaveOk=true;try{await dbPut(state);scheduleRecoveryCopy()}catch(e){lastSaveOk=false;toast('Storage failed, this change wasn’t saved ('+(e?.message||'unknown error')+'). Close the app completely and open it again; your earlier data is still on this device.')}}while(saveAgain);saveRun=null})();
   await saveRun;
   scheduleSync();
+  return lastSaveOk;
 }
 function scheduleRecoveryCopy(ms=3000){clearTimeout(recoveryTimer);recoveryTimer=setTimeout(writeRecoveryCopy,ms)}
 async function writeRecoveryCopy(){
@@ -260,10 +261,10 @@ function farmHtml(c,b){
   const season=seasonFor(SEASON_RULES,c);
   const g=farmingGuide({needs:priorityQueue(b,c.equipment,state.items).filter(n=>!(n.slot&&kcSlotKept(state,c,n.slot))),build:b,catalog:itemCatalog,classIndex:classIndexOf(c,b),seasonBlock:season?e=>unavailableReason(season,e,itemCatalog):null,codex:codexOf(c)});
   // Charm swaps come from the best-Charms plan (set bonuses), not slot by slot
-  const owned=new Map(kcFilterUpgrades(state,c,stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c)}).upgrades).filter(u=>!(itemCatalog?.sets&&/^charm/.test(u.slot))).map(u=>[u.slot,u]));
+  const owned=new Map(kcFilterUpgrades(state,c,stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c),by:upgradeBy}).upgrades).filter(u=>!(itemCatalog?.sets&&/^charm/.test(u.slot))).map(u=>[u.slot,u]));
   if(!g.pieces.length){const cp0=charmPlan(c,b);if(cp0?.next?.length)return '<p class="muted small">Every target slot is on target. Charm sets: '+esc(cp0.next.map(n=>n.missing+' more '+n.set.name+' Charm'+(n.missing===1?'':'s')+' for its '+n.tier.need+'-piece bonus').join('; '))+'.</p>'}
   if(!g.pieces.length)return '<div class="empty">'+(Object.keys(b?.slots||{}).length?'Nothing left to farm: every target slot is on target.':'Import the build’s gear targets to get a farming guide.')+'</div>';
-  const piece=p=>'<article class="farmpiece'+(p.source.unavailable?' blocked':'')+'"><div class="farmtop"><span>'+esc(slotNames[p.slot]||p.slot)+'</span><span class="pill '+(p.status==='missing'?'bad':'prov')+'">'+(p.status==='missing'?'Missing':'Upgrade')+'</span></div><strong>'+esc(p.name)+(p.aspect?' <small>with '+esc(p.aspect)+'</small>':'')+'</strong><p class="farmbest">'+esc(p.source.best)+'</p><p class="farmwhere">'+esc(p.source.where)+'</p>'+(p.source.extras.length?acqLines(p.source.extras):'')+(owned.get(p.slot)?'<button type="button" class="ownednote" data-action="stash-compare" data-id="'+esc(owned.get(p.slot).item.id+'|'+p.slot)+'">✓ You already own '+esc(owned.get(p.slot).item.name)+' (+'+owned.get(p.slot).delta+' for this slot, '+esc(stashFrom(owned.get(p.slot),c))+'). Compare ›</button>':'')+'<button type="button" class="linkish" data-action="item-detail" data-id="'+esc(p.slot)+'" data-slot="'+esc(p.slot)+'">Item details ›</button></article>';
+  const piece=p=>'<article class="farmpiece'+(p.source.unavailable?' blocked':'')+'"><div class="farmtop"><span>'+esc(slotNames[p.slot]||p.slot)+'</span><span class="pill '+(p.status==='missing'?'bad':'prov')+'">'+(p.status==='missing'?'Missing':'Upgrade')+'</span></div><strong>'+esc(p.name)+(p.aspect?' <small>with '+esc(p.aspect)+'</small>':'')+'</strong><p class="farmbest">'+esc(p.source.best)+'</p><p class="farmwhere">'+esc(p.source.where)+'</p>'+(p.source.extras.length?acqLines(p.source.extras):'')+(owned.get(p.slot)?'<button type="button" class="ownednote" data-action="stash-compare" data-id="'+esc(owned.get(p.slot).item.id+'|'+p.slot)+'">✓ You already own '+esc(owned.get(p.slot).item.name)+' (+'+owned.get(p.slot).delta+' '+gainWord()+' for this slot, '+esc(stashFrom(owned.get(p.slot),c))+'). Compare ›</button>':'')+'<button type="button" class="linkish" data-action="item-detail" data-id="'+esc(p.slot)+'" data-slot="'+esc(p.slot)+'">Item details ›</button></article>';
   const routes=g.routes.length?'<h3 class="listgroup">Where to farm first</h3><div class="farmroutes">'+g.routes.map(r=>'<div class="farmroute"><div class="routehead"><strong>'+esc(r.label)+'</strong><b>'+r.pieces.length+' piece'+(r.pieces.length===1?'':'s')+'</b></div><p>'+esc(r.best)+'</p><div class="routechips">'+r.pieces.map(p=>'<span>'+esc(slotNames[p.slot]||p.slot)+': '+esc(p.name)+'</span>').join('')+'</div></div>').join('')+'</div>':'';
   const farm=sortByTypeThenGrade(g.pieces.filter(p=>!p.source.unavailable&&!p.source.improve),p=>({slot:p.slot,name:p.name}));
   g.improve=sortByTypeThenGrade(g.improve,p=>({slot:p.slot,name:p.name}),p=>slotGradeOf(c,b,p.slot));
@@ -278,19 +279,19 @@ function farmHtml(c,b){
 // ----- Stash scan: items the player already owns that beat what this character wears
 function stashFrom(u,c){return u.from.kind==='worn'?'worn by '+u.from.name:u.from.kind==='stash'?'in the shared stash':'in '+c.name+'’s inventory'}
 function stashUpgradesHtml(c,b){
-  const r=stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c)});
+  const r=stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c),by:upgradeBy});
   if(!r.checked)return '';
   r.upgrades=kcFilterUpgrades(state,c,r.upgrades);
   // Charms are judged together (set bonuses), not one slot at a time: one "best Charms" row instead
   const p=charmPlan(c,b);
   if(p){r.upgrades=r.upgrades.filter(u=>!/^charm/.test(u.slot))}
   const planRow=p?.changed?'<button type="button" class="stashup" data-action="dash-tab" data-id="talisman"><span class="su-delta">+'+p.gain+'</span><span class="su-body"><strong>Equip your best Charms</strong><small>'+esc(charmPlanSummary(p))+'</small><small>Set bonuses counted · from your stash</small></span><span class="su-go">Talisman ›</span></button>':'';
-  if(planRow)return '<section class="stashups"><h3 class="listgroup">Upgrades you already own <span>'+(r.upgrades.length+1)+'</span></h3>'+planRow+r.upgrades.map(u=>stashUpRowHtml(u,c)).join('')+'</section>';
-  if(!r.upgrades.length)return '<p class="stashnone">Stash scan: none of the '+r.checked+' item'+(r.checked===1?'':'s')+' you own beats what '+esc(c.name)+' wears.</p>';
-  return '<section class="stashups"><h3 class="listgroup">Upgrades you already own <span>'+r.upgrades.length+'</span></h3>'+r.upgrades.map(u=>stashUpRowHtml(u,c)).join('')+'</section>';
+  if(planRow)return '<section class="stashups"><h3 class="listgroup">'+(upgradeBy==='potential'?'Better potential, already owned':'Upgrades you already own')+' <span>'+(r.upgrades.length+1)+'</span></h3>'+planRow+r.upgrades.map(u=>stashUpRowHtml(u,c)).join('')+'</section>';
+  if(!r.upgrades.length)return '<p class="stashnone">Stash scan: none of the '+r.checked+' item'+(r.checked===1?'':'s')+' you own '+(upgradeBy==='potential'?'has a higher potential than':'beats')+' what '+esc(c.name)+' wears'+(upgradeBy==='potential'?'':' right now')+'.</p>';
+  return '<section class="stashups"><h3 class="listgroup">'+(upgradeBy==='potential'?'Better potential, already owned':'Upgrades you already own')+' <span>'+r.upgrades.length+'</span></h3>'+r.upgrades.map(u=>stashUpRowHtml(u,c)).join('')+'</section>';
 }
 function stashUpRowHtml(u,c){
-  return '<div class="stashuprow"><button type="button" class="stashup" data-action="stash-compare" data-id="'+esc(u.item.id+'|'+u.slot)+'"><span class="su-delta">+'+u.delta+'</span><span class="su-body"><strong>'+esc(tname(u.item))+'</strong>'+tid(u.item)+'<small>'+esc(slotNames[u.slot]||u.slot)+' · '+outOfLabel(u.score,u.potential)+' vs '+(u.current?esc(tname(u.current))+' '+outOfLabel(u.currentScore,u.currentPotential):'an empty slot')+'</small><small>'+esc(stashFrom(u,c))+'</small></span><span class="su-go">Compare ›</span></button>'
+  return '<div class="stashuprow"><button type="button" class="stashup" data-action="stash-compare" data-id="'+esc(u.item.id+'|'+u.slot)+'"><span class="su-delta">+'+u.delta+'<small>'+(u.by==='potential'?'pot.':'now')+'</small></span><span class="su-body"><strong>'+esc(tname(u.item))+'</strong>'+tid(u.item)+'<small>'+esc(slotNames[u.slot]||u.slot)+' · '+outOfLabel(u.score,u.potential)+' vs '+(u.current?esc(tname(u.current))+' '+outOfLabel(u.currentScore,u.currentPotential):'an empty slot')+'</small><small>'+esc(stashFrom(u,c))+'</small></span><span class="su-go">Compare ›</span></button>'
     +(u.current?'<button type="button" class="keepmini" data-action="keep-swap" data-id="'+esc(u.item.id+'|'+u.slot)+'" title="Stop suggesting '+esc(u.item.name)+' while you wear '+esc(u.current.name)+'">Keep mine</button>':'')+'</div>';
 }
 function bestUseHtml(u){
@@ -571,7 +572,7 @@ async function equipCharm(id){
   // All slots full: replace the Charm worth least to the build
   if(!slot)slot=worn.map(x=>({...x,v:talCharmValue(x.item,b).value})).sort((a,b2)=>a.v-b2.v||a.s.localeCompare(b2.s))[0]?.s;
   if(!slot)throw new Error('No Charm slot open on your Seal.');
-  const before=structuredClone(state),replaced=itemFor(c,slot);
+  const before=cloneState(state),replaced=itemFor(c,slot);
   state=equipItem(state,c.id,id,slot,{stashTab:openTab(sharedStashItems(state.items,c))});
   const moved=state.items.find(i=>i.id===id);if(moved)moved.slot=slot;
   await save();render();
@@ -579,7 +580,7 @@ async function equipCharm(id){
 }
 async function applyCharmPlan(){
   const c=char();if(!c)return;const b=build(c),p=charmPlan(c,b);if(!p?.changed){toast('Your Charms are already the best combination you own.');return}
-  const before=structuredClone(state),{assign,clear}=talPlanSlots(c,p.plan,p.limits);
+  const before=cloneState(state),{assign,clear}=talPlanSlots(c,p.plan,p.limits);
   const changing=new Set([...clear,...assign.filter(a=>!a.keep).map(a=>a.slot)]);
   for(const s of changing){const id=c.equipment?.[s];if(id)state=unequipItem(state,c.id,id,{stashTab:openTab(sharedStashItems(state.items,c))})}
   for(const a of assign.filter(a=>!a.keep)){state=equipItem(state,c.id,a.itemId,a.slot);const m=state.items.find(i=>i.id===a.itemId);if(m)m.slot=a.slot}
@@ -653,6 +654,15 @@ function priorityHtml(target,score,item){
   const line=(k,v)=>'<div class="prioline"><span class="pk">'+k+'</span><span>'+v+'</span></div>';
   return '<div class="prio">'+(list?'<ol>'+list+'</ol>':'')+(target.temper?line('Temper',esc(target.temper)):'')+(sockets.length?line('Sockets',sockets.map(x=>'<span class="sock" title="'+esc(x.text||'')+'">'+esc(x.name)+(x.text?' <small>'+esc(short(x.text))+'</small>':'')+'</span>').join('')):'')+(target.aspect&&!['Unique','Mythic'].includes(target.rarity)?line('Aspect',esc(target.aspect)):'')+'</div>';
 }
+// 0.50.0 Upgrades you own, judged two ways (src/stash-scan.mjs by): 'current' = beats what you wear right now;
+// 'potential' = its best reachable score with crafting beats the equipped item's best. Remembered on this device.
+let upgradeBy='current';
+try{const t=localStorage.getItem('armory-upgrade-by');if(t==='potential')upgradeBy=t}catch{}
+const gainWord=()=>upgradeBy==='potential'?'potential':'now';
+function upgradeByHtml(){
+  const opt=(k,l,h)=>'<button type="button" role="radio" data-action="upgrade-by" data-id="'+k+'" class="'+(upgradeBy===k?'on':'')+'" aria-checked="'+(upgradeBy===k)+'"><strong>'+l+'</strong><small>'+h+'</small></button>';
+  return '<div class="upgradeby" role="radiogroup" aria-label="Recommend owned items by">'+opt('current','Better now','Beats your gear’s score today')+opt('potential','Better potential','Higher ceiling after crafting')+'</div>';
+}
 // ----- Armory workspace (0.33.0): equipment-first character view. A grouped upgrade queue (Already own / Craft /
 // Farm), the character with labelled gear slots, and an inspector for the selected slot or task. Every name and
 // number comes from the same calculations as before: stashScan, gradeItem, improvementPlan, farmingGuide.
@@ -685,7 +695,7 @@ function armoryTasks(c,b){
   const ownSlots=new Set(),ctx=planCtx(c);
   const cp=charmPlan(c,b);
   if(cp?.changed)out.own.push({key:'own:charms',kind:'own',slot:'talisman',title:'Equip your best Charms',sub:'Talisman · '+charmPlanSummary(cp),delta:null,plan:cp});
-  for(const u of kcFilterUpgrades(state,c,stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c)}).upgrades)){
+  for(const u of kcFilterUpgrades(state,c,stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c),by:upgradeBy}).upgrades)){
     if(cp&&/^charm/.test(u.slot))continue;
     if(ownSlots.has(u.slot))continue;ownSlots.add(u.slot);
     out.own.push({key:'own:'+u.slot,kind:'own',slot:u.slot,title:'Compare '+u.item.name,sub:slotShort(u.slot)+' · '+stashFrom(u,c),delta:u.delta,u});
@@ -725,7 +735,7 @@ function switcherHtml(c){
 function queueHtml(c,b,tasks,sel){
   const groups=[['own','Already own'],['craft','Craft'],['farm','Farm'],['goal','Goals']];
   const total=groups.reduce((n,[k])=>n+tasks[k].length,0);
-  const body=total?groups.map(([k,l])=>tasks[k].length?'<div class="qgroup q-'+k+'"><div class="qlabel"><span>'+l+'</span><b>'+tasks[k].length+'</b></div>'+tasks[k].map(t=>'<button type="button" class="qtask'+(t.key===sel?.key?' on':'')+'" data-action="arm-select" data-id="'+esc(t.key)+'" aria-pressed="'+(t.key===sel?.key)+'"><strong>'+esc(t.title)+'</strong><small>'+(t.delta!=null?'<span class="gain">+'+t.delta+' fit</span> ':'')+esc(t.sub)+'</small></button>').join('')+'</div>':'').join('')
+  const body=total?groups.map(([k,l])=>tasks[k].length?'<div class="qgroup q-'+k+'"><div class="qlabel"><span>'+l+'</span><b>'+tasks[k].length+'</b></div>'+tasks[k].map(t=>'<button type="button" class="qtask'+(t.key===sel?.key?' on':'')+'" data-action="arm-select" data-id="'+esc(t.key)+'" aria-pressed="'+(t.key===sel?.key)+'"><strong>'+esc(t.title)+'</strong><small>'+(t.delta!=null?'<span class="gain">+'+t.delta+(t.kind==='own'?' '+gainWord():' fit')+'</span> ':'')+esc(t.sub)+'</small></button>').join('')+'</div>':'').join('')
     :'<p class="muted small qempty">'+(Object.keys(b?.slots||{}).length?'Nothing queued: every target slot is on target.':'Import a build to see what to upgrade.')+'</p>';
   return '<section class="queue" aria-label="Upgrade queue"><h2 class="queuehead">Upgrade queue</h2>'+body+'</section>';
 }
@@ -782,7 +792,7 @@ function inspectorHtml(c,b,sel){
   const sub=item?(rarity?'<span class="rar">'+esc(rarity)+'</span>':'')+(item.itemPower?(rarity?' · ':'')+'Item power '+esc(item.itemPower):''):target?'Build target'+(rarity?' · <span class="rar">'+esc(rarity)+'</span>':''):'';
   let action;
   const btn=(label,act,id,s='')=>'<button type="button" class="primary" data-action="'+act+'" data-id="'+esc(id)+'"'+(s?' data-slot="'+esc(s)+'"':'')+'>'+esc(label)+' →</button>';
-  if(own)action=['Compare before farming',own.item.name+' scores '+outOfLabel(own.score,own.potential)+' (now / potential) for this slot, '+(own.current?own.current.name+' scores '+outOfLabel(own.currentScore,own.currentPotential):'and the slot is empty')+' (+'+own.delta+' now). Compare the rolls before you equip it.',btn('Compare with equipped','stash-compare',own.item.id+'|'+slot)];
+  if(own)action=[own.by==='potential'?(own.nowDelta>0?'Better now and after crafting':'Better after crafting'):'Compare before farming',own.item.name+' scores '+outOfLabel(own.score,own.potential)+' (now / potential) for this slot, '+(own.current?own.current.name+' scores '+outOfLabel(own.currentScore,own.currentPotential):'and the slot is empty')+(own.by==='potential'?' (+'+own.potentialDelta+' potential, '+(own.nowDelta>=0?'+':'')+own.nowDelta+' now).'+(own.nowDelta<0?' It needs crafting before it beats what you wear.':''):' (+'+own.delta+' now).')+' Compare the rolls before you equip it.',btn('Compare with equipped','stash-compare',own.item.id+'|'+slot)];
   else if(t?.kind==='craft'){const st=t.plan.steps[0];action=[t.plan.verdict?.title||'Craft next','Step 1 of '+t.plan.steps.length+': '+st.station+' — '+st.action+'. '+st.detail,btn('Open crafting plan','item-detail',item.id,slot)]}
   else if(t?.kind==='farm')action=[t.title,(t.piece?.source?.best||'See where it drops and what to look for.')+(t.piece?.source?.where?' '+t.piece.source.where:''),btn('Acquisition & sources','item-detail',item?.id||slot,slot)];
   else if(item&&kcSlotKept(state,c,slot)){const k=kcActive(state,c).find(r=>r.kind==='keep'&&r.slot===slot);action=['Kept by your choice','You chose to keep '+item.name+' here. Craft and farm suggestions for this slot are hidden while you wear it; stash items that score higher than it are still suggested.','<button type="button" class="secondary" data-action="unkeep" data-id="'+esc(k.id)+'">Show suggestions again</button>']}
@@ -852,7 +862,7 @@ function renderDashboard(){
   const alerts=changesStrip(c)+seasonPanel(c)+dustPickHtml(c,b);
   return '<div class="page dash armory dash-filter-'+needFilter+'"><div class="phoneswitch">'+switcherHtml(c)+'</div>'+head
     // 0.47.0: the inspector is its own column, sticky beside everything below the portrait, so nothing waits under a gap
-    +'<div class="armgrid"><div class="armcenter">'+frame+'</div><div class="insrail"><aside class="inspector" id="armInspector" aria-label="Selected slot"><div class="insscroll" id="armInsScroll">'+inspectorHtml(c,b,sel)+'</div><div class="insmore" aria-hidden="true">More below ▾</div></aside></div><div class="armrest">'
+    +'<div class="armgrid"><div class="armcenter">'+upgradeByHtml()+frame+'</div><div class="insrail"><aside class="inspector" id="armInspector" aria-label="Selected slot"><div class="insscroll" id="armInsScroll">'+inspectorHtml(c,b,sel)+'</div><div class="insmore" aria-hidden="true">More below ▾</div></aside></div><div class="armrest">'
     +'<div class="phonequeue">'+queueHtml(c,b,tasks,sel)+'</div>'
     +(alerts?'<div class="armalerts">'+alerts+'</div>':'')
     +tabs+'<div class="four">'+panel('Missing & Upgrades','Highest impact first',stashUpgradesHtml(c,b)+(q.length?needFiltersHtml(counts):'')+(queueBody||'<div class="empty">'+(Object.keys(b?.slots||{}).length?'No open targets.':'Equipment targets have not been imported for this variant.')+'</div>')+offhandLockedHtml(b)+keptChoicesHtml(c),'needs')+panel('Character Stats','Snapshot and progression',stats+'<p class="muted" style="font-size:.73rem">Stats snapshot: '+esc(c.statsSnapshot||'not recorded')+'</p>','stats')+panel('Equipped Gear','Equipment and jewelry in priority order',handsBoxHtml(c,b)+gear.map(slot=>entryHtml(itemFor(c,slot),slot,b,rankOf.get(slot),'gear')).join('')||'<div class="empty">No equipped gear.'+(EDITION==='portable'?'':' '+button('Scan equipped gear','scan-gear',c.id,'quiet small'))+'</div>','gear')+panel('Talisman','Seal and Charms in priority order',sealBoxHtml(c,b)+charmPlanHtml(c,b)+(talisman.map(slot=>/^charm/.test(slot)&&itemFor(c,slot)?'<div class="charmwrap">'+entryHtml(itemFor(c,slot),slot,b,rankOf.get(slot),'talisman')+charmActsHtml(itemFor(c,slot),true)+'</div>':entryHtml(itemFor(c,slot),slot,b,rankOf.get(slot),'talisman')).join('')||'<div class="empty">No Talisman recorded.</div>')+stashCharmsHtml(c,b)+lockedCharmsHtml(b),'talisman')+'</div><section class="dashtab dashfarm sectionbox'+(dashTab==='farm'?' on':'')+'" data-tab="farm"><div class="eyebrow">FARMING GUIDE</div><h2>Where to find what you need</h2>'+farmHtml(c,b)+'</section><div class="dashtab dashbuild'+(dashTab==='build'?' on':'')+'" data-tab="build">'+fitPanel(c)+notice+'<section class="sectionbox"><h2>Build source & state</h2><p>'+esc(b?.sourceStatus||'No build source recorded')+'</p><div class="toolbar">'+button('Switch build','switch-build',c.id,'secondary')+button('Edit Build Targets','edit-build',b?.id||'','secondary')+button('Refresh Build','refresh-build',b?.id||'','quiet')+'</div></section>'+progressionSummary(c)+dashboardExtras(c,b)+'</div></div></div></div>';
@@ -2454,7 +2464,9 @@ function bulkQueueRefresh(){
   for(const el of ['bulkShot','bulkFiles','camShoot','bulkCam'])if($(el)){$(el).disabled=full;$(el).closest('label')?.classList.toggle('disabled',full)}
   if($('bulkRead')){$('bulkRead').disabled=!n;$('bulkRead').textContent=n?'Read '+n+' item'+(n===1?'':'s'):'Read items'}
   if($('camCount'))$('camCount').textContent=n+'/'+BATCH_SIZE;
-  if($('bulkShotLabel'))$('bulkShotLabel').textContent=full?'Batch full: tap Read':n?'Take next photo ('+(n+1)+' of '+BATCH_SIZE+')':'Take photo with camera';
+  const own=$('bulkCam')?'Use the phone’s Camera app':'Take photo with camera';
+  if($('bulkShotLabel'))$('bulkShotLabel').textContent=full?'Batch full: tap Read':n?(own==='Take photo with camera'?'Take next photo':'Camera app: next photo')+' ('+(n+1)+' of '+BATCH_SIZE+')':own;
+  if($('bulkCam'))$('bulkCam').textContent=full?'Batch full: tap Read':n?'Take more photos ('+n+'/'+BATCH_SIZE+')':'Take photos';
   document.querySelectorAll('[data-bulk-drop]').forEach(b=>b.onclick=()=>{bulk.entries=bulk.entries.filter(e=>e.id!==b.dataset.bulkDrop);bulkQueueRefresh()});
 }
 function bulkCapture(){
@@ -2467,61 +2479,103 @@ function bulkCapture(){
     :'<p>Photograph a batch of up to '+BATCH_SIZE+' items, then check each one and see which are good gear worth keeping, which are good for this build, and which are safe to salvage.</p>';
   bulkStep(BULK_STEP.capture,merge?'Season-end merge':gear?'Scan equipped gear':'Bulk Scan',intro+'<div id="camPanel"></div>'
     +'<div class="bulkcapture">'
-    +'<label class="primary filebtn bigshot"><input id="bulkShot" type="file" accept="image/*" capture="environment"><span id="bulkShotLabel">Take photo with camera</span></label>'
-    +'<p class="muted small camhint">Opens your phone’s own camera, so you can zoom in on a TV across the room: pinch, or tap the 2× / 3× lens button. Tap <b>Use Photo</b>, then tap the button again for the next item.</p>'
+    // 0.50.0: the camera that stays open comes first. iPhone Safari never reopens its own Camera screen without
+    // a fresh tap (each picker session is one photo), so the Camera-app button always costs a tap per item.
+    +(liveCam?'<button type="button" class="primary bigshot" id="bulkCam">Take photos</button>'
+      +'<p class="muted small camhint">Tap the shutter once per item. The camera stays open until you tap <b>Done</b> or take '+BATCH_SIZE+' photos. Pinch or tap 2× / 3× to zoom in on a TV across the room; the zoom is remembered.</p>':'')
+    +'<label class="'+(liveCam?'secondary':'primary')+' filebtn'+(liveCam?'':' bigshot')+'"><input id="bulkShot" type="file" accept="image/*" capture="environment"><span id="bulkShotLabel">'+(liveCam?'Use the phone’s Camera app':'Take photo with camera')+'</span></label>'
+    +'<p class="muted small camhint">'+(liveCam?'One photo per tap: the phone closes its Camera after <b>Use Photo</b>, and only a tap here can open it again.':'Opens your phone’s own camera, so you can zoom in on a TV across the room: pinch, or tap the 2× / 3× lens button. Tap <b>Use Photo</b>, then tap the button again for the next item.')+'</p>'
     +'<label class="secondary filebtn"><input id="bulkFiles" type="file" accept="image/*" multiple>Choose photos or screenshots</label>'
-    +'<p class="muted small camhint">Or take all the shots in the Camera app first, then choose them here in one go.</p>'
-    +(liveCam?'<button type="button" class="quiet small" id="bulkCam">Use in-app camera instead (digital zoom)</button>':'')+'</div>'
+    +'<p class="muted small camhint">Or take all the shots in the Camera app first, then choose them here in one go.</p></div>'
     +'<div class="bulkhead"><strong id="bulkCount"></strong></div><div id="bulkQueue"></div>'
     +'<label class="field bulktab"><span class="fieldlabel">'+(merge?'Which Eternal stash tab will kept items go in?':gear?'Stash tab for anything taken off or kept':'Which stash tab are these items in?')+'</span><select id="bulkTab"><option value="">'+(merge?'First tab with room':'Not sure / new items')+'</option>'+cap.tabs.map(t=>'<option value="'+t.tab+'"'+(Number(bulk.tab)===t.tab?' selected':'')+'>Tab '+t.tab+' · '+t.count+' of '+TAB_SIZE+' recorded</option>').join('')+'</select><small class="muted">Kept items are recorded in this tab. '+esc(capacityLine(cap))+'</small></label>'
     +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkCancel">Cancel</button><button type="button" class="primary" id="bulkRead" disabled>Read items</button></div>');
   bulkQueueRefresh();
-  $('bulkShot').onchange=async()=>{const f=[...$('bulkShot').files];$('bulkShot').value='';await bulkAddFiles(f);if(f.length)toast('Photo '+bulk.entries.length+' added. Tap Take next photo, or Read.')};
+  $('bulkShot').onchange=async()=>{const f=[...$('bulkShot').files];$('bulkShot').value='';await bulkAddFiles(f);if(f.length)toast('Photo '+bulk.entries.length+' added. Tap '+($('bulkCam')?'Take more photos':'Take next photo')+', or Read.')};
   $('bulkFiles').onchange=async()=>{const f=[...$('bulkFiles').files];$('bulkFiles').value='';await bulkAddFiles(f)};
   $('bulkTab').onchange=()=>{bulk.tab=$('bulkTab').value?Number($('bulkTab').value):null};
   if($('bulkCam'))$('bulkCam').onclick=openBulkCamera;
   $('bulkCancel').onclick=()=>{stopBulkCamera();if(merge&&merge.batch>1)return mergeFinish();bulk=null;closeModal()};
   $('bulkRead').onclick=()=>{stopBulkCamera();bulk.scope=scope;bulkReadAll();bulkCheck()};
 }
-// Live camera: the stream stays open, each tap on the shutter grabs a full-resolution frame
+// Live camera: the stream stays open, each tap on the shutter grabs a full-resolution frame.
+// 0.50.0: it is the main way to take bulk photos (no Use Photo / reopen per item), closes by itself when the batch
+// is full, keeps the screen awake, supports pinch zoom and remembers the zoom for next time.
 async function openBulkCamera(){
   const panel=$('camPanel');if(!panel)return;
+  if(bulk.entries.length>=BATCH_SIZE){toast('This batch is full ('+BATCH_SIZE+' photos). Tap Read.');return}
   try{
     bulkCam=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}},audio:false});
-  }catch(error){toast('The camera isn’t available ('+(error.name==='NotAllowedError'?'permission was declined':error.message)+'). Use Take photo with camera instead.');return}
-  bulkZoom=1;
+  }catch(error){toast('The camera isn’t available ('+(error.name==='NotAllowedError'?'permission was declined':error.message)+'). Use the phone’s Camera app instead.');return}
   const track=bulkCam.getVideoTracks()[0],caps=track?.getCapabilities?.()||{};
   bulkHwZoom=caps.zoom&&caps.zoom.max>1?caps.zoom:null;
-  panel.innerHTML='<div class="campanel"><div class="camview"><video id="camVideo" playsinline autoplay muted></video><div class="camflash" id="camFlash"></div></div><div class="camzoom" role="group" aria-label="Zoom">'+CAM_ZOOMS.map(z=>'<button type="button" class="quiet small'+(z===1?' on':'')+'" data-cam-zoom="'+z+'">'+z+'×</button>').join('')+'</div><div class="cambar"><button type="button" class="quiet small" id="camDone">Done</button><button type="button" class="shutter" id="camShoot" aria-label="Capture item"></button><span class="camcount"><b id="camCount">'+bulk.entries.length+'</b> taken</span></div><p class="muted small">Fill the frame with one item’s tooltip, hold steady, tap the button. Move to the next item and repeat.</p></div>';
+  const zooms=camZoomSteps(bulkHwZoom);
+  bulkZoom=clampZoom(savedCamZoom(),bulkHwZoom);
+  panel.innerHTML='<div class="campanel"><div class="camview" id="camView"><video id="camVideo" playsinline autoplay muted></video><div class="camflash" id="camFlash"></div><span class="camzoomnow" id="camZoomNow"></span></div><div class="camzoom" role="group" aria-label="Zoom">'+zooms.map(z=>'<button type="button" class="quiet small" data-cam-zoom="'+z+'">'+z+'×</button>').join('')+'</div><div class="cambar"><button type="button" class="secondary small" id="camDone">Done</button><button type="button" class="shutter" id="camShoot" aria-label="Capture item"></button><span class="camcount"><b id="camCount">'+bulk.entries.length+'/'+BATCH_SIZE+'</b> taken</span></div><p class="muted small">Fill the frame with one item’s tooltip, hold steady, tap the button. Move to the next item and tap again: the camera stays open.</p></div>';
   const v=$('camVideo');v.srcObject=bulkCam;
+  setBulkZoom(bulkZoom,track,v,false);
   document.querySelectorAll('[data-cam-zoom]').forEach(b=>b.onclick=()=>setBulkZoom(Number(b.dataset.camZoom),track,v));
-  $('bulkCam').hidden=true;document.querySelector('.bulkcapture')?.classList.add('camopen');
-  $('camDone').onclick=()=>{stopBulkCamera();panel.innerHTML='';if($('bulkCam'))$('bulkCam').hidden=false;document.querySelector('.bulkcapture')?.classList.remove('camopen')};
+  bindPinchZoom($('camView'),track,v);
+  keepScreenOn(true);
+  document.querySelector('.bulkcapture')?.classList.add('camopen');
+  $('camDone').onclick=closeBulkCamera;
   $('camShoot').onclick=async()=>{
-    if(!v.videoWidth)return;
-    if(bulk.entries.length>=BATCH_SIZE){toast('This batch is full ('+BATCH_SIZE+' photos). Tap Done, then Read.');return}
-    const c=document.createElement('canvas'),r=digitalCrop(v.videoWidth,v.videoHeight,bulkHwZoom?1:bulkZoom);
-    c.width=r.w;c.height=r.h;c.getContext('2d').drawImage(v,r.x,r.y,r.w,r.h,0,0,r.w,r.h);
-    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92));if(!blob)return;
-    const flash=$('camFlash');flash.classList.add('on');setTimeout(()=>flash.classList.remove('on'),160);
-    navigator.vibrate?.(30);
-    await bulkAddFiles([new File([blob],'item-'+(bulk.entries.length+1)+'.jpg',{type:'image/jpeg'})]);
+    if(!v.videoWidth||bulkShooting)return;
+    if(bulk.entries.length>=BATCH_SIZE){closeBulkCamera();toast('This batch is full ('+BATCH_SIZE+' photos). Tap Read.');return}
+    bulkShooting=true;
+    try{
+      const c=document.createElement('canvas'),r=digitalCrop(v.videoWidth,v.videoHeight,bulkHwZoom?1:bulkZoom);
+      c.width=r.w;c.height=r.h;c.getContext('2d').drawImage(v,r.x,r.y,r.w,r.h,0,0,r.w,r.h);
+      const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92));c.width=c.height=0;if(!blob)return;
+      const flash=$('camFlash');flash?.classList.add('on');setTimeout(()=>flash?.classList.remove('on'),160);
+      navigator.vibrate?.(30);
+      await bulkAddFiles([new File([blob],'item-'+(bulk.entries.length+1)+'.jpg',{type:'image/jpeg'})]);
+    }finally{bulkShooting=false}
+    if(bulk.entries.length>=BATCH_SIZE){closeBulkCamera();toast('Batch full: '+BATCH_SIZE+' photos. Tap Read.');$('bulkRead')?.scrollIntoView?.({block:'nearest'})}
   };
 }
-// Zoom for the in-app camera: real camera zoom where the browser offers it, otherwise a centre crop of the full-resolution frame
-const CAM_ZOOMS=[1,2,3,4];
-let bulkZoom=1,bulkHwZoom=null;
-function digitalCrop(w,h,zoom){const z=Math.max(1,zoom||1),cw=Math.round(w/z),ch=Math.round(h/z);return {x:Math.round((w-cw)/2),y:Math.round((h-ch)/2),w:cw,h:ch}}
-async function setBulkZoom(zoom,track,video){
-  bulkZoom=zoom;
-  document.querySelectorAll('[data-cam-zoom]').forEach(b=>b.classList.toggle('on',Number(b.dataset.camZoom)===zoom));
-  if(bulkHwZoom){
-    try{await track.applyConstraints({advanced:[{zoom:Math.min(bulkHwZoom.max,Math.max(bulkHwZoom.min,zoom))}]});video.style.transform='';return}
-    catch{bulkHwZoom=null}
-  }
-  video.style.transform=zoom>1?'scale('+zoom+')':'';
+function closeBulkCamera(){
+  stopBulkCamera();
+  if($('camPanel'))$('camPanel').innerHTML='';
+  document.querySelector('.bulkcapture')?.classList.remove('camopen');
+  bulkQueueRefresh();
 }
-function stopBulkCamera(){if(bulkCam){bulkCam.getTracks().forEach(t=>t.stop());bulkCam=null}}
+// Zoom for the in-app camera: real camera zoom where the browser offers it, otherwise a centre crop of the full-resolution frame
+const CAM_ZOOMS=[1,2,3,4],CAM_ZOOM_KEY='sanctuary-armory-cam-zoom';
+let bulkZoom=1,bulkHwZoom=null,bulkShooting=false,bulkWake=null;
+function digitalCrop(w,h,zoom){const z=Math.max(1,zoom||1),cw=Math.round(w/z),ch=Math.round(h/z);return {x:Math.round((w-cw)/2),y:Math.round((h-ch)/2),w:cw,h:ch}}
+/** Zoom buttons: 1-4× digital, or up to 8× where the camera itself zooms that far. */
+function camZoomSteps(hw){return hw?[1,2,3,5,8].filter(z=>z<=hw.max+0.01&&z>=hw.min-0.01):CAM_ZOOMS}
+function clampZoom(z,hw){const lo=hw?Math.max(1,hw.min):1,hi=hw?hw.max:CAM_ZOOMS.at(-1);return Math.min(hi,Math.max(lo,Number(z)||1))}
+function savedCamZoom(){try{return Number(localStorage.getItem(CAM_ZOOM_KEY))||1}catch{return 1}}
+async function setBulkZoom(zoom,track,video,remember=true){
+  bulkZoom=clampZoom(zoom,bulkHwZoom);
+  if(remember)try{localStorage.setItem(CAM_ZOOM_KEY,String(Math.round(bulkZoom*10)/10))}catch{}
+  document.querySelectorAll('[data-cam-zoom]').forEach(b=>b.classList.toggle('on',Math.abs(Number(b.dataset.camZoom)-bulkZoom)<0.05));
+  if($('camZoomNow'))$('camZoomNow').textContent=bulkZoom>1.04?(Math.round(bulkZoom*10)/10)+'×':'';
+  if(bulkHwZoom){
+    try{await track.applyConstraints({advanced:[{zoom:bulkZoom}]});video.style.transform='';return}
+    catch{bulkHwZoom=null;bulkZoom=clampZoom(bulkZoom,null)}
+  }
+  video.style.transform=bulkZoom>1?'scale('+bulkZoom+')':'';
+}
+/** Two-finger pinch on the camera view zooms like the Camera app. */
+function bindPinchZoom(el,track,video){
+  if(!el)return;let start=null,startZoom=1,pending=null,busy=false;
+  const gap=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+  const apply=async()=>{if(busy)return;busy=true;while(pending!=null){const z=pending;pending=null;await setBulkZoom(z,track,video)}busy=false};
+  el.addEventListener('touchstart',e=>{if(e.touches.length===2){start=gap(e.touches);startZoom=bulkZoom;e.preventDefault()}},{passive:false});
+  el.addEventListener('touchmove',e=>{if(start&&e.touches.length===2){e.preventDefault();pending=startZoom*gap(e.touches)/start;apply()}},{passive:false});
+  el.addEventListener('touchend',e=>{if(e.touches.length<2)start=null});
+}
+/** Keep the phone from locking while the camera is open (a locked screen ends Claude reads in flight). */
+async function keepScreenOn(on){
+  try{
+    if(on&&!bulkWake&&navigator.wakeLock?.request)bulkWake=await navigator.wakeLock.request('screen');
+    else if(!on&&bulkWake){const w=bulkWake;bulkWake=null;await w.release()}
+  }catch{bulkWake=null}
+}
+function stopBulkCamera(){if(bulkCam){bulkCam.getTracks().forEach(t=>t.stop());bulkCam=null}keepScreenOn(false)}
 $('modal').addEventListener('close',stopBulkCamera);
 // Read every queued photo, one at a time (OCR and Claude both work best one by one)
 async function bulkReadAll(){
@@ -2737,6 +2791,18 @@ async function shrinkDataURL(dataUrl,max=1280,quality=0.8){
   }catch{return null}
 }
 async function bulkSave(list,scope){
+  const btn=$('bulkSave');if(btn){if(btn.disabled)return;btn.disabled=true}
+  const stateBefore=state;
+  try{await bulkSaveRun(list,scope)}
+  catch(error){
+    // Never fall back to the home screen with nothing saved: keep the results open and say what failed
+    state=stateBefore;
+    const b2=$('bulkSave');if(b2)b2.disabled=false;
+    toast('Bulk save failed, nothing was saved ('+(error?.message||'unknown error')+'). Your photos are still here: tap Save again, or Back to items.');
+  }
+}
+async function bulkSaveRun(list,scope){
+  const stateBefore0=state;
   const c0=char();planBulkEquip(list,c0);
   const equipping=list.filter(r=>r.entry.decision==='equip'&&bulkEquip.get(r.entry.id)?.slot);
   const stash=sharedStashItems(state.items,scope),keepers=list.filter(r=>r.entry.decision==='keep'||(r.entry.decision==='equip'&&!equipping.includes(r))),salvaged=list.filter(r=>r.entry.decision==='salvage');
@@ -2787,7 +2853,7 @@ async function bulkSave(list,scope){
   }
   const merge=bulk.merge,skipped=list.length-keepers.length-salvaged.length;
   state.history.push({id:crypto.randomUUID(),at,type:'bulk_scan',characterId:merge?null:c?.id||null,note:(merge?'Season-end merge'+(merge.season?' (Season '+merge.season+')':'')+', batch '+merge.batch+': ':bulk.gear?'Equipped gear scan: ':'Bulk scan: ')+(equipped?equipped+' equipped'+(takenOff?' ('+takenOff+' taken off, '+(bulk.prevTo==='salvaged'?'marked salvaged':'to the stash')+')':'')+', ':'')+keepers.length+' kept'+(firstTab?' (tab '+firstTab+')':'')+', '+salvaged.length+' marked salvaged, '+skipped+' skipped'});
-  await save();
+  if(!await save()){state=stateBefore0;throw new Error('the browser couldn’t write to storage')}
   if(merge){
     merge.totals.kept+=keepers.length;merge.totals.salvaged+=salvaged.length;merge.totals.skipped+=skipped;
     bulk={entries:[],tab:bulk.tab,reading:false,saved:false,merge:{...merge,batch:merge.batch+1}};
@@ -3012,6 +3078,7 @@ document.addEventListener('click',async event=>{
     if(action==='keep-slot'){await keepChoice('keep',id);return}
     if(action==='unkeep'){const r=(state.keptChoices||[]).find(x=>x.id===id);state=kcRemove(state,id);await save();render();toast('Suggestions for '+(slotNames[r?.slot]||'this slot')+' are back.');return}
     if(action==='need-filter'){needFilter=id;rememberDash();render();return}
+    if(action==='upgrade-by'){upgradeBy=id==='potential'?'potential':'current';try{localStorage.setItem('armory-upgrade-by',upgradeBy)}catch{}render();return}
     if(action==='fit-toggle'){const strip=button.closest('.fitstrip'),open=strip.classList.toggle('open');button.setAttribute('aria-expanded',open);button.textContent=open?'Hide':'Why?';return}
     if(action==='open-progression'){progressionBuildId=id;progressionVariantId=null;view='progression';render()}
     else if(action==='inspect-variant'){[progressionBuildId,progressionVariantId]=id.split('::');view='progression';render()}
