@@ -77,7 +77,7 @@ export function importCharacter(state,bundle,{mode='replace'}={}){
   for(const a of bundle.codex||[]){
     const have=next.codex.find(x=>shareLc(x.name)===shareLc(a.name)&&(x.characterId||null)===(a.characterId||null));
     if(!have)next.codex.push(clone(a));
-    else{have.unlocked=have.unlocked||a.unlocked;if(a.actualRoll!=null&&(have.actualRoll==null||a.actualRoll>have.actualRoll))have.actualRoll=a.actualRoll}
+    else{have.unlocked=have.unlocked||a.unlocked;if(a.bestValue!=null&&(have.bestValue==null||a.bestValue>have.bestValue))Object.assign(have,{actualRoll:a.actualRoll,bestValue:a.bestValue,bestUnit:a.bestUnit,bestMin:a.bestMin,bestMax:a.bestMax,bestFrom:a.bestFrom});else if(a.actualRoll!=null&&(have.actualRoll==null||a.actualRoll>have.actualRoll)&&have.bestValue==null)have.actualRoll=a.actualRoll}
   }
   next.history||=[];
   next.history.push({id:'import-'+Date.now().toString(36),at:new Date().toISOString(),type:'character_imported',characterId:character.id,note:'Imported '+character.name+' from a file ('+(mode==='copy'?'added as a copy':exists?'replaced the saved character':'new character')+')'});

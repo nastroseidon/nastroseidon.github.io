@@ -275,6 +275,19 @@ export function closestAspect(catalog,text){
 }
 const ASPECT_TEXT_MATCH=0.75;
 /**
+ * The Codex of Power name of an item's Legendary aspect ("Aspect of the Judicator"), or null when it has none.
+ * Uniques and Mythics have a unique power, which is not a Codex aspect. A scan carries only the aspect sentence,
+ * so the name comes from the game's aspect list by text (the same match separateAspects uses).
+ */
+export function codexAspectName(item,catalog){
+  const p=item?.power;
+  if(!p?.description||/^(Unique|Mythic)$/i.test(item?.rarity||''))return null;
+  const clean=n=>String(n||'').replace(/^\s*\(DNS\)\s*/i,'').trim()||null;
+  if(p.name&&String(p.name).trim())return clean(p.name);
+  const hit=closestAspect(catalog,p.description);
+  return hit&&hit.similarity>=ASPECT_TEXT_MATCH?clean(hit.aspect.name):null;
+}
+/**
  * Aspect lines are never affixes. A reader can still put one in the affix list (a star bullet or the gold
  * colour not seen, or an older reading): a row that reads like a Codex aspect becomes the item's aspect
  * ("You deal 102%[x] [80 - 110]% increased Non-Physical damage ..." is Neurotoxic Aspect). A Horadric item's

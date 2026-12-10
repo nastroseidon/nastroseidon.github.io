@@ -427,6 +427,8 @@ input.invalid,.affixedit input.invalid{border-color:var(--red);box-shadow:0 0 0 
 .tstat.main{border-color:#8fa8ff99;background:#4a5bd033;color:#dbe7ff}.tstat.ga{border-color:#e0b04a99;background:#e0b04a26;color:#ffe2a6}
 .tier-any .treasons,.tier-build .treasons{color:var(--text)}
 .matchnote{color:#bcd2ff;margin:6px 0 0}
+.codexnote{color:#bcd2ff;margin:6px 0 0}
+.codexnote.learns{color:#ffd98a}
 .filebtn.disabled{opacity:.45;pointer-events:none}
 .mergebox{border-color:#6f7dff66}
 .rowtier{display:block;width:fit-content;font-size:.68rem;font-weight:600;padding:0 6px;border-radius:3px;margin-top:3px}
