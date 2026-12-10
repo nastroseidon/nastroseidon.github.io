@@ -486,3 +486,52 @@ export function snapToTypePool(item,catalog,{classIndex=null}={}){
   });
   return type?fillCatalogRanges(out,catalog,catalog.pools?.[type.type]||[]):out;
 }
+
+// ----- Legendary names (0.47.4). The item list holds only Uniques, Mythics and Set items: a Legendary's name is made
+// from its aspect and its base item ("Juggernaut's Warlord Leg Plates", "Gloves of the Expectant"), so it is never
+// listed. Typing one found nothing, which read as "the app can't find my item". These helpers recognise the aspect
+// part and the base item's slot so the name can be used as typed.
+
+// Base item words → slot, checked in order ("Leg Plates" is pants before "plates" could mean a chest)
+const BASE_SLOTS=[
+  [/\b(leg|legs|leggings|pants|trousers|breeches|kilt|tassets|cuisses|chausses|legguards|legplates)\b/,'pants'],
+  [/\b(boots|greaves|treads|sabatons|buskins?|striders|footwraps|shoes|sandals|walkers|stompers|warboots)\b/,'boots'],
+  [/\b(gloves|gauntlets|grips|handguards|fists|mitts|handwraps|grasps|claws)\b/,'gloves'],
+  [/\b(helm|helmet|cap|crown|hood|mask|visage|skullcap|greathelm|circlet|cowl|headdress|diadem|coif|horns)\b/,'helm'],
+  [/\b(chest|armor|armour|cuirass|breastplate|robes?|vest|tunic|coat|mail|hauberk|raiment|garb|jerkin|carapace|plates?|chestguard|brigandine)\b/,'chest'],
+  [/\b(amulet|necklace|pendant|choker|medallion|torc|talisman)\b/,'amulet'],
+  [/\b(ring|band|loop|signet)\b/,'ring1'],
+  [/\b(shield|focus|totem|bulwark|aegis)\b/,'offhand'],
+  [/\b(sword|axe|mace|scythe|polearm|staff|wand|dagger|bow|crossbow|glaive|quarterstaff|flail|blade|cleaver|hammer|maul|club)\b/,'weapon'],
+];
+/** The slot a base item's words point to ("Warlord Leg Plates" → pants), or null. */
+export function slotFromBaseName(name){
+  const n=norm(name);if(!n)return null;
+  return (BASE_SLOTS.find(([re])=>re.test(n))||[])[1]||null;
+}
+/** The aspect part of an aspect name as it shows in item names: {prefix:"juggernaut's"} or {suffix:"of the expectant"}. */
+function aspectNamePart(name){
+  const n=norm(name);
+  if(!n||/\bdns\b/.test(n))return null;
+  if(/^aspect of /.test(n))return {suffix:n.slice('aspect '.length)};
+  if(/ aspect$/.test(n))return {prefix:n.slice(0,-' aspect'.length)};
+  return null;
+}
+/**
+ * A typed Legendary name: the aspect it names (from the game's aspect list) and the slot its base item points to.
+ * Returns null when the name names no aspect and no base item.
+ */
+export function legendaryNameHint(catalog,name,{classIndex=null}={}){
+  const n=norm(name);if(n.length<3)return null;
+  let best=null;
+  for(const a of catalog?.aspects||[]){
+    const part=aspectNamePart(a.name);if(!part)continue;
+    const hit=part.prefix?(n===part.prefix||n.startsWith(part.prefix+' ')):(n.endsWith(' '+part.suffix)||n.includes(' '+part.suffix+' '));
+    if(!hit)continue;
+    const len=(part.prefix||part.suffix).length,own=usable(a.cls,classIndex);
+    if(!best||own&&!best.own||own===best.own&&len>best.len)best={aspect:a,len,own};
+  }
+  const slot=slotFromBaseName(n);
+  if(!best&&!slot)return null;
+  return {aspect:best?.aspect||null,slot,offClass:best&&!best.own?classNames(catalog,best.aspect.cls):''};
+}
