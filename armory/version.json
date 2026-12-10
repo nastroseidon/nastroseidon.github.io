@@ -1,8 +1,17 @@
 {
- "version": "0.49.0",
+ "version": "0.50.0",
  "date": "2026-12-10",
- "summary": "Affix Value Reroll weighs scarce Attuned Primordial Dust: offered only when likely to help, with odds; dashboard names the best item to spend it on",
+ "summary": "Stash item-type sections collapse and expand; the count stays on the heading",
  "entries": [
+  {
+   "version": "0.50.0",
+   "date": "2026-12-10",
+   "summary": "Stash item-type sections collapse and expand; the count stays on the heading",
+   "details": [
+    "Nick (2026-12-10): \"Within the Stash, let's add the ability to collapse the item type section if we want. It would still need to maintain the amount held within that type.\" On the stash page sorted by item type, each type heading (Helms, Rings, Charms…) is now a tap target with a ▾/▸ arrow; folding a section hides its items and keeps the count on the heading (\"▸ RINGS 4\"). Collapse all / Open all sits beside the \"N of M items shown\" line. The choice is remembered on this device (sanctuaryArmory.stashCollapsed) and applies on phone, tablet and desktop. Typing in Find items opens every section so a match is never hidden. Helpers normalizeCollapsedTypes and toggleCollapsedType live in src/stash-sort.mjs; unknown ids are dropped.",
+    "Tests: tests/stash-sort.test.mjs (toggle in/out, unknown ids dropped, every type group collapsible)."
+   ]
+  },
   {
    "version": "0.49.0",
    "date": "2026-12-10",
@@ -77,22 +86,6 @@
     "What changed card (Nick, 2026-12-09: \"After 1 week into a new season, this isn't needed\"): the dashboard's *What changed · Season N* card now shows from before a season starts through its first 7 days, then stays away until the next season. It had stayed up 8 days into Season 16 because it only went away after you opened it on that device. The season panel's *What changed* button is unchanged.",
     "Codex of Power was another character's list (Nick: NerZhul's Codex was what Nastro needs): Codex records saved before records carried a character (the 16 Blood Wave aspects from the original Nastro file) were treated as shared, so every character, NerZhul included, showed Nastro's *Still needed* list. Each character's Codex now lists the aspects its own build's equipment targets use, plus records saved for it; the old unassigned records count as Nastro's. Unlocks are shared across characters, as in the game's account-wide Codex: ticking an aspect on one character ticks it everywhere it's listed. The same per-character list feeds the imprint advice, the farming guide, upgrade plans and the \"What changed\" Codex flags (src/codex.mjs).",
     "Tests: tests/codex.test.mjs."
-   ]
-  },
-  {
-   "version": "0.47.0",
-   "date": "2026-12-09",
-   "summary": "Tighter layout with no dead gaps, items sorted by type then grade, keep what you wear, labelled roll bars, stash tiles on computer and tablet",
-   "details": [
-    "Gaps and content pushed out of view (Nick, 2026-12-09): on a computer the Recommended action panel on the right grew taller than the portrait, so the page under it (What changed, the Upgrades / Farm / Gear / Talisman tabs) started only after the panel ended, with a large empty area beside it. The panel is now its own column, sticky beside everything under the portrait: it stays in view as you scroll, and when it holds more than the screen its contents scroll inside the painted frame with a More below ▾ hint. Tablets and phones keep it right under the portrait.",
-    "Less wasted space: card lists (Gear, Talisman, Upgrades, Farm) pack like a stone wall instead of rows as tall as their tallest card, so a short card no longer leaves a hole. The Talisman tab's Best Charms plan reads across the full width in two columns, and *Charms in your stash* is a card grid instead of one tall column at the far right. *Upgrades you already own* is two columns. Page, frame, inspector, tab and card padding are trimmed throughout; the iron/brass look and the button ellipsis rule are unchanged.",
-    "Sorting (Nick, 2026-12-09): items sort by item type (character-screen order: Helm, Chest, Gloves, Pants, Boots, Weapon, Offhand, Amulet, Rings, Seal, Charms), then by build grade for the active build (score now, then potential, then general value), then by name. This is the order of the Gear and Talisman tabs, the Upgrades groups, the Farm pieces, *Charms in your stash*, and the shared stash's new default sort Item type, then grade (with type headings). The #rank on each card still shows the priority; the other stash sorts (Upgrades first, current, potential, general) are still in the Sort menu.",
-    "Keep what you wear (Nick, 2026-12-09): a recommendation can be dismissed for one slot when you prefer your current item until the real target drops. *Keep wearing this for now* (Recommended action, under a Craft or Farm suggestion) hides that slot's craft and farm suggestions while you wear that exact item; *Keep … instead* / Keep mine (on an *Upgrades you already own* row) stops suggesting that one stash item instead of what you wear. Neither hides a genuinely better find: any other item that scores higher than what you wear is still suggested, and both stop applying when you equip something else. Undo on the message; Kept by your choice at the end of the Upgrades tab lists them with Show again. The slot card reads \"Kept · your choice\". Synced like the rest of the armory (state.keptChoices, src/kept-choices.mjs).",
-    "The bars under an aspect are labelled (Nick: \"I still don't know what the heat bars are\"): the bar shows how good the aspect's (or unique power's) roll is within the range it can roll: empty = the lowest value it can have, full = the best. Each card now says so above the bar: \"Aspect roll · 20/100 · low roll\" (Unique roll for a unique power), in pink for a top-25% roll (which replaces the separate *Top 25% roll* tag). Hover or long-press for the sentence (\"Envenomed Aspect rolled 48% in a range of 40–80%: 20% of the way from the worst to the best roll\"). The number after the aspect name (48%) is still the aspect's own value.",
-    "Claude API credit box removed from the sidebar (Nick). Claude scans still record their usage in the background; nothing shows it.",
-    "Shared stash on a computer or tablet (760px and wider): items are equal-size tiles in rows and columns instead of full-width rows, and each tile shows the stats that matter without a tap: the aspect with its value and roll (x/100), and up to four affixes, the ones the item's best build wants first (✓, Greater Affixes ★), \"+N more\" for the rest, then Compare and Delete. Type headings, the Sort menu, tabs, ▲ upgrades and keep/salvage tags are unchanged. Phones keep the single-column rows with full detail on tap.",
-    "Tests: tests/kept-choices.test.mjs; tests/stash-sort.test.mjs covers type-then-grade.",
-    "Fixed: the portable file (Sanctuary_Armory.html) stopped at start-up since 0.46.1 (\"Identifier 'classNames' has already been declared\": two modules used the same top-level name); renamed the one in src/extract.mjs."
    ]
   }
  ]
