@@ -2771,7 +2771,8 @@ function equipNoteHtml(r){
 }
 function bulkResults({keepScroll=false}={}){
   const c=char(),b=build(c),scope=bulk.scope||selectedStash();
-  const list=sortTriage(bulkTriage()),sum=triageSummary(list);
+  // 0.52.6: results stay in the order the photos were taken, so marking them off matches walking through the inventory
+  const list=[...bulkTriage()].sort((a,b)=>a.photo-b.photo),sum=triageSummary(list);
   planBulkEquip(list,c);
   const equipN=list.filter(r=>r.entry.decision==='equip'&&bulkEquip.get(r.entry.id)?.slot).length;
   const replacing=list.filter(r=>r.entry.decision==='equip'&&bulkEquip.get(r.entry.id)?.replaces).length;
@@ -2782,7 +2783,7 @@ function bulkResults({keepScroll=false}={}){
   const merge=bulk.merge;
   const equipBox=equipN||list.some(r=>r.canEquip)?'<div class="equipbox"><p><strong>'+equipN+'</strong> to equip on <strong>'+esc(c?.name||'')+'</strong>.'+(bulk.gear?'':' Tap <b>Equip</b> on a card to wear it instead of storing it.')+'</p>'+(replacing?'<label class="field inline"><span>'+replacing+' item'+(replacing===1?'':'s')+' taken off go'+(replacing===1?'es':'')+' to</span><select id="bulkPrevTo"><option value="stash">the stash</option><option value="salvaged"'+(bulk.prevTo==='salvaged'?' selected':'')+'>salvage (mark salvaged)</option></select></label>':'')+'</div>':'';
   if(bulk.gear){
-    const order=[...list.filter(r=>r.entry.decision==='equip'),...list.filter(r=>r.entry.decision!=='equip')];
+    const order=list;
     bulkStep(BULK_STEP.results,'Equip on '+(c?.name||'character'),equipBox+'<p class="muted">These are what '+esc(c?.name||'this character')+' wears right now, so each item is equipped in its slot. Scores are for '+esc(b?.name||'any build')+' and any class.</p><div class="tcards">'+order.map(triageCardHtml).join('')+'</div>'
       +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkBack">Back to items</button><button type="button" class="primary" id="bulkSave">'+esc('Save · equip '+equipN+(keep?' · keep '+keep:'')+(salv?' · salvage '+salv:''))+'</button></div>',{keepScroll});
   }else bulkStep(BULK_STEP.results,'Keep or salvage',equipBox+(merge?'<p class="muted">'+sum.total+' items rated as <strong>gear in general</strong>: main stat, crit chance, crit damage and other widely wanted stats, how well they rolled, Greater Affixes, item power and rarity. <strong>Now</strong> is the item as it is; <strong>Potential</strong> is the best it can reach with crafting.</p>'
@@ -2790,9 +2791,7 @@ function bulkResults({keepScroll=false}={}){
     :'<p class="muted">'+sum.total+' items rated as <strong>gear in general</strong> (stats, rolls, Greater Affixes, item power) and for <strong>'+esc(b?.name||'no build')+(b?.variantName?' · '+esc(b.variantName):'')+'</strong>. <strong>Now</strong> is the score as the item is; <strong>Potential</strong> is the best it can reach with crafting (enchant, imprint, tempers).</p>'
     +'<div class="tsummary"><div class="tier-any"><b>'+sum.any+'</b><small>Keep · good gear</small></div><div class="tier-build"><b>'+sum.build+'</b><small>Keep · this build</small></div><div class="tier-salvage"><b>'+sum.salvage+'</b><small>Salvage</small></div></div>')
     +'<p class="small '+(after>=STASH_CAPACITY?'a0':after>=NEAR_FULL_AT?'a1':'muted')+'">Stash after saving: '+after+' of '+STASH_CAPACITY+(bulk.tab?' · tab '+bulk.tab+': '+(cap.tabs[bulk.tab-1].count+keep)+' of '+TAB_SIZE:'')+'.</p>'
-    +group('any',merge?'Keep':'Keep · good gear','Strong stats, a high general value, or a Mythic. Each card says why.')
-    +group('build','Keep for this build','Not special on its own, but good for '+(b?.name||'this build')+' now or after crafting.')
-    +group('salvage','Salvage','Weak stats or rolls'+(merge?'':' and no use for this build')+'. Extract any aspect a card names first.')
+    +(list.length?'<section class="tgroup"><h3>In the order you scanned them <span>'+list.length+'</span></h3><p class="muted small">Each card says whether to keep or salvage it and why; the photo number matches the order of your list.</p><div class="tcards">'+list.map(triageCardHtml).join('')+'</div></section>':'')
     +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkBack">Back to items</button><button type="button" class="primary" id="bulkSave">'+esc('Save · '+(equipN?'equip '+equipN+' · ':'')+'keep '+keep+' · salvage '+salv)+'</button></div>',{keepScroll});
   document.querySelectorAll('[data-bulk-decide]').forEach(btn=>btn.onclick=()=>{
     const [id,k]=btn.dataset.bulkDecide.split('|'),e=bulk.entries.find(x=>x.id===id);if(!e)return;

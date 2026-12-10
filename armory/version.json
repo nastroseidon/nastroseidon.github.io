@@ -1,8 +1,17 @@
 {
- "version": "0.52.5",
+ "version": "0.52.6",
  "date": "2026-12-10",
- "summary": "Bulk scan: Take photos and the camera view are at the top of the screen, no scrolling",
+ "summary": "Bulk scan results stay in the order the photos were taken",
  "entries": [
+  {
+   "version": "0.52.6",
+   "date": "2026-12-10",
+   "summary": "Bulk scan results stay in the order the photos were taken",
+   "details": [
+    "Nick (2026-12-10): \"after scanning, let's have the items remain in the same order as they were scanned in so the user doesn't have to jump around their inventory to mark things appropriately.\" The results page used to split items into Keep · good gear, Keep · this build and Salvage groups, so the order jumped around. It is now one list in photo order. Each card keeps its coloured frame and its tag (Keep · good gear, Keep · this build, Salvage, Equip) and still shows \"Photo N\"; the summary counts and the Keep/Salvage/Equip buttons are unchanged. Equipped-gear scans follow photo order too.",
+    "Tests: tests/bulk-results-order.test.mjs."
+   ]
+  },
   {
    "version": "0.52.5",
    "date": "2026-12-10",
@@ -59,17 +68,6 @@
    "date": "2026-12-10",
    "summary": "Bulk scan saves kept items on iPhone: saving no longer copies every photo in the armory (it ran the phone out of memory and reloaded the app to the home screen), and a failed save now says so and keeps your results",
    "details": []
-  },
-  {
-   "version": "0.51.0",
-   "date": "2026-12-10",
-   "summary": "Bulk scan: Take photos keeps the camera open for the whole batch (no reopen per item), pinch zoom, zoom remembered",
-   "details": [
-    "Nick (2026-12-10): \"when taking bulk photos using the camera app, the user takes the photo, selects use photo, and it should continue on until the user either selects the exit button within the camera app or reaches their max of 10. There is a wasted step by having to select \\\"take next photo\\\".\" iPhone Safari can't do that with the phone's own Camera screen: each time it opens is one photo, it closes after Use Photo, and a web page may only open it again from a tap (Apple confirms each capture is a separate picker session; there is no multi-shot mode for a web page). So the extra tap can't be removed from that button.",
-    "Take photos is now the main bulk-scan button and opens the app's own camera, which stays open: tap the shutter once per item (no Use Photo, no reopen). It closes by itself at 10 photos (the batch limit) or when you tap Done, and the button then reads Take more photos (n/10). The phone's Camera app is still one tap below (Use the phone's Camera app, one photo per tap), and Choose photos is unchanged. Without a live camera (portable file, or a browser without camera access) the Camera-app button stays the main one as before.",
-    "Zoom for a TV across the room: pinch on the camera view, or tap the zoom buttons. Where the phone lets the page zoom the camera itself (iPhone Safari 17 and later expose it) the zoom is real camera zoom and the buttons go up to 8×; otherwise it is a centre crop of the full-resolution frame (1–4×). The zoom you last used is remembered for next time, since the TV is usually the same distance away. The current zoom shows in the corner of the view.",
-    "Screen stays on while the camera is open (Screen Wake Lock), so the phone doesn't lock mid-batch."
-   ]
   }
  ]
 }
