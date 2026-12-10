@@ -1229,3 +1229,12 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .dustpick strong{display:block;font-size:.9rem}
 .dustpick small{display:block;color:var(--muted);font-size:.78rem;margin-top:3px;line-height:1.35}
 .dustmore summary{cursor:pointer;margin-top:8px;font-size:.82rem;color:var(--muted)}
+
+/* 0.50.0 Upgrades you own: Better now / Better potential toggle above the equipment */
+.su-delta small{display:block;font-size:.62rem;font-weight:600;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+.upgradeby{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:0 0 10px;border:1px solid var(--iron);background:#050404;padding:3px}
+.upgradeby button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;background:transparent;border:1px solid transparent;color:var(--muted);padding:7px 10px;min-height:44px;border-radius:0;cursor:pointer}
+.upgradeby button strong{font-size:.82rem;color:inherit}
+.upgradeby button small{font-size:.68rem;color:var(--muted);line-height:1.25}
+.upgradeby button.on{background:#51322d66;border-color:var(--gold);color:var(--gold2)}
+.upgradeby button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}

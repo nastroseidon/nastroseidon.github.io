@@ -261,10 +261,10 @@ function farmHtml(c,b){
   const season=seasonFor(SEASON_RULES,c);
   const g=farmingGuide({needs:priorityQueue(b,c.equipment,state.items).filter(n=>!(n.slot&&kcSlotKept(state,c,n.slot))),build:b,catalog:itemCatalog,classIndex:classIndexOf(c,b),seasonBlock:season?e=>unavailableReason(season,e,itemCatalog):null,codex:codexOf(c)});
   // Charm swaps come from the best-Charms plan (set bonuses), not slot by slot
-  const owned=new Map(kcFilterUpgrades(state,c,stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c)}).upgrades).filter(u=>!(itemCatalog?.sets&&/^charm/.test(u.slot))).map(u=>[u.slot,u]));
+  const owned=new Map(kcFilterUpgrades(state,c,stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c),by:upgradeBy}).upgrades).filter(u=>!(itemCatalog?.sets&&/^charm/.test(u.slot))).map(u=>[u.slot,u]));
   if(!g.pieces.length){const cp0=charmPlan(c,b);if(cp0?.next?.length)return '<p class="muted small">Every target slot is on target. Charm sets: '+esc(cp0.next.map(n=>n.missing+' more '+n.set.name+' Charm'+(n.missing===1?'':'s')+' for its '+n.tier.need+'-piece bonus').join('; '))+'.</p>'}
   if(!g.pieces.length)return '<div class="empty">'+(Object.keys(b?.slots||{}).length?'Nothing left to farm: every target slot is on target.':'Import the build’s gear targets to get a farming guide.')+'</div>';
-  const piece=p=>'<article class="farmpiece'+(p.source.unavailable?' blocked':'')+'"><div class="farmtop"><span>'+esc(slotNames[p.slot]||p.slot)+'</span><span class="pill '+(p.status==='missing'?'bad':'prov')+'">'+(p.status==='missing'?'Missing':'Upgrade')+'</span></div><strong>'+esc(p.name)+(p.aspect?' <small>with '+esc(p.aspect)+'</small>':'')+'</strong><p class="farmbest">'+esc(p.source.best)+'</p><p class="farmwhere">'+esc(p.source.where)+'</p>'+(p.source.extras.length?acqLines(p.source.extras):'')+(owned.get(p.slot)?'<button type="button" class="ownednote" data-action="stash-compare" data-id="'+esc(owned.get(p.slot).item.id+'|'+p.slot)+'">✓ You already own '+esc(owned.get(p.slot).item.name)+' (+'+owned.get(p.slot).delta+' for this slot, '+esc(stashFrom(owned.get(p.slot),c))+'). Compare ›</button>':'')+'<button type="button" class="linkish" data-action="item-detail" data-id="'+esc(p.slot)+'" data-slot="'+esc(p.slot)+'">Item details ›</button></article>';
+  const piece=p=>'<article class="farmpiece'+(p.source.unavailable?' blocked':'')+'"><div class="farmtop"><span>'+esc(slotNames[p.slot]||p.slot)+'</span><span class="pill '+(p.status==='missing'?'bad':'prov')+'">'+(p.status==='missing'?'Missing':'Upgrade')+'</span></div><strong>'+esc(p.name)+(p.aspect?' <small>with '+esc(p.aspect)+'</small>':'')+'</strong><p class="farmbest">'+esc(p.source.best)+'</p><p class="farmwhere">'+esc(p.source.where)+'</p>'+(p.source.extras.length?acqLines(p.source.extras):'')+(owned.get(p.slot)?'<button type="button" class="ownednote" data-action="stash-compare" data-id="'+esc(owned.get(p.slot).item.id+'|'+p.slot)+'">✓ You already own '+esc(owned.get(p.slot).item.name)+' (+'+owned.get(p.slot).delta+' '+gainWord()+' for this slot, '+esc(stashFrom(owned.get(p.slot),c))+'). Compare ›</button>':'')+'<button type="button" class="linkish" data-action="item-detail" data-id="'+esc(p.slot)+'" data-slot="'+esc(p.slot)+'">Item details ›</button></article>';
   const routes=g.routes.length?'<h3 class="listgroup">Where to farm first</h3><div class="farmroutes">'+g.routes.map(r=>'<div class="farmroute"><div class="routehead"><strong>'+esc(r.label)+'</strong><b>'+r.pieces.length+' piece'+(r.pieces.length===1?'':'s')+'</b></div><p>'+esc(r.best)+'</p><div class="routechips">'+r.pieces.map(p=>'<span>'+esc(slotNames[p.slot]||p.slot)+': '+esc(p.name)+'</span>').join('')+'</div></div>').join('')+'</div>':'';
   const farm=sortByTypeThenGrade(g.pieces.filter(p=>!p.source.unavailable&&!p.source.improve),p=>({slot:p.slot,name:p.name}));
   g.improve=sortByTypeThenGrade(g.improve,p=>({slot:p.slot,name:p.name}),p=>slotGradeOf(c,b,p.slot));
@@ -279,19 +279,19 @@ function farmHtml(c,b){
 // ----- Stash scan: items the player already owns that beat what this character wears
 function stashFrom(u,c){return u.from.kind==='worn'?'worn by '+u.from.name:u.from.kind==='stash'?'in the shared stash':'in '+c.name+'’s inventory'}
 function stashUpgradesHtml(c,b){
-  const r=stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c)});
+  const r=stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c),by:upgradeBy});
   if(!r.checked)return '';
   r.upgrades=kcFilterUpgrades(state,c,r.upgrades);
   // Charms are judged together (set bonuses), not one slot at a time: one "best Charms" row instead
   const p=charmPlan(c,b);
   if(p){r.upgrades=r.upgrades.filter(u=>!/^charm/.test(u.slot))}
   const planRow=p?.changed?'<button type="button" class="stashup" data-action="dash-tab" data-id="talisman"><span class="su-delta">+'+p.gain+'</span><span class="su-body"><strong>Equip your best Charms</strong><small>'+esc(charmPlanSummary(p))+'</small><small>Set bonuses counted · from your stash</small></span><span class="su-go">Talisman ›</span></button>':'';
-  if(planRow)return '<section class="stashups"><h3 class="listgroup">Upgrades you already own <span>'+(r.upgrades.length+1)+'</span></h3>'+planRow+r.upgrades.map(u=>stashUpRowHtml(u,c)).join('')+'</section>';
-  if(!r.upgrades.length)return '<p class="stashnone">Stash scan: none of the '+r.checked+' item'+(r.checked===1?'':'s')+' you own beats what '+esc(c.name)+' wears.</p>';
-  return '<section class="stashups"><h3 class="listgroup">Upgrades you already own <span>'+r.upgrades.length+'</span></h3>'+r.upgrades.map(u=>stashUpRowHtml(u,c)).join('')+'</section>';
+  if(planRow)return '<section class="stashups"><h3 class="listgroup">'+(upgradeBy==='potential'?'Better potential, already owned':'Upgrades you already own')+' <span>'+(r.upgrades.length+1)+'</span></h3>'+planRow+r.upgrades.map(u=>stashUpRowHtml(u,c)).join('')+'</section>';
+  if(!r.upgrades.length)return '<p class="stashnone">Stash scan: none of the '+r.checked+' item'+(r.checked===1?'':'s')+' you own '+(upgradeBy==='potential'?'has a higher potential than':'beats')+' what '+esc(c.name)+' wears'+(upgradeBy==='potential'?'':' right now')+'.</p>';
+  return '<section class="stashups"><h3 class="listgroup">'+(upgradeBy==='potential'?'Better potential, already owned':'Upgrades you already own')+' <span>'+r.upgrades.length+'</span></h3>'+r.upgrades.map(u=>stashUpRowHtml(u,c)).join('')+'</section>';
 }
 function stashUpRowHtml(u,c){
-  return '<div class="stashuprow"><button type="button" class="stashup" data-action="stash-compare" data-id="'+esc(u.item.id+'|'+u.slot)+'"><span class="su-delta">+'+u.delta+'</span><span class="su-body"><strong>'+esc(tname(u.item))+'</strong>'+tid(u.item)+'<small>'+esc(slotNames[u.slot]||u.slot)+' · '+outOfLabel(u.score,u.potential)+' vs '+(u.current?esc(tname(u.current))+' '+outOfLabel(u.currentScore,u.currentPotential):'an empty slot')+'</small><small>'+esc(stashFrom(u,c))+'</small></span><span class="su-go">Compare ›</span></button>'
+  return '<div class="stashuprow"><button type="button" class="stashup" data-action="stash-compare" data-id="'+esc(u.item.id+'|'+u.slot)+'"><span class="su-delta">+'+u.delta+'<small>'+(u.by==='potential'?'pot.':'now')+'</small></span><span class="su-body"><strong>'+esc(tname(u.item))+'</strong>'+tid(u.item)+'<small>'+esc(slotNames[u.slot]||u.slot)+' · '+outOfLabel(u.score,u.potential)+' vs '+(u.current?esc(tname(u.current))+' '+outOfLabel(u.currentScore,u.currentPotential):'an empty slot')+'</small><small>'+esc(stashFrom(u,c))+'</small></span><span class="su-go">Compare ›</span></button>'
     +(u.current?'<button type="button" class="keepmini" data-action="keep-swap" data-id="'+esc(u.item.id+'|'+u.slot)+'" title="Stop suggesting '+esc(u.item.name)+' while you wear '+esc(u.current.name)+'">Keep mine</button>':'')+'</div>';
 }
 function bestUseHtml(u){
@@ -654,6 +654,15 @@ function priorityHtml(target,score,item){
   const line=(k,v)=>'<div class="prioline"><span class="pk">'+k+'</span><span>'+v+'</span></div>';
   return '<div class="prio">'+(list?'<ol>'+list+'</ol>':'')+(target.temper?line('Temper',esc(target.temper)):'')+(sockets.length?line('Sockets',sockets.map(x=>'<span class="sock" title="'+esc(x.text||'')+'">'+esc(x.name)+(x.text?' <small>'+esc(short(x.text))+'</small>':'')+'</span>').join('')):'')+(target.aspect&&!['Unique','Mythic'].includes(target.rarity)?line('Aspect',esc(target.aspect)):'')+'</div>';
 }
+// 0.50.0 Upgrades you own, judged two ways (src/stash-scan.mjs by): 'current' = beats what you wear right now;
+// 'potential' = its best reachable score with crafting beats the equipped item's best. Remembered on this device.
+let upgradeBy='current';
+try{const t=localStorage.getItem('armory-upgrade-by');if(t==='potential')upgradeBy=t}catch{}
+const gainWord=()=>upgradeBy==='potential'?'potential':'now';
+function upgradeByHtml(){
+  const opt=(k,l,h)=>'<button type="button" role="radio" data-action="upgrade-by" data-id="'+k+'" class="'+(upgradeBy===k?'on':'')+'" aria-checked="'+(upgradeBy===k)+'"><strong>'+l+'</strong><small>'+h+'</small></button>';
+  return '<div class="upgradeby" role="radiogroup" aria-label="Recommend owned items by">'+opt('current','Better now','Beats your gear’s score today')+opt('potential','Better potential','Higher ceiling after crafting')+'</div>';
+}
 // ----- Armory workspace (0.33.0): equipment-first character view. A grouped upgrade queue (Already own / Craft /
 // Farm), the character with labelled gear slots, and an inspector for the selected slot or task. Every name and
 // number comes from the same calculations as before: stashScan, gradeItem, improvementPlan, farmingGuide.
@@ -686,7 +695,7 @@ function armoryTasks(c,b){
   const ownSlots=new Set(),ctx=planCtx(c);
   const cp=charmPlan(c,b);
   if(cp?.changed)out.own.push({key:'own:charms',kind:'own',slot:'talisman',title:'Equip your best Charms',sub:'Talisman · '+charmPlanSummary(cp),delta:null,plan:cp});
-  for(const u of kcFilterUpgrades(state,c,stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c)}).upgrades)){
+  for(const u of kcFilterUpgrades(state,c,stashScan({character:c,build:b,characters:state.characters,items:state.items,ctx:planCtx(c),by:upgradeBy}).upgrades)){
     if(cp&&/^charm/.test(u.slot))continue;
     if(ownSlots.has(u.slot))continue;ownSlots.add(u.slot);
     out.own.push({key:'own:'+u.slot,kind:'own',slot:u.slot,title:'Compare '+u.item.name,sub:slotShort(u.slot)+' · '+stashFrom(u,c),delta:u.delta,u});
@@ -726,7 +735,7 @@ function switcherHtml(c){
 function queueHtml(c,b,tasks,sel){
   const groups=[['own','Already own'],['craft','Craft'],['farm','Farm'],['goal','Goals']];
   const total=groups.reduce((n,[k])=>n+tasks[k].length,0);
-  const body=total?groups.map(([k,l])=>tasks[k].length?'<div class="qgroup q-'+k+'"><div class="qlabel"><span>'+l+'</span><b>'+tasks[k].length+'</b></div>'+tasks[k].map(t=>'<button type="button" class="qtask'+(t.key===sel?.key?' on':'')+'" data-action="arm-select" data-id="'+esc(t.key)+'" aria-pressed="'+(t.key===sel?.key)+'"><strong>'+esc(t.title)+'</strong><small>'+(t.delta!=null?'<span class="gain">+'+t.delta+' fit</span> ':'')+esc(t.sub)+'</small></button>').join('')+'</div>':'').join('')
+  const body=total?groups.map(([k,l])=>tasks[k].length?'<div class="qgroup q-'+k+'"><div class="qlabel"><span>'+l+'</span><b>'+tasks[k].length+'</b></div>'+tasks[k].map(t=>'<button type="button" class="qtask'+(t.key===sel?.key?' on':'')+'" data-action="arm-select" data-id="'+esc(t.key)+'" aria-pressed="'+(t.key===sel?.key)+'"><strong>'+esc(t.title)+'</strong><small>'+(t.delta!=null?'<span class="gain">+'+t.delta+(t.kind==='own'?' '+gainWord():' fit')+'</span> ':'')+esc(t.sub)+'</small></button>').join('')+'</div>':'').join('')
     :'<p class="muted small qempty">'+(Object.keys(b?.slots||{}).length?'Nothing queued: every target slot is on target.':'Import a build to see what to upgrade.')+'</p>';
   return '<section class="queue" aria-label="Upgrade queue"><h2 class="queuehead">Upgrade queue</h2>'+body+'</section>';
 }
@@ -783,7 +792,7 @@ function inspectorHtml(c,b,sel){
   const sub=item?(rarity?'<span class="rar">'+esc(rarity)+'</span>':'')+(item.itemPower?(rarity?' · ':'')+'Item power '+esc(item.itemPower):''):target?'Build target'+(rarity?' · <span class="rar">'+esc(rarity)+'</span>':''):'';
   let action;
   const btn=(label,act,id,s='')=>'<button type="button" class="primary" data-action="'+act+'" data-id="'+esc(id)+'"'+(s?' data-slot="'+esc(s)+'"':'')+'>'+esc(label)+' →</button>';
-  if(own)action=['Compare before farming',own.item.name+' scores '+outOfLabel(own.score,own.potential)+' (now / potential) for this slot, '+(own.current?own.current.name+' scores '+outOfLabel(own.currentScore,own.currentPotential):'and the slot is empty')+' (+'+own.delta+' now). Compare the rolls before you equip it.',btn('Compare with equipped','stash-compare',own.item.id+'|'+slot)];
+  if(own)action=[own.by==='potential'?(own.nowDelta>0?'Better now and after crafting':'Better after crafting'):'Compare before farming',own.item.name+' scores '+outOfLabel(own.score,own.potential)+' (now / potential) for this slot, '+(own.current?own.current.name+' scores '+outOfLabel(own.currentScore,own.currentPotential):'and the slot is empty')+(own.by==='potential'?' (+'+own.potentialDelta+' potential, '+(own.nowDelta>=0?'+':'')+own.nowDelta+' now).'+(own.nowDelta<0?' It needs crafting before it beats what you wear.':''):' (+'+own.delta+' now).')+' Compare the rolls before you equip it.',btn('Compare with equipped','stash-compare',own.item.id+'|'+slot)];
   else if(t?.kind==='craft'){const st=t.plan.steps[0];action=[t.plan.verdict?.title||'Craft next','Step 1 of '+t.plan.steps.length+': '+st.station+' — '+st.action+'. '+st.detail,btn('Open crafting plan','item-detail',item.id,slot)]}
   else if(t?.kind==='farm')action=[t.title,(t.piece?.source?.best||'See where it drops and what to look for.')+(t.piece?.source?.where?' '+t.piece.source.where:''),btn('Acquisition & sources','item-detail',item?.id||slot,slot)];
   else if(item&&kcSlotKept(state,c,slot)){const k=kcActive(state,c).find(r=>r.kind==='keep'&&r.slot===slot);action=['Kept by your choice','You chose to keep '+item.name+' here. Craft and farm suggestions for this slot are hidden while you wear it; stash items that score higher than it are still suggested.','<button type="button" class="secondary" data-action="unkeep" data-id="'+esc(k.id)+'">Show suggestions again</button>']}
@@ -853,7 +862,7 @@ function renderDashboard(){
   const alerts=changesStrip(c)+seasonPanel(c)+dustPickHtml(c,b);
   return '<div class="page dash armory dash-filter-'+needFilter+'"><div class="phoneswitch">'+switcherHtml(c)+'</div>'+head
     // 0.47.0: the inspector is its own column, sticky beside everything below the portrait, so nothing waits under a gap
-    +'<div class="armgrid"><div class="armcenter">'+frame+'</div><div class="insrail"><aside class="inspector" id="armInspector" aria-label="Selected slot"><div class="insscroll" id="armInsScroll">'+inspectorHtml(c,b,sel)+'</div><div class="insmore" aria-hidden="true">More below ▾</div></aside></div><div class="armrest">'
+    +'<div class="armgrid"><div class="armcenter">'+upgradeByHtml()+frame+'</div><div class="insrail"><aside class="inspector" id="armInspector" aria-label="Selected slot"><div class="insscroll" id="armInsScroll">'+inspectorHtml(c,b,sel)+'</div><div class="insmore" aria-hidden="true">More below ▾</div></aside></div><div class="armrest">'
     +'<div class="phonequeue">'+queueHtml(c,b,tasks,sel)+'</div>'
     +(alerts?'<div class="armalerts">'+alerts+'</div>':'')
     +tabs+'<div class="four">'+panel('Missing & Upgrades','Highest impact first',stashUpgradesHtml(c,b)+(q.length?needFiltersHtml(counts):'')+(queueBody||'<div class="empty">'+(Object.keys(b?.slots||{}).length?'No open targets.':'Equipment targets have not been imported for this variant.')+'</div>')+offhandLockedHtml(b)+keptChoicesHtml(c),'needs')+panel('Character Stats','Snapshot and progression',stats+'<p class="muted" style="font-size:.73rem">Stats snapshot: '+esc(c.statsSnapshot||'not recorded')+'</p>','stats')+panel('Equipped Gear','Equipment and jewelry in priority order',handsBoxHtml(c,b)+gear.map(slot=>entryHtml(itemFor(c,slot),slot,b,rankOf.get(slot),'gear')).join('')||'<div class="empty">No equipped gear.'+(EDITION==='portable'?'':' '+button('Scan equipped gear','scan-gear',c.id,'quiet small'))+'</div>','gear')+panel('Talisman','Seal and Charms in priority order',sealBoxHtml(c,b)+charmPlanHtml(c,b)+(talisman.map(slot=>/^charm/.test(slot)&&itemFor(c,slot)?'<div class="charmwrap">'+entryHtml(itemFor(c,slot),slot,b,rankOf.get(slot),'talisman')+charmActsHtml(itemFor(c,slot),true)+'</div>':entryHtml(itemFor(c,slot),slot,b,rankOf.get(slot),'talisman')).join('')||'<div class="empty">No Talisman recorded.</div>')+stashCharmsHtml(c,b)+lockedCharmsHtml(b),'talisman')+'</div><section class="dashtab dashfarm sectionbox'+(dashTab==='farm'?' on':'')+'" data-tab="farm"><div class="eyebrow">FARMING GUIDE</div><h2>Where to find what you need</h2>'+farmHtml(c,b)+'</section><div class="dashtab dashbuild'+(dashTab==='build'?' on':'')+'" data-tab="build">'+fitPanel(c)+notice+'<section class="sectionbox"><h2>Build source & state</h2><p>'+esc(b?.sourceStatus||'No build source recorded')+'</p><div class="toolbar">'+button('Switch build','switch-build',c.id,'secondary')+button('Edit Build Targets','edit-build',b?.id||'','secondary')+button('Refresh Build','refresh-build',b?.id||'','quiet')+'</div></section>'+progressionSummary(c)+dashboardExtras(c,b)+'</div></div></div></div>';
@@ -3006,6 +3015,7 @@ document.addEventListener('click',async event=>{
     if(action==='keep-slot'){await keepChoice('keep',id);return}
     if(action==='unkeep'){const r=(state.keptChoices||[]).find(x=>x.id===id);state=kcRemove(state,id);await save();render();toast('Suggestions for '+(slotNames[r?.slot]||'this slot')+' are back.');return}
     if(action==='need-filter'){needFilter=id;rememberDash();render();return}
+    if(action==='upgrade-by'){upgradeBy=id==='potential'?'potential':'current';try{localStorage.setItem('armory-upgrade-by',upgradeBy)}catch{}render();return}
     if(action==='fit-toggle'){const strip=button.closest('.fitstrip'),open=strip.classList.toggle('open');button.setAttribute('aria-expanded',open);button.textContent=open?'Hide':'Why?';return}
     if(action==='open-progression'){progressionBuildId=id;progressionVariantId=null;view='progression';render()}
     else if(action==='inspect-variant'){[progressionBuildId,progressionVariantId]=id.split('::');view='progression';render()}
