@@ -17,6 +17,12 @@
        background:rgba(8,28,30,.94);border:1px solid rgba(45,212,191,.35);border-radius:14px;
        box-shadow:0 8px 28px rgba(0,0,0,.5),0 0 18px rgba(45,212,191,.12);backdrop-filter:blur(8px);overflow:hidden}
     .w.min .body{display:none}
+    .w.min.video .body{display:block;padding-top:0}
+    .w.min.video .body>:not(#vid){display:none}
+    .w.min.video #vid{margin-bottom:0}
+    button svg{width:55%;height:55%;fill:currentColor;display:block}
+    button.hpp{display:none;width:28px;height:28px;flex:none}
+    .w.min.music button.hpp{display:grid}
     .top{display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer}
     .lbl{flex:1;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#5eead4;
          white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -40,7 +46,7 @@
     .msg{color:#fca5a5;font-size:12px;margin-top:6px;min-height:0}
   </style>
   <div class="w">
-    <div class="top" id="top"><span class="lbl" id="lbl">♪ Music</span><span id="chev">▾</span></div>
+    <div class="top" id="top"><button id="hpp" class="pp hpp" title="Play / Pause"></button><span class="lbl" id="lbl">Music player</span><span id="chev">▾</span></div>
     <div class="body">
       <div id="vid"><div id="yt"></div></div>
       <div class="t" id="title">Paste a YouTube or YouTube Music link</div>
@@ -53,7 +59,7 @@
         <button id="next" title="Next">⏭</button>
       </div>
       <div class="vol"><span>🔈</span><input id="vol" type="range" min="0" max="100" value="60"><span id="vn">60</span></div>
-      <div class="src"><input id="link" placeholder="Song or playlist link"><button id="load">Load</button></div>
+      <div class="src"><input id="link" placeholder="Song or playlist link"><button id="load">Load</button><button id="mode" title="Switch between Music and Video layout when minimized">Music</button></div>
       <div class="msg" id="msg"></div>
     </div>
   </div>`;
@@ -62,6 +68,21 @@
   const w = root.querySelector('.w');
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const say = (t) => { $('msg').textContent = t || ''; };
+
+  // icons + music/video mode
+  const ICON = {
+    play: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>'
+  };
+  const setIcons = (playing) => { const h = playing ? ICON.pause : ICON.play; $('pp').innerHTML = h; $('hpp').innerHTML = h; };
+  setIcons(false);
+  function setMode(m) {
+    w.classList.toggle('music', m === 'music'); w.classList.toggle('video', m === 'video');
+    $('mode').textContent = m === 'music' ? 'Music' : 'Video';
+    localStorage.setItem('mimicPlayerMode', m);
+  }
+  setMode(localStorage.getItem('mimicPlayerMode') || 'music');
+  $('mode').onclick = () => setMode(w.classList.contains('music') ? 'video' : 'music');
 
   // collapse state
   const setMin = (m) => { w.classList.toggle('min', m); $('chev').textContent = m ? '▴' : '▾'; localStorage.setItem(LS.min, m ? '1' : '0'); };
@@ -87,6 +108,7 @@
     const p = parse(url);
     if (!p || (!p.list && !p.v)) { say('That doesn\'t look like a YouTube link.'); return; }
     say(''); localStorage.setItem(LS.link, url.trim());
+    setMode(/(^|\.)music\.youtube\.com$/.test(new URL(url.trim()).hostname) ? 'music' : 'video');
     if (!ready) { pending = p; return; }
     // Auto-generated mixes (RD...) can't be embedded as playlists; fall back to the single song.
     if (p.list && !/^RD/.test(p.list)) player.loadPlaylist({ list: p.list, listType: 'playlist', index: 0 });
@@ -124,7 +146,9 @@
 
   $('load').onclick = () => loadLink($('link').value);
   $('link').addEventListener('keydown', (e) => { if (e.key === 'Enter') loadLink($('link').value); });
-  $('pp').onclick = () => { if (!ready) return; player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo(); };
+  const toggle = () => { if (!ready) return; player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo(); };
+  $('pp').onclick = toggle;
+  $('hpp').onclick = (e) => { e.stopPropagation(); toggle(); };
   $('next').onclick = () => ready && player.nextVideo();
   $('prev').onclick = () => ready && player.previousVideo();
   $('vol').addEventListener('input', () => {
@@ -140,11 +164,11 @@
   setInterval(() => {
     if (!ready || !player.getPlayerState) return;
     const st = player.getPlayerState();
-    $('pp').textContent = st === 1 ? '⏸' : '▶';
+    setIcons(st === 1);
     const d = player.getVideoData ? player.getVideoData() : null;
     if (d && d.title) {
       $('title').textContent = d.title; $('artist').textContent = d.author || '';
-      $('lbl').textContent = (st === 1 ? '♪ ' : '❚❚ ') + d.title;
+      $('lbl').textContent = d.title;
     }
     const dur = player.getDuration(), cur = player.getCurrentTime();
     $('cur').textContent = fmt(cur); $('dur').textContent = fmt(dur);
