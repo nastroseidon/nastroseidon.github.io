@@ -124,6 +124,58 @@ export function undoLastCraft(item){
   return next;
 }
 
+// Which parts of an item a crafting entry changed: affix positions, aspect, rarity and the crafted flags.
+const clSlots=(a,b)=>{
+  const out=new Set(),n=Math.max((a.affixes||[]).length,(b.affixes||[]).length),j=v=>JSON.stringify(v??null);
+  for(let i=0;i<n;i++)if(j(a.affixes?.[i])!==j(b.affixes?.[i]))out.add('a:'+i);
+  if(j(a.power)!==j(b.power))out.add('power');
+  if(j(a.rarity)!==j(b.rarity))out.add('rarity');
+  for(const k of new Set([...Object.keys(a.crafted||{}),...Object.keys(b.crafted||{})]))if(j(a.crafted?.[k])!==j(b.crafted?.[k]))out.add('c:'+k);
+  return out;
+};
+function clSetSlot(t,slot,from){
+  if(slot.startsWith('a:')){const i=Number(slot.slice(2));t.affixes=[...(t.affixes||[])];if(from.affixes?.[i]!==undefined)t.affixes[i]=structuredClone(from.affixes[i]);else if(i<t.affixes.length)t.affixes.splice(i,1)}
+  else if(slot==='power'){if(from.power)t.power=structuredClone(from.power);else t.power=null}
+  else if(slot==='rarity'){if(from.rarity)t.rarity=from.rarity}
+  else{const k=slot.slice(2);t.crafted={...(t.crafted||{})};if(from.crafted?.[k]!==undefined)t.crafted[k]=structuredClone(from.crafted[k]);else delete t.crafted[k]}
+}
+/**
+ * Untick any entry in the crafting record (0.59.0): that step's changes (the roll/range it recorded, the affix
+ * it swapped, the aspect, masterwork rank, tempers) go back to how they were before it; everything else stays.
+ * A newer entry that built on the same affix/aspect (or came after an added temper) is undone with it, since
+ * its result depended on this one. Returns {item, undone: [labels removed]}.
+ */
+export function uncheckCraft(item,id){
+  const log=item?.craftLog||[],idx=log.findIndex(e=>e.id===id);
+  if(idx<0)throw new Error('That entry is not in the record any more');
+  const snap=clSnapshot(item);
+  const after=j=>j===0?snap:log[j-1].before;
+  const diffs=log.map((e,j)=>clSlots(e.before,after(j)));
+  const remove=new Set([idx]),slots=new Set(diffs[idx]);
+  const grows=j=>(after(j).affixes||[]).length>(log[j].before.affixes||[]).length;
+  let again=true;
+  while(again){again=false;
+    for(let j=idx-1;j>=0;j--){
+      if(remove.has(j))continue;
+      const dep=[...diffs[j]].some(s=>slots.has(s))||[...remove].some(r=>r>j&&grows(r));
+      if(dep){remove.add(j);diffs[j].forEach(s=>slots.add(s));again=true}
+    }
+  }
+  const next=structuredClone(item);
+  for(const j of [...remove].sort((a,b)=>a-b)){ // newest first
+    const order=[...diffs[j]].sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}));
+    for(const s of order)clSetSlot(next,s,log[j].before);
+  }
+  next.craftLog=log.filter((_,j)=>!remove.has(j)).map(e=>{
+    const b=structuredClone(e.before);
+    for(const s of slots)clSetSlot(b,s,next);
+    return {...e,before:b};
+  });
+  if(slots.has('c:masterwork')){if(next.crafted?.masterwork)next.masterwork=next.crafted.masterwork.rank;else delete next.masterwork}
+  next.updatedAt=clNow();next.manualEditedAt=next.craftLog[0]?.at||null;
+  return {item:next,undone:[...remove].sort((a,b)=>a-b).map(j=>log[j].label||CRAFT_KINDS[log[j].kind])};
+}
+
 /**
  * Mark which affix is the enchanted one without changing any value (the enchant happened before the record).
  * index null clears the mark.
@@ -218,5 +270,5 @@ export const craftValueText=clFmt;
 
 /** Plain lines for the item's crafting record, newest first. */
 export function craftLogLines(item){
-  return (item?.craftLog||[]).map(e=>({at:e.at,label:e.label||CRAFT_KINDS[e.kind]||e.kind,changes:e.changes||[]}));
+  return (item?.craftLog||[]).map(e=>({id:e.id,at:e.at,label:e.label||CRAFT_KINDS[e.kind]||e.kind,changes:e.changes||[]}));
 }

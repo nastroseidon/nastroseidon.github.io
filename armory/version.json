@@ -1,8 +1,18 @@
 {
- "version": "0.58.0",
+ "version": "0.59.0",
  "date": "2026-12-11",
- "summary": "Charm powers and rerolls: Craft Unique Charm, Reroll Charm Set, Charm affix rerolls",
+ "summary": "Done steps can be unticked",
  "entries": [
+  {
+   "version": "0.59.0",
+   "date": "2026-12-11",
+   "summary": "Done steps can be unticked",
+   "details": [
+    "Nick (2026-12-11): in \"Done so far\" I need to uncheck an item's upgrades, because affixes, aspects and tempers can be changed or improved later as better ones are found.",
+    "Each entry in an item's \"Done so far\" list now has a tap-to-untick box. Unticking takes that step back: the roll and range it recorded are cleared and the affix, aspect, temper or masterwork rank goes back to how it was before; the other done steps stay. A newer step that built on the same affix/aspect (or came after an added temper) is unticked with it, and the toast says so. \"Undo the last entry\" still works.",
+    "uncheckCraft in src/crafting-log.mjs; tests in tests/crafting-log.test.mjs. Check on iPhone: item → Improve this item → Done so far → tap a tick."
+   ]
+  },
   {
    "version": "0.58.0",
    "date": "2026-12-11",
@@ -71,15 +81,6 @@
    "details": [
     "Tests: tests/item-match.test.mjs.",
     "Bulk scan no longer calls a new drop 'already equipped' when it only looks like a saved item"
-   ]
-  },
-  {
-   "version": "0.55.0",
-   "date": "2026-12-10",
-   "summary": "Best roll per Codex aspect: scans say what salvaging would learn; salvaging records it",
-   "details": [
-    "Nick (2026-12-10): track the best stat found per aspect, since the same aspect rolls higher at Ancestral and Horadric quality; only salvaging an item with crossed swords teaches the game's Codex, so saving or equipping a new aspect or better roll does not. The Codex records (one per aspect; Nick: every character in the same realm shares one Codex, so all Seasonal characters share one and all Eternal characters share another) now keep the best *value* (bestValue, unit, range top, which item and quality it came from) as well as the % of range. Scans (single and bulk) show a Codex line by the aspect's proper name (from the game's aspect list, never the effect text): *new aspect*, *better roll*, *already known*, or *can't beat your Codex* when the item's quality tops out below your best. Claude reads the crossed-swords icon (codex_icon) and the game wins over the app's own record. Salvage (bulk) and Mark salvaged (single) record the roll when it teaches; Keep, Equip and Skip never do. Uniques and Mythics have no Codex aspect and are left out. The Codex panel shows the best value. No data is stored outside the app's normal state, which already syncs to the private data repo.",
-    "Tests: tests/aspect-ledger.test.mjs."
    ]
   }
  ]
