@@ -29,6 +29,7 @@ import {isExtensionExport,readExtensionExport} from './src/importers/extension-e
 import {usageRecord} from './src/api-usage.mjs';
 import {trimHistory,trimHistoryEntry} from './src/history-trim.mjs';
 import {keepPhoto,photoFile,isPhotoReadError,LOST_PHOTO_MESSAGE} from './src/bulk-photo.mjs';
+import {bulkBatchClean} from './src/bulk-clean.mjs';
 import {searchItems,legendaryNameHint,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect,codexAspectName} from './src/catalog-match.mjs';
 
 const $=id=>document.getElementById(id);
@@ -2642,6 +2643,21 @@ $('modal').addEventListener('cancel',e=>{if(bulkCam){e.preventDefault();closeBul
 async function bulkReadAll(){
   if(bulk.reading)return;bulk.reading=true;const run=bulk;
   try{await bulkReadQueued(run)}finally{run.reading=false;bulkReadingNow=false;bulkCheckRefresh()}
+  bulkSkipCheckIfClean(run);
+}
+// 0.57.0: the Check step only exists to fix what a read got wrong. When every photo read cleanly (nothing the Verify form
+// would flag or refuse) the items are confirmed as read and the scan goes straight to the results. Only from the check
+// list itself: not while an item is open, photos are being added or the camera is up.
+function bulkSkipCheckIfClean(run){
+  if(bulk!==run||run.reading||!$('modal').open||!$('bulkList'))return;
+  const options={slotNames,strictPool:it=>{
+    if(!itemCatalog||/unique|mythic/i.test(it.rarity||'')||it.catalogKey&&/runeword/i.test(it.catalogKey))return null;
+    return affixChoices(itemCatalog,scanTypeKey(it),null)}};
+  if(!bulkBatchClean(run.entries,options))return;
+  const n=run.entries.filter(e=>e.status==='ready').length;
+  for(const e of run.entries)if(e.status==='ready'){e.status='confirmed';e.decision=null;if(e.photo&&e.scan)e.scan.imageData=e.thumb||null}
+  toast(n===1?'Read cleanly, so there was nothing to check.':'All '+n+' read cleanly, so there was nothing to check.');
+  bulkResults();
 }
 async function bulkReadQueued(run){
   try{await loadCatalog()}catch{}

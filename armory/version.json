@@ -1,8 +1,19 @@
 {
- "version": "0.56.2",
+ "version": "0.57.0",
  "date": "2026-12-11",
- "summary": "Bulk scan camera: pinch zoom goes past 5x (up to 10x)",
+ "summary": "Bulk scan skips the Check step when every photo reads cleanly",
  "entries": [
+  {
+   "version": "0.57.0",
+   "date": "2026-12-11",
+   "summary": "Bulk scan skips the Check step when every photo reads cleanly",
+   "details": [
+    "Nick (2026-12-11): when the AI read finds no issues or discrepancies, jump straight to See Results; and if checking one item while others are still reading slows them down, remove the per-item check button.",
+    "When the last photo finishes and every one read cleanly, the items are confirmed as read and the scan opens the results. Clean means the Verify form would have nothing to flag: read by Claude (not the on-device fallback), name, slot and rarity read, Unique/Mythic/Set matched to a game item, every affix name valid for the item type and not corrected or marked \"check\", numbers sensible. If any one photo fails or is flagged, the Check list shows as before (Back from results returns to it). Only fires from the check list, not while an item is open or photos are being added.",
+    "Per-item Check while others read: kept. Tested in the browser with a slow fake reader (3 s per photo, 4 photos): with an item's Verify form open the whole time, the reads finished at the same pace as without (5.4 / 8.5 / 11.6 / 14.6 s vs 5.6 / 8.7 / 11.8 / 14.9 s). Reading runs on its own loop and the open form only touches that one item. Not checked on a real iPhone.",
+    "Tests: tests/bulk-clean.test.mjs."
+   ]
+  },
   {
    "version": "0.56.2",
    "date": "2026-12-11",
@@ -67,15 +78,6 @@
    "details": [
     "Nick (2026-12-10): compare good general gear with what is already in the stash before saying keep it, and add a way to tidy the stash and list what can be removed in the same order as the sort, so it can be cleared from the in-game vault. New src/stash-tidy.mjs: an item is outclassed when enough better items of the same type are already in the stash (best 3 rings, 7 charms, 2 of anything else), ranked by general value, then potential, then item power. A Unique or Mythic only counts against copies of itself. A class-limited better item only outclasses items limited to the same classes. Favorites and upgrades for a character are never listed. Tidy stash (stash toolbar) lists them in Game order with tab numbers, why each one is covered and the best item covering it; all are ticked, ★ keeps one, Remove deletes the ticked ones with Undo. Scans and bulk scans use the same rule: good general gear the stash already has enough better copies of is now rated Salvage (\"Already covered: N better helms in your stash\") instead of Keep · good gear. Mythics and gear that is good for this build are unchanged.",
     "Tests: tests/stash-tidy.test.mjs."
-   ]
-  },
-  {
-   "version": "0.53.0",
-   "date": "2026-12-10",
-   "summary": "Stash Game order sort and favorites",
-   "details": [
-    "Nick (2026-12-10): sort the stash like the game's Sort Stash button: best items first for everything not favorited, then the same order for the favorites. Each stash item now has a star (top-right of its row or tile, and on the item page) that marks it a favorite; it is saved with the item and syncs. The new Sort option \"Game order (favorites last)\" lists Not favorites first, then Favorites, each ordered by quality (Mythic, Unique, Legendary or Set, Rare, Magic, Common) and then item power high to low, ties A-Z. Headings show the counts. The default sort is unchanged.",
-    "Tests: tests/stash-sort.test.mjs."
    ]
   }
  ]
