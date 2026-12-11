@@ -26,8 +26,8 @@ export const SEASON_RULES={
       "cost": "1 Attuned + 100 Raw Primordial Dust",
       "scarce": "Attuned Primordial Dust",
       "scarceNote": "Attuned Primordial Dust drops far less in Season 16 than before. Uber Tristram is the steadiest source; Nightmare Dungeon chests drop it now and then.",
-      "items": "Rare or better, not Mythic",
-      "keeps": "Greater, tempered and enchanted affixes and the aspect",
+      "items": "Rare or better, not Mythic; also works on Talisman items (Charms)",
+      "keeps": "Greater, tempered and enchanted affixes, Transfigured affixes, and Legendary or Unique powers",
       "text": "Rerolls the values of every base affix; the affix types stay."
      },
      {
@@ -43,6 +43,33 @@ export const SEASON_RULES={
       "cost": "1 Refined + 15 Raw Primordial Dust + a Tuning Prism",
       "items": "Magic, Rare or Legendary",
       "text": "Swaps a random affix for one from the prism's category."
+     },
+     {
+      "key": "craft-unique-charm",
+      "scope": "talisman",
+      "name": "Craft Unique Charm",
+      "cost": "1 Ancestral Unique + 3 Unique Charms + 1 Enhanced + 50 Raw Primordial Dust + 100 Infused Horadric Resin",
+      "items": "An Ancestral Unique (item power 900); some Uniques are excluded",
+      "text": "Turns that Unique item into a Unique Charm that carries the item's Unique power. The power is the item's own, not a Codex aspect you pick.",
+      "source": "Maxroll Horadric Cube page (checked 2026-12-11); the 900 item power is from Nick's note, Maxroll lists none"
+     },
+     {
+      "key": "reroll-set-charm",
+      "scope": "talisman",
+      "name": "Reroll Charm Set",
+      "cost": "1 Set Charm + 25 Raw Primordial Dust + 50 Infused Horadric Resin",
+      "items": "A Set Charm",
+      "text": "Turns a Set Charm into a different Charm of the same set. An Ancestral Charm stays Ancestral; a Charm that isn't Ancestral can't become one.",
+      "source": "Maxroll Horadric Cube page (checked 2026-12-11)"
+     },
+     {
+      "key": "horadric-reroll",
+      "scope": "talisman",
+      "name": "Horadric Reroll",
+      "cost": "1 Pure + 100 Raw Primordial Dust + 100 Infused Horadric Resin",
+      "items": "A Legendary, Set, Unique or Mythic Talisman item (Charms count)",
+      "text": "Rerolls which base affixes the Charm has. Charm set bonuses, Unique powers, Seal affixes and Seal Mythic powers don't change.",
+      "source": "Maxroll Horadric Cube page (checked 2026-12-11)"
      }
     ]
    },

@@ -47,6 +47,7 @@ export function farmSource(target,{catalog=null,classIndex=null,seasonBlock=null
   }else if(rarity==='Unique'&&isCharm){
     const tier=tormentTierFor(rules,/unique charms/i);
     src={key:'charms:unique',label:'Unique Charms',where:'Drops as a regular Unique Charm.',best:'Farm high Torment tiers'+(tier?'; Unique Charms drop more often from '+farmTierText(tier):'')+'.',tier};
+    extras.push({label:'Craft',text:'Or convert an Ancestral Unique item (item power 900) of the same name with the Horadric Cube recipe Craft Unique Charm: the charm gets that item\u2019s Unique power.'});
   }else if(rarity==='Unique'){
     src={key:'world:unique',label:'Unique drops anywhere',where:entry?.lootSource==='world'?'No boss loot table: it drops anywhere Uniques drop.':'The game data lists no boss loot table; it drops as a regular Unique.',best:'Farm your fastest Torment content: higher tiers drop more Uniques.'};
   }else if(rarity==='Set'||isCharm){

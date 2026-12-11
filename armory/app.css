@@ -1011,6 +1011,11 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 @media(max-width:700px){.stashsort select{flex:1 1 150px}.stashsort .sortdir{flex:0 0 auto}}
 /* 0.45.0 Best Charms right now: plan box, set chips, Charm actions (Stash / Equip / Scrap) */
 .charmplan{border:1px solid var(--line2);border-left:3px solid var(--gold);background:linear-gradient(110deg,#1b1513,#0f0c0c);padding:12px 13px;margin:0 0 10px;display:grid;gap:6px}
+.charmcube{border:1px solid var(--line2);background:#0f0c0c;padding:8px 12px;margin:0 0 10px}
+.charmcube summary{cursor:pointer;color:var(--gold2);font:600 .9rem var(--serif)}
+.charmcube .cubeline{border-top:1px solid var(--line2);margin-top:8px;padding-top:6px}
+.charmcube .cubeline.ready strong{color:var(--green)}
+.charmcube .cubeline p{margin:2px 0 0;font-size:.82rem}
 .charmplan.better{border-left-color:var(--green);box-shadow:0 0 0 1px #8fd19e22 inset}
 .charmplan .cphead{font:600 1rem var(--serif);color:var(--gold2)}
 .charmplan.better .cphead{color:var(--green)}
