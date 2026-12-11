@@ -1,6 +1,6 @@
 // The Mimic service worker: network-first (so updates arrive on their own), cache fallback (so it opens offline).
-const V = 'mimic-v2';
-const SHELL = ['./', 'index.html', 'manifest.json', 'icon-512.png', 'mimic-hero.png', 'mimic-side.png'];
+const V = 'mimic-v3';
+const SHELL = ['./', 'index.html', 'manifest.json', 'icon-512.png', 'mimic-hero.png', 'mimic-side.png', 'mimic-player.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(
@@ -20,6 +20,8 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  // Leave YouTube (player script, thumbnails) to the browser; only cache our own files.
+  if (new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(
     fetch(e.request)
       .then(r => {
