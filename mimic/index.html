@@ -509,7 +509,7 @@ function toast(m){const t=document.createElement('div');t.className='toast';t.te
 const planModal=()=>{S.modal={kicker:'Run once · Workflows',title:'Plan the day',html:`<p style="color:var(--mute)">Turn today's priorities, schedule and project next actions into a planning draft.</p><div class="sm" style="margin:14px 0 6px">Focus (optional)</div><textarea class="in" id="focus" placeholder="What should this plan concentrate on?"></textarea><p style="color:var(--mute);font-size:12px">Runs locally against your vault. It reads only; notes change only when you press “Add to plan”.</p><button class="btn pri" data-act="runplan">Run</button>`};render()};
 
 /* ===== version marker ===== */
-const APP_VERSION='1.3';
+const APP_VERSION='1.4';
 function verTag(){
   let d=new Date(document.lastModified);if(isNaN(d))d=new Date('2026-12-11');
   const when=d.toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'});
