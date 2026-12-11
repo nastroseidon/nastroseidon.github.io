@@ -2564,8 +2564,8 @@ async function openBulkCamera(){
   const track=bulkCam.getVideoTracks()[0],caps=track?.getCapabilities?.()||{};
   bulkHwZoom=caps.zoom&&caps.zoom.max>1?caps.zoom:null;
   const zooms=camZoomSteps(bulkHwZoom);
-  bulkZoom=snapZoom(clampZoom(savedCamZoom(),bulkHwZoom),bulkHwZoom);
-  panel.innerHTML='<div class="campanel"><div class="camview" id="camView"><video id="camVideo" playsinline autoplay muted></video><div class="camflash" id="camFlash"></div><span class="camzoomnow" id="camZoomNow"></span></div><div class="camzoom" role="group" aria-label="Zoom">'+zooms.map(z=>'<button type="button" class="quiet small" data-cam-zoom="'+z+'">'+z+'×</button>').join('')+'</div><div class="cambar"><button type="button" class="shutter" id="camShoot" aria-label="Capture item"></button><span class="camcount"><b id="camCount">'+bulk.entries.length+'/'+BATCH_SIZE+'</b> taken</span></div></div>';
+  bulkZoom=clampZoom(savedCamZoom(),bulkHwZoom);
+  panel.innerHTML='<div class="campanel"><div class="camview" id="camView"><video id="camVideo" playsinline autoplay muted></video><div class="camflash" id="camFlash"></div><span class="camzoomnow" id="camZoomNow"></span><div class="camzoom" role="group" aria-label="Zoom">'+zooms.map(z=>'<button type="button" class="quiet small" data-cam-zoom="'+z+'">'+z+'×</button>').join('')+'</div></div><div class="cambar"><button type="button" class="shutter" id="camShoot" aria-label="Capture item"></button><span class="camcount"><b id="camCount">'+bulk.entries.length+'/'+BATCH_SIZE+'</b> taken</span></div></div>';
   const v=$('camVideo');v.srcObject=bulkCam;
   panel.scrollIntoView?.({block:'start'});
   setBulkZoom(bulkZoom,track,v,false);
@@ -2603,9 +2603,9 @@ let bulkZoom=1,bulkHwZoom=null,bulkShooting=false,bulkWake=null;
 function digitalCrop(w,h,zoom){const z=Math.max(1,zoom||1),cw=Math.round(w/z),ch=Math.round(h/z);return {x:Math.round((w-cw)/2),y:Math.round((h-ch)/2),w:cw,h:ch}}
 /** 0.56.0: three zoom buttons only, 1× / 3× / 5× (real camera zoom where the phone offers it, a centre crop otherwise). */
 function camZoomSteps(hw){return hw?CAM_ZOOMS.filter(z=>z<=hw.max+0.01&&z>=hw.min-0.01):CAM_ZOOMS}
-function clampZoom(z,hw){const lo=hw?Math.max(1,hw.min):1,hi=hw?Math.min(hw.max,CAM_ZOOMS.at(-1)):CAM_ZOOMS.at(-1);return Math.min(hi,Math.max(lo,Number(z)||1))}
-/** The nearest of the three zoom steps (a pinch lands on one, and an older saved zoom such as 2× moves to it). */
-function snapZoom(z,hw){const steps=camZoomSteps(hw);return steps.reduce((a,b)=>Math.abs(b-z)<Math.abs(a-z)?b:a,steps[0]||1)}
+/** The buttons stop at 5×; a pinch goes on up to the camera's own limit (10× at most, or 10× digital where the page can't zoom the camera). */
+const CAM_ZOOM_MAX=10;
+function clampZoom(z,hw){const lo=hw?Math.max(1,hw.min):1,hi=hw?Math.min(hw.max,CAM_ZOOM_MAX):CAM_ZOOM_MAX;return Math.min(hi,Math.max(lo,Number(z)||1))}
 function savedCamZoom(){try{return Number(localStorage.getItem(CAM_ZOOM_KEY))||1}catch{return 1}}
 async function setBulkZoom(zoom,track,video,remember=true){
   bulkZoom=clampZoom(zoom,bulkHwZoom);
@@ -2625,7 +2625,7 @@ function bindPinchZoom(el,track,video){
   const apply=async()=>{if(busy)return;busy=true;while(pending!=null){const z=pending;pending=null;await setBulkZoom(z,track,video)}busy=false};
   el.addEventListener('touchstart',e=>{if(e.touches.length===2){start=gap(e.touches);startZoom=bulkZoom;e.preventDefault()}},{passive:false});
   el.addEventListener('touchmove',e=>{if(start&&e.touches.length===2){e.preventDefault();pending=startZoom*gap(e.touches)/start;apply()}},{passive:false});
-  el.addEventListener('touchend',e=>{if(e.touches.length<2&&start){start=null;pending=null;setBulkZoom(snapZoom(bulkZoom,bulkHwZoom),track,video)}});
+  el.addEventListener('touchend',e=>{if(e.touches.length<2)start=null});
 }
 /** Keep the phone from locking while the camera is open (a locked screen ends Claude reads in flight). */
 async function keepScreenOn(on){

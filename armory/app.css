@@ -380,7 +380,11 @@ input.invalid,.affixedit input.invalid{border-color:var(--red);box-shadow:0 0 0 
 .bulkcapture.camopen{display:none}
 /* 0.56.0: camera screen = preview, zoom, shutter and the Cancel / Read Items bar, nothing else */
 #modal.camactive .bulkhead,#modal.camactive #bulkQueue,#modal.camactive .bulkintro,#modal.camactive .bulktab{display:none}
-#modal.camactive .campanel video{max-height:min(46vh,360px)}
+#modal.camactive .campanel video{max-height:calc(100dvh - 300px);min-height:200px}
+#modal.camactive .toolbar.sticky>button{flex:1 1 0;min-width:0}
+/* 0.56.1: zoom buttons sit inside the preview, spread across its bottom edge, well away from the shutter */
+.camview .camzoom{position:absolute;left:0;right:0;bottom:8px;margin:0;justify-content:space-around;padding:0 14%;pointer-events:none}
+.camview .camzoom button{pointer-events:auto;background:#000b;min-width:54px}
 .camtips{margin:2px 2px 10px;padding-left:18px;display:flex;flex-direction:column;gap:4px}
 .bulkintro p{font-size:.88rem;color:var(--muted,#a89f94);margin:10px 0}
 .cambar{position:relative;display:flex;justify-content:center;align-items:center;margin:8px 0 2px}

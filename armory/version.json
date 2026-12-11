@@ -1,8 +1,26 @@
 {
- "version": "0.56.0",
+ "version": "0.56.2",
  "date": "2026-12-11",
- "summary": "Bulk scan camera: 1x/3x/5x zoom only, no Done button, Cancel and Read Items at the bottom, ✕ goes back, tips replace the Camera-app option",
+ "summary": "Bulk scan camera: pinch zoom goes past 5x (up to 10x)",
  "entries": [
+  {
+   "version": "0.56.2",
+   "date": "2026-12-11",
+   "summary": "Bulk scan camera: pinch zoom goes past 5x (up to 10x)",
+   "details": [
+    "Nick (2026-12-11): allow pinch zoom beyond 5×. The 1× / 3× / 5× buttons stay, but a pinch is free up to 10× (or the camera's own limit where the phone zooms the camera itself) instead of settling on the nearest button. It is remembered like before. Past 5× on a phone that can't zoom the camera is a centre crop, so the photo is lower resolution."
+   ]
+  },
+  {
+   "version": "0.56.1",
+   "date": "2026-12-11",
+   "summary": "Bulk scan camera: bigger preview, zoom buttons inside it and spread out, Cancel and Read Items share the bar evenly",
+   "details": [
+    "Nick (2026-12-11): with the tips moved, make the camera bigger; Cancel and Read split the bottom bar evenly; spread 1×/3×/5× out or put them in the camera window, because 3× was very easy to hit when reaching for the shutter.",
+    "The preview now fills the space down to the shutter (it was capped at 46% of the screen height). The 1× / 3× / 5× buttons sit inside the preview along its bottom edge, spread apart, so they are no longer next to the shutter. Cancel and Read Items each take half the bottom bar.",
+    "Preview size shown was simulated with a tall preview in a fake-camera test; not checked on a real iPhone."
+   ]
+  },
   {
    "version": "0.56.0",
    "date": "2026-12-11",
@@ -58,23 +76,6 @@
    "details": [
     "Nick (2026-12-10): sort the stash like the game's Sort Stash button: best items first for everything not favorited, then the same order for the favorites. Each stash item now has a star (top-right of its row or tile, and on the item page) that marks it a favorite; it is saved with the item and syncs. The new Sort option \"Game order (favorites last)\" lists Not favorites first, then Favorites, each ordered by quality (Mythic, Unique, Legendary or Set, Rare, Magic, Common) and then item power high to low, ties A-Z. Headings show the counts. The default sort is unchanged.",
     "Tests: tests/stash-sort.test.mjs."
-   ]
-  },
-  {
-   "version": "0.52.6",
-   "date": "2026-12-10",
-   "summary": "Bulk scan results stay in the order the photos were taken",
-   "details": [
-    "Nick (2026-12-10): \"after scanning, let's have the items remain in the same order as they were scanned in so the user doesn't have to jump around their inventory to mark things appropriately.\" The results page used to split items into Keep · good gear, Keep · this build and Salvage groups, so the order jumped around. It is now one list in photo order. Each card keeps its coloured frame and its tag (Keep · good gear, Keep · this build, Salvage, Equip) and still shows \"Photo N\"; the summary counts and the Keep/Salvage/Equip buttons are unchanged. Equipped-gear scans follow photo order too.",
-    "Tests: tests/bulk-results-order.test.mjs."
-   ]
-  },
-  {
-   "version": "0.52.5",
-   "date": "2026-12-10",
-   "summary": "Bulk scan: Take photos and the camera view are at the top of the screen, no scrolling",
-   "details": [
-    "Nick (2026-12-10): keep the in-app camera for now; tweak the UI so the user doesn't have to scroll down to begin taking images; the Camera-app option goes later once this is in a good place. The explanation paragraph used to sit above the buttons. The buttons now come first (Take photos, Camera app, Choose photos), the explanation moves below the photo list in smaller text, and opening the camera scrolls its view to the top of the dialog."
    ]
   }
  ]
