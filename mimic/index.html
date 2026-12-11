@@ -5,12 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0a171b">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-512.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-512.png">
 <title>The Mimic</title>
 <style>
 :root{--bg:#0a171b;--card:rgba(255,255,255,.045);--card2:rgba(255,255,255,.08);--ink:#e7f1ef;--mute:#8aa3a2;--line:rgba(255,255,255,.09);--teal:#5fd0b9;--sand:#e9b47c;--r:16px}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
+html{overflow-x:hidden}
 body{font:14px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:radial-gradient(1200px 700px at 20% -10%,#12363a 0,transparent 60%),radial-gradient(900px 600px at 100% 100%,#14282f 0,transparent 55%),var(--bg);background-attachment:fixed}
 button,input,select,textarea{font:inherit;color:inherit}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -147,6 +149,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .mi.logo{display:inline-block;width:34px;height:34px;margin-right:8px;vertical-align:middle;object-fit:contain}
 .peek .mi{width:100%;filter:drop-shadow(0 0 14px #5fd0b955);transition:transform .35s}
 .peek:hover .mi{transform:scale(1.06) translateY(-4px)}
+.ver{position:fixed;left:16px;bottom:12px;z-index:4;font-size:11px;color:var(--mute);opacity:.75;letter-spacing:.3px;pointer-events:auto;cursor:default}
 .splash{max-width:520px;margin:16vh auto;text-align:center;padding:0 20px}.splash p{color:var(--mute)}
 .hit{padding:9px 0;border-bottom:1px solid var(--line)}.hit small{display:block;color:var(--mute)}
 </style>
@@ -402,7 +405,7 @@ function feedItems(){
 }
 function vHome(){
   const items=feedItems();S.feed=Math.min(S.feed,items.length-1);
-  const slots=items.map((it,i)=>`<div class="slot" data-i="${i}"><div class="tilt" data-act="tilt">${art(it.id)}<div class="glare"></div><div class="fcon"><div class="kick">SecondBrain / Feed</div><div><div class="ftag">${esc(it.kicker)} · ${esc(it.tag)}</div><h2 class="fh">${esc(clean(it.title))}</h2><div class="fs">${esc(it.sub)}</div></div><div class="fbot"><div class="ftools"><button title="Pin" data-act="pin" data-id="${esc(it.id)}">${ic('pin','s')}</button><button title="Hide" data-act="hideitem" data-id="${esc(it.id)}">${ic('hide','s')}</button><button title="Restore hidden" data-act="unhide">${ic('reset','s')}</button></div><button class="btn pri" data-act="open" data-path="${esc(it.path)}">Open record ${ic('arrow','s')}</button></div></div></div></div>`).join('');
+  const slots=items.map((it,i)=>`<div class="slot" data-i="${i}"><div class="tilt" data-act="tilt">${art(it.id)}<div class="glare"></div><div class="fcon"><div class="kick">The Mimic / Feed</div><div><div class="ftag">${esc(it.kicker)} · ${esc(it.tag)}</div><h2 class="fh">${esc(clean(it.title))}</h2><div class="fs">${esc(it.sub)}</div></div><div class="fbot"><div class="ftools"><button title="Pin" data-act="pin" data-id="${esc(it.id)}">${ic('pin','s')}</button><button title="Hide" data-act="hideitem" data-id="${esc(it.id)}">${ic('hide','s')}</button><button title="Restore hidden" data-act="unhide">${ic('reset','s')}</button></div><button class="btn pri" data-act="open" data-path="${esc(it.path)}">Open record ${ic('arrow','s')}</button></div></div></div></div>`).join('');
   return`<div class="stage" id="stage">${slots}<button class="arrow" style="left:6px" data-act="feednav" data-d="-1">${ic('left')}</button><button class="arrow" style="right:6px" data-act="feednav" data-d="1">${ic('right')}</button></div><div class="dots" id="dots">${items.map((_,i)=>`<i data-i="${i}"></i>`).join('')}</div>`;
 }
 function layoutFeed(){
@@ -484,7 +487,7 @@ function drawer(){const n=S.open&&S.notes.get(S.open);if(!n)return'';
   return`<div class="drawer"><header><b>${esc(n.name)}</b>${S.edit?'<button class="btn pri" data-act="save">Save</button>':''}<button class="btn" data-act="edit">${S.edit?'Cancel':'Edit'}</button><a class="btn" style="text-decoration:none" href="${obs}">Obsidian</a><button class="btn sq" data-act="close">${ic('x','s')}</button></header><div class="body">${S.edit?`<textarea id="ed">${esc(n.text)}</textarea>`:`<div class="fm">${fm}</div>${md(n)}`}</div></div>`}
 function render(){
   if(!S.root)return;const focusQ=document.activeElement&&document.activeElement.id==='q';
-  $('#root').innerHTML=`${topbar()}<main>${VIEWS[S.view][1]()}</main>${dock()}${drawer()}${modalHtml()}`;
+  $('#root').innerHTML=`${topbar()}<main>${VIEWS[S.view][1]()}</main>${dock()}${verTag()}${drawer()}${modalHtml()}`;
   if(focusQ){const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)}
   clock();if(S.view==='home')layoutFeed();
 }
@@ -492,6 +495,13 @@ function clock(){const c=$('#clock');if(!c)return;const d=new Date();c.textConte
 function splash(msg,btn,act){$('#root').innerHTML=`<div class="splash">${mimic('hero')}<h1 style="font-size:40px;margin:6px 0 2px">The Mimic</h1><div class="tag2">Looks like a notes folder. Isn't.</div><p>${msg}</p><button class="btn pri" data-act="${act}">${btn}</button><p style="font-size:12px;margin-top:30px">Works in Edge or Chrome. Your notes stay on this computer — nothing is uploaded.</p></div>`}
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2400)}
 const planModal=()=>{S.modal={kicker:'Run once · Workflows',title:'Plan the day',html:`<p style="color:var(--mute)">Turn today's priorities, schedule and project next actions into a planning draft.</p><div class="sm" style="margin:14px 0 6px">Focus (optional)</div><textarea class="in" id="focus" placeholder="What should this plan concentrate on?"></textarea><p style="color:var(--mute);font-size:12px">Runs locally against your vault. It reads only; notes change only when you press “Add to plan”.</p><button class="btn pri" data-act="runplan">Run</button>`};render()};
+
+/* ===== version marker ===== */
+const APP_VERSION='1.1';
+function verTag(){
+  let d=new Date(document.lastModified);if(isNaN(d))d=new Date('2026-12-11');
+  const when=d.toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'});
+  return`<div class="ver" title="The Mimic v${APP_VERSION}. Time this page was last published or modified.">v${APP_VERSION} · Updated ${when}</div>`}
 
 /* ===== events ===== */
 async function pickVault(){try{S.root=await showDirectoryPicker({mode:'readwrite',id:'secondbrain'});await kvSet('root',S.root);await boot2()}catch(e){if(e.name!=='AbortError')toast('Could not open folder: '+e.message)}}
