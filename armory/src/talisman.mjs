@@ -416,7 +416,7 @@ export function talHoradricLink(item,catalog){
 }
 
 /** Every Charm target the build lists, locked ones too (they still say which Charms the guide likes). */
-function talCharmTargets(build){
+export function talCharmTargets(build){
   const out=[];
   for(const [slot,t] of Object.entries(build?.slots||{}))if(/^charms?\d*$/.test(slot)&&t)out.push(t);
   for(const l of build?.lockedSlots||[])if(l.target&&!out.includes(l.target))out.push(l.target);
