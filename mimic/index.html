@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a171b">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-512.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-512.png">
+<title>The Mimic</title>
+<style>
+:root{--bg:#0a171b;--card:rgba(255,255,255,.045);--card2:rgba(255,255,255,.08);--ink:#e7f1ef;--mute:#8aa3a2;--line:rgba(255,255,255,.09);--teal:#5fd0b9;--sand:#e9b47c;--r:16px}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+html{overflow-x:hidden}
+body{font:14px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:radial-gradient(1200px 700px at 20% -10%,#12363a 0,transparent 60%),radial-gradient(900px 600px at 100% 100%,#14282f 0,transparent 55%),var(--bg);background-attachment:fixed}
+button,input,select,textarea{font:inherit;color:inherit}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+svg.s{width:15px;height:15px}
+/* top bar */
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:14px 28px;background:linear-gradient(#0a171bee,#0a171b00);backdrop-filter:blur(6px)}
+.crumb{font-weight:700}.crumb span{color:var(--teal);font-weight:500}.crumb i{color:var(--mute);font-style:normal;margin:0 6px}
+.sp{flex:1}
+#clock{font-size:28px;font-weight:600;letter-spacing:-.5px}#date{font-size:12px;font-weight:600}
+.chip{display:flex;gap:8px;align-items:center;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 12px;cursor:pointer;font-size:11px;line-height:1.25}
+.chip b{display:block;font-size:12px}.chip:hover,.btn:hover{background:var(--card2)}
+.chip .dot{width:7px;height:7px;border-radius:50%;background:var(--sand);box-shadow:0 0 8px var(--sand)}
+.btn{display:inline-flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);color:var(--ink);padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:600;font-size:13px}
+.btn.pri{background:var(--sand);color:#2b1a08;border-color:transparent}.btn.pri:hover{filter:brightness(1.08);background:var(--sand)}
+.btn.sq{padding:8px 10px}
+/* layout */
+main{max-width:1280px;margin:0 auto;padding:6px 28px 150px}
+.vh{display:flex;gap:10px;align-items:center;margin:4px 0 18px;flex-wrap:wrap}.vh h2{margin:0 12px 0 0;font-size:22px}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+.w{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;backdrop-filter:blur(8px)}
+.w h3{margin:0 0 10px;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--mute);display:flex;justify-content:space-between}
+.c4{grid-column:span 4}.c6{grid-column:span 6}.c8{grid-column:span 8}.c12{grid-column:span 12}
+@media(max-width:1000px){.c4,.c6,.c8{grid-column:span 12}.bar{flex-wrap:wrap}}
+.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px}
+.task{display:flex;gap:10px;align-items:flex-start;padding:5px 0;cursor:pointer}
+.task input{margin-top:4px;accent-color:var(--teal)}.task.done span{text-decoration:line-through;color:var(--mute)}
+.grp{font-size:12px;color:var(--mute);margin:12px 0 2px;font-weight:600}
+.empty{color:var(--mute);font-style:italic}
+.pill{display:inline-block;padding:1px 9px;border-radius:99px;font-size:11px;font-weight:600;background:#5fd0b922;color:var(--teal)}
+.pill.on-hold,.pill.paused{background:#e9b47c22;color:var(--sand)}
+a.wl,.lnk{color:var(--teal);cursor:pointer;text-decoration:none}a.wl:hover,.lnk:hover{text-decoration:underline}
+.proj{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:#ffffff05}
+.proj .t{font-weight:600;cursor:pointer;display:block;margin-bottom:4px}
+.proj .m{font-size:12px;color:var(--mute);display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.bar2{height:4px;background:var(--line);border-radius:9px;margin:8px 0;overflow:hidden}.bar2 i{display:block;height:100%;background:linear-gradient(90deg,var(--teal),#9be8d6)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}.row small{color:var(--mute)}
+.cap{display:flex;gap:8px;flex-wrap:wrap}
+.cap select,.cap input,textarea.in,input.in,select.in{padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#00000033;outline:none}
+.cap input{flex:1;min-width:200px}.cap select option,select.in option{background:#10242a}
+.cap input:focus,textarea.in:focus,input.in:focus{border-color:var(--teal);box-shadow:0 0 0 3px #5fd0b922}
+textarea.in{width:100%;min-height:96px;resize:vertical}
+/* dock */
+.dockwrap{position:fixed;bottom:18px;left:0;right:0;display:flex;justify-content:center;z-index:8;pointer-events:none}
+.dock{pointer-events:auto;display:flex;align-items:flex-end;gap:10px;padding:12px 16px;border:1px solid var(--line);border-radius:22px;background:#0b1d22cc;backdrop-filter:blur(14px);box-shadow:0 18px 50px #0008}
+.dk{position:relative;width:48px;height:48px;border-radius:14px;border:1px solid var(--line);background:var(--card2);color:var(--ink);display:grid;place-items:center;cursor:pointer;transform-origin:bottom center;transform:translateY(calc((1 - var(--s,1))*30px)) scale(var(--s,1));box-shadow:0 0 calc(var(--g,0)*28px) rgba(95,208,185,calc(var(--g,0)*.6));transition:transform .08s ease-out,box-shadow .12s,background .15s}
+.dk:hover{background:#ffffff1c}
+.dk.on{border-color:#5fd0b988;background:#5fd0b91f;color:var(--teal)}
+.dk.on::after{content:"";position:absolute;bottom:-9px;left:25%;right:25%;height:2px;border-radius:2px;background:var(--teal);box-shadow:0 0 10px var(--teal)}
+.dk::before{content:attr(data-label);position:absolute;bottom:calc(100% + 14px);left:50%;transform:translateX(-50%);white-space:nowrap;background:#0b1d22;border:1px solid var(--line);padding:3px 10px;border-radius:8px;font-size:12px;opacity:0;pointer-events:none;transition:opacity .12s}
+.dk:hover::before{opacity:1}
+.dk .n{position:absolute;top:-6px;right:-6px;background:var(--sand);color:#2b1a08;border-radius:99px;font-size:10px;font-weight:700;padding:0 6px;min-width:18px;text-align:center}
+.dsep{width:1px;height:34px;background:var(--line);align-self:center}
+/* feed carousel */
+.stage{position:relative;height:490px;margin:10px 0 0;perspective:1400px}
+.slot{position:absolute;left:50%;top:0;width:min(880px,74%);height:460px;transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .4s,filter .4s}
+.tilt{position:relative;width:100%;height:100%;border-radius:22px;overflow:hidden;border:1px solid var(--line);background:#0d2328;transform:perspective(1200px) rotateX(calc(var(--my,0)*-8deg)) rotateY(calc(var(--mx,0)*11deg));transition:transform .5s cubic-bezier(.2,.8,.2,1),box-shadow .3s;box-shadow:0 30px 60px #0007;will-change:transform}
+.tilt.hot{transition:transform .08s linear;box-shadow:0 40px 80px #000a,0 0 40px #5fd0b91a}
+.layer{position:absolute;inset:-6%;width:112%;height:112%;transform:translate3d(calc(var(--mx,0)*var(--d)*-16px),calc(var(--my,0)*var(--d)*-10px),0);transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.tilt.hot .layer{transition:transform .08s linear}
+.glare{position:absolute;inset:0;background:radial-gradient(500px circle at var(--gx,50%) var(--gy,50%),#ffffff1c,transparent 60%);mix-blend-mode:soft-light;pointer-events:none}
+.fcon{position:absolute;inset:0;padding:30px 36px;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(90deg,#0a171bcc 0,#0a171b66 45%,transparent 75%)}
+.kick{font-size:10px;letter-spacing:1.4px;text-transform:uppercase;font-weight:700;color:#cfe5e1}
+.ftag{font-size:12px;font-weight:600;color:#cfe5e1;margin-bottom:6px}
+.fh{font-size:clamp(26px,3.6vw,46px);line-height:1.05;font-weight:700;letter-spacing:-1px;max-width:52%;margin:0 0 10px;text-shadow:0 2px 20px #0008}
+.fs{max-width:46%;color:#cfe5e1;font-size:13px}
+.ftools{display:flex;gap:6px}.ftools button{width:32px;height:32px;border-radius:9px;border:1px solid var(--line);background:#0006;display:grid;place-items:center;cursor:pointer}
+.ftools button:hover{background:#ffffff22}
+.fbot{display:flex;justify-content:space-between;align-items:flex-end}
+.arrow{position:absolute;top:210px;width:40px;height:50px;border-radius:12px;border:1px solid var(--line);background:#0b1d22cc;cursor:pointer;display:grid;place-items:center;z-index:30}
+.arrow:hover{background:#17353b}
+.dots{display:flex;gap:6px;justify-content:center;margin-top:6px}.dots i{width:6px;height:6px;border-radius:50%;background:var(--line)}.dots i.on{background:var(--teal);box-shadow:0 0 8px var(--teal)}
+/* workflows */
+.wf{display:grid;grid-template-columns:1fr 340px;gap:16px}@media(max-width:1000px){.wf{grid-template-columns:1fr}}
+.big{font-size:20px;font-weight:700}.sm{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--mute);font-weight:600}
+.sug{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:8px}
+.sug div{border:1px solid var(--line);background:#ffffff06;border-radius:12px;padding:10px 12px;cursor:pointer}.sug div:hover{background:var(--card2);border-color:#5fd0b955}
+.sug b{display:block;font-size:12px}.sug small{color:var(--mute)}
+.auto{display:flex;gap:14px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px;flex-wrap:wrap}
+.ring{width:40px;height:40px;border-radius:50%;border:2px solid #5fd0b966;display:grid;place-items:center;color:var(--teal)}
+.act{display:flex;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}.act:hover{background:#ffffff05}
+.act i{width:7px;height:7px;border-radius:50%;background:var(--teal);margin-top:7px;flex:none}
+.tabs{display:flex;gap:6px;margin:8px 0}.tabs button{border:1px solid var(--line);background:none;border-radius:7px;padding:2px 9px;font-size:11px;cursor:pointer;color:var(--mute)}.tabs button.on{background:var(--card2);color:var(--ink)}
+/* plan output */
+.mv{display:flex;gap:14px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 0;background:#ffffff05}
+.tag{font-size:10px;font-weight:800;letter-spacing:1px;padding:3px 10px;border-radius:99px;background:var(--card2);flex:none;margin-top:2px}
+.mv small{display:block;color:var(--mute)}.mv .k{font-size:11px;color:var(--mute)}
+.mv .add{margin-left:auto;flex:none}
+.out h4{margin:18px 0 4px;font-size:15px}.out p{margin:3px 0}.out ul{margin:4px 0;padding-left:20px}
+/* drawer & modal */
+.veil{position:fixed;inset:0;background:#0009;z-index:20;display:grid;place-items:center;padding:20px}
+.modal{width:min(720px,100%);max-height:88vh;overflow:auto;background:#0e2227;border:1px solid var(--line);border-radius:18px;padding:22px 26px;box-shadow:0 30px 80px #000a}
+.modal h2{margin:2px 0 10px}.modal .x{float:right}
+.drawer{position:fixed;top:0;right:0;width:min(720px,100%);height:100vh;background:#0c1e23;border-left:1px solid var(--line);box-shadow:-10px 0 40px #0009;display:flex;flex-direction:column;z-index:15}
+.drawer header{display:flex;gap:8px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line)}.drawer header b{flex:1;font-size:16px}
+.drawer .body,.out{overflow:auto}.drawer .body{padding:6px 24px 30px;flex:1}
+.drawer textarea{width:100%;min-height:70vh;border:1px solid var(--line);border-radius:10px;background:#0006;padding:12px;font:13px/1.5 Consolas,monospace;margin-top:14px}
+.body h2,.body h3,.body h4,.body h5{margin:20px 0 6px}.body h3{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:1px}
+.body p{margin:4px 0}.body ul{padding-left:20px;margin:4px 0}.body ul.tl{list-style:none;padding-left:2px}
+.body code,.body pre{background:#0006;border-radius:6px;padding:1px 5px;font-size:12.5px}.body pre{padding:10px;overflow:auto}
+.body blockquote{margin:6px 0;padding-left:12px;border-left:3px solid var(--line);color:var(--mute)}
+.fm{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+.toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);background:var(--teal);color:#04201a;font-weight:600;padding:9px 16px;border-radius:10px;z-index:30}
+.libw{display:grid;grid-template-columns:1fr 380px;gap:18px;align-items:start}@media(max-width:1100px){.libw{grid-template-columns:1fr}}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.lc{position:relative;cursor:pointer;border-radius:14px;padding:8px;border:1px solid transparent;transition:transform .25s,border-color .2s,background .2s}
+.lc:hover{transform:translateY(-4px);background:var(--card)}.lc.on{border-color:#5fd0b988;background:var(--card)}
+.lt{position:relative;height:150px;border-radius:12px;overflow:hidden;background:#0d2328;border:1px solid var(--line)}.lt.big{height:200px}.lt.mini{width:64px;height:44px;flex:none;border-radius:8px}
+.bdg{position:absolute;right:8px;bottom:8px;background:#000a;border-radius:7px;padding:1px 8px;font-size:11px;font-weight:700;z-index:2}
+.lm{display:flex;justify-content:space-between;font-size:11px;color:var(--mute);margin:8px 2px 2px}
+.ltl{font-weight:600;line-height:1.3;margin:0 2px 8px}
+.lc .btn{position:absolute;right:10px;bottom:10px;padding:3px 9px;font-size:13px}
+.side{position:sticky;top:76px}.kr{display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:12px;margin-top:8px;cursor:pointer;background:#ffffff05}.kr:hover{background:var(--card2)}
+.mimic{display:block;color:#0b1e23;overflow:visible}
+.mimic .mb{fill:currentColor;stroke:#5fd0b966;stroke-width:1.5;stroke-linejoin:round}
+.mimic .eye{fill:var(--teal);filter:drop-shadow(0 0 4px var(--teal));transform-box:fill-box;transform-origin:center}
+.mimic .tongue{fill:#e9b47c;opacity:.4}
+.mimic .lid{transform-origin:10px 42px;transform:rotate(-6deg);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+.mimic.logo{width:32px;height:26px;margin-right:8px;vertical-align:-7px;display:inline-block}
+.mimic.hero{width:200px;margin:0 auto 6px}
+.splash .mimic.hero .lid{animation:chomp 3.4s infinite}
+@keyframes chomp{0%,66%,100%{transform:rotate(-6deg)}76%{transform:rotate(-28deg)}90%{transform:rotate(1deg)}}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
+.peek{position:fixed;right:30px;bottom:-40px;width:134px;z-index:7;cursor:pointer;transition:bottom .35s cubic-bezier(.3,1.5,.5,1)}
+.peek .mimic{width:100%}.peek .mimic .eye{animation:blink 5s infinite}
+.peek:hover{bottom:-8px}.peek:hover .lid{transform:rotate(-26deg)}
+@media(max-width:900px){.peek{display:none}}
+.tag2{color:var(--sand);font-size:13px;letter-spacing:.4px;margin-bottom:8px}
+.empty::before{content:"";display:inline-block;width:22px;height:17px;margin-right:8px;vertical-align:-3px;opacity:.7;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 32'%3E%3Cpath d='M3 18h34v11H3zM3 14Q3 3 20 2Q37 3 37 14z' fill='%230b1e23' stroke='%235fd0b9' stroke-width='1.5'/%3E%3Ccircle cx='14' cy='9' r='2.2' fill='%235fd0b9'/%3E%3Ccircle cx='26' cy='9' r='2.2' fill='%235fd0b9'/%3E%3C/svg%3E") no-repeat center/contain}
+/* mimic artwork: files sit next to this HTML file */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:url(mimic-side.png) no-repeat right 3% bottom 4%/min(70vh,720px);mix-blend-mode:screen;opacity:.09;filter:sepia(1) hue-rotate(130deg) saturate(1.3) contrast(1.15)}
+.mi{display:block;mix-blend-mode:screen;user-select:none}
+.mi.hero{width:min(360px,72vw);margin:0 auto 6px;animation:bob 5s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-6px)}}
+.mi.logo{display:inline-block;width:34px;height:34px;margin-right:8px;vertical-align:middle;object-fit:contain}
+.peek .mi{width:100%;filter:drop-shadow(0 0 14px #5fd0b955);transition:transform .35s}
+.peek:hover .mi{transform:scale(1.06) translateY(-4px)}
+.ver{position:fixed;left:16px;bottom:12px;z-index:4;font-size:11px;color:var(--mute);opacity:.75;letter-spacing:.3px;pointer-events:auto;cursor:default}
+.splash{max-width:520px;margin:16vh auto;text-align:center;padding:0 20px}.splash p{color:var(--mute)}
+.hit{padding:9px 0;border-bottom:1px solid var(--line)}.hit small{display:block;color:var(--mute)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LS={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
+const S={root:null,notes:new Map(),view:'home',open:null,edit:false,q:'',tf:'all',modal:null,feed:0,runTab:'all',libTab:'captures',sel:null,later:LS.get('sbq-later',[]),dismiss:LS.get('sbq-dismiss',[]),
+  runs:LS.get('sbq-runs',[]),pins:LS.get('sbq-pins',[]),hidden:LS.get('sbq-hidden',[]),
+  auto:LS.get('sbq-auto',[{id:'a1',key:'plan',time:'08:15',days:'weekdays',on:true,last:''}])};
+const DAILY='50 Daily',PROJ='10 Projects',AREA='20 Areas';
+
+/* ===== folder handle persistence ===== */
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('sb-hub',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const kvGet=async k=>{const d=await idb();return new Promise(r=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})};
+const kvSet=async(k,v)=>{const d=await idb();return new Promise(r=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=r})};
+
+/* ===== vault I/O ===== */
+function parseNote(path,handle,text,mtime){
+  const eol=text.includes('\r\n')?'\r\n':'\n',lines=text.split(/\r?\n/);
+  let fm={},bodyStart=0;
+  if(lines[0]==='---'){const e=lines.indexOf('---',1);if(e>0){for(let i=1;i<e;i++){const m=lines[i].match(/^([\w-]+):\s*(.*)$/);if(m)fm[m[1]]=m[2].replace(/^"(.*)"$/,'$1').trim()}bodyStart=e+1}}
+  const name=path.split('/').pop().replace(/\.md$/,''),folder=path.includes('/')?path.split('/')[0]:'';
+  const tasks=[];let sec='';
+  lines.forEach((l,i)=>{if(/^#{2,}\s/.test(l))sec=l.replace(/^#+\s*/,'');const m=l.match(/^\s*- \[([ xX])\]\s*(.*)$/);if(m&&m[2].trim())tasks.push({path,line:i,done:m[1]!==' ',text:m[2].trim(),sec,note:name,folder})});
+  return{path,handle,text,eol,lines,fm,bodyStart,name,folder,tasks,mtime};
+}
+async function walk(dir,prefix,out){for await(const[name,h]of dir.entries()){
+  if(h.kind==='directory'){if(name.startsWith('.')||name==='node_modules')continue;await walk(h,prefix+name+'/',out)}
+  else if(name.endsWith('.md'))out.push({path:prefix+name,handle:h})}}
+async function loadVault(){const list=[];await walk(S.root,'',list);const m=new Map();
+  await Promise.all(list.map(async({path,handle})=>{const f=await handle.getFile();m.set(path,parseNote(path,handle,await f.text(),f.lastModified))}));S.notes=m}
+async function reloadNote(path){const n=S.notes.get(path);const f=await n.handle.getFile();S.notes.set(path,parseNote(path,n.handle,await f.text(),f.lastModified));return S.notes.get(path)}
+async function writeLines(n,lines){const w=await n.handle.createWritable();await w.write(lines.join(n.eol));await w.close();await reloadNote(n.path)}
+
+/* ===== dates / daily ===== */
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const todayStr=()=>ymd(new Date());
+const longDate=d=>d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+const dailyPath=()=>`${DAILY}/${todayStr()}.md`;
+async function ensureDaily(){
+  const p=dailyPath();if(S.notes.has(p))return S.notes.get(p);
+  const text=`---\ntype: daily\ndate: ${todayStr()}\n---\n# ${longDate(new Date())}\n\n## Top 3 priorities\n- [ ] \n- [ ] \n- [ ] \n\n## Schedule / meetings\n- \n\n## Open tasks across my projects\n\`\`\`query\npath:"10 Projects" line:("- [ ]")\n\`\`\`\n\n## Carried over from yesterday\n- [ ] \n\n## Notes & captures\n- \n\n## Tasks that came up\n- [ ] \n\n## End of day\n- What got done:\n- What carries over:\n- One thing I learned:\n`;
+  const dir=await S.root.getDirectoryHandle(DAILY,{create:true});
+  const fh=await dir.getFileHandle(`${todayStr()}.md`,{create:true});
+  const w=await fh.createWritable();await w.write(text);await w.close();
+  const f=await fh.getFile();S.notes.set(p,parseNote(p,fh,text,f.lastModified));return S.notes.get(p);
+}
+function addToSection(lines,heading,newLine){
+  const h=heading.toLowerCase();let s=lines.findIndex(l=>/^##\s/.test(l)&&l.toLowerCase().includes(h));
+  if(s<0){lines.push('','## '+heading,newLine);return lines}
+  let e=lines.findIndex((l,i)=>i>s&&/^##\s/.test(l));if(e<0)e=lines.length;
+  for(let i=s+1;i<e;i++)if(/^- (\[ \])?\s*$/.test(lines[i])){lines[i]=newLine;return lines}
+  let last=e-1;while(last>s&&!lines[last].trim())last--;lines.splice(last+1,0,newLine);return lines;
+}
+async function capture(kind,text){
+  text=text.trim();if(!text)return;
+  const n=await ensureDaily();const f=await reloadNote(n.path);
+  const map={task:['Tasks that came up',`- [ ] ${text}`],note:['Notes & captures',`- ${text}`],priority:['Top 3 priorities',`- [ ] ${text}`],sched:['Schedule',`- ${text}`]};
+  const[h,line]=map[kind];await writeLines(f,addToSection([...f.lines],h,line));toast("Chest fed. Added to today's daily note");
+}
+async function toggleTask(path,line,text){
+  const n=await reloadNote(path);let i=line;
+  if(!(n.lines[i]||'').includes(text)){i=n.lines.findIndex(l=>/^\s*- \[[ xX]\]/.test(l)&&l.includes(text));if(i<0){toast('File changed — refreshed');return}}
+  const lines=[...n.lines],l=lines[i];lines[i]=/\[ \]/.test(l)?l.replace('[ ]','[x]'):l.replace(/\[[xX]\]/,'[ ]');await writeLines(n,lines);
+}
+
+/* ===== markdown ===== */
+function inline(s){return esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\*([^*]+)\*/g,'<i>$1</i>')
+  .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,(m,t,a)=>`<a class="wl" data-act="open-name" data-name="${t.split('#')[0]}">${a||t}</a>`)}
+function md(n){let h='',ul=false,code=false,buf=[];const close=()=>{if(ul){h+='</ul>';ul=false}};
+  n.lines.forEach((l,i)=>{if(i<n.bodyStart)return;
+    if(l.startsWith('```')){if(code){h+='<pre>'+esc(buf.join('\n'))+'</pre>';buf=[];code=false}else{close();code=true}return}
+    if(code){buf.push(l);return}let m;
+    if(m=l.match(/^(#{1,4})\s+(.*)/)){close();const k=m[1].length+1;h+=`<h${k}>${inline(m[2])}</h${k}>`;return}
+    if(m=l.match(/^\s*- \[([ xX])\]\s*(.*)/)){if(!ul){h+='<ul class="tl">';ul=true}
+      h+=m[2].trim()?`<li><label class="task ${m[1]!==' '?'done':''}"><input type="checkbox" ${m[1]!==' '?'checked':''} data-act="toggle" data-path="${esc(n.path)}" data-line="${i}" data-text="${esc(m[2].trim())}"><span>${inline(m[2])}</span></label></li>`:'';return}
+    if(m=l.match(/^\s*[-*]\s+(.*)/)){if(!ul){h+='<ul>';ul=true}h+=`<li>${inline(m[1])}</li>`;return}
+    if(/^---+$/.test(l)){close();h+='<hr>';return}
+    if(m=l.match(/^>\s?(.*)/)){close();h+=`<blockquote>${inline(m[1])}</blockquote>`;return}
+    close();if(l.trim())h+=`<p>${inline(l)}</p>`});close();return h}
+
+/* ===== queries ===== */
+const all=()=>[...S.notes.values()];
+const byType=t=>all().filter(n=>n.fm.type===t);
+const clean=s=>(s||'').replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,(m,a,b)=>b||a);
+function sectionLines(n,heading){if(!n)return[];const h=heading.toLowerCase();
+  const s=n.lines.findIndex(l=>/^##\s/.test(l)&&l.toLowerCase().includes(h));if(s<0)return[];
+  let e=n.lines.findIndex((l,i)=>i>s&&/^##\s/.test(l));if(e<0)e=n.lines.length;
+  return n.lines.slice(s+1,e).filter(l=>l.trim()&&!/^- (\[ \])?\s*$/.test(l))}
+const daily=()=>S.notes.get(dailyPath());
+const activeProjects=()=>byType('project').filter(p=>(p.fm.status||'active')==='active');
+const priorities=()=>(daily()?.tasks||[]).filter(t=>!t.done&&t.sec.toLowerCase().includes('top 3'));
+const openTasks=()=>all().filter(n=>n.folder===PROJ||n.folder===AREA||n.path===dailyPath()).flatMap(n=>n.tasks).filter(t=>!t.done);
+const taskRow=t=>`<label class="task ${t.done?'done':''}"><input type="checkbox" ${t.done?'checked':''} data-act="toggle" data-path="${esc(t.path)}" data-line="${t.line}" data-text="${esc(t.text)}"><span>${inline(t.text)}</span></label>`;
+const noteLink=n=>`<a class="wl" data-act="open" data-path="${esc(n.path)}">${esc(n.name)}</a>`;
+const stat=n=>{const t=n.tasks,d=t.filter(x=>x.done).length;return{d,t:t.length,pct:t.length?Math.round(d/t.length*100):0}};
+function needs(){
+  const it=[];const p=priorities();
+  if(!daily()||(!p.length&&!(daily().tasks.some(t=>t.sec.toLowerCase().includes('top 3')&&t.done))))it.push({kind:'Priority',text:"Set today's top priorities",path:dailyPath()});
+  p.forEach(t=>it.push({kind:'Priority',text:t.text,path:t.path}));
+  activeProjects().forEach(pr=>{
+    if(!pr.fm.target)it.push({kind:'Decision',text:`Set a target date for ${pr.name}`,path:pr.path});
+    if(!pr.tasks.some(t=>!t.done))it.push({kind:'Next action',text:`Define a next action for ${pr.name}`,path:pr.path})});
+  return it;
+}
+
+/* ===== art (generative layered landscape) ===== */
+function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function rng(seed){return()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
+function art(seed){
+  const r=rng(hash(seed)),hue=165+Math.floor(r()*50),sand=r()>.5;
+  let out=`<svg class="layer" style="--d:0.4" viewBox="0 0 1000 500" preserveAspectRatio="none"><defs><linearGradient id="g${hash(seed)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(${hue},45%,12%)"/><stop offset="1" stop-color="hsl(${hue+10},40%,22%)"/></linearGradient><radialGradient id="s${hash(seed)}"><stop offset="0" stop-color="#ffe9c9" stop-opacity=".9"/><stop offset="1" stop-color="#ffe9c9" stop-opacity="0"/></radialGradient></defs><rect width="1000" height="500" fill="url(#g${hash(seed)})"/><circle cx="${600+r()*300}" cy="${120+r()*80}" r="${70+r()*50}" fill="url(#s${hash(seed)})"/></svg>`;
+  for(let k=0;k<3;k++){let cx=200+r()*700,cy=90+r()*140;out+=`<svg class="layer" style="--d:${0.8+k*.3}" viewBox="0 0 1000 500" preserveAspectRatio="none">`;
+    for(let c=0;c<4;c++){out+=`<circle cx="${cx+c*38*(r()+.5)}" cy="${cy+(r()-.5)*40}" r="${20+r()*34}" fill="hsl(${hue},${20+k*5}%,${72+r()*14}%)" opacity="${.5+r()*.4}"/>`}out+='</svg>'}
+  const n=5;for(let l=0;l<n;l++){
+    const y0=230+l*52,amp=40+r()*50;let d=`M0,500 L0,${y0}`;
+    for(let x=0;x<=1000;x+=125)d+=` Q${x+62},${y0-amp*(r()*2-.6)} ${x+125},${y0+(r()-.5)*40}`;d+=' L1000,500Z';
+    const light=14+l*7,sat=sand&&l===n-1?35:30;
+    out+=`<svg class="layer" style="--d:${1.4+l*.6}" viewBox="0 0 1000 500" preserveAspectRatio="none"><path d="${d}" fill="hsl(${hue+l*4},${sat}%,${light}%)"/>${l===n-2?`<path d="M0,500 L0,${y0+30} Q500,${y0-20} 1000,${y0+60} L1000,500Z" fill="hsl(34,45%,${38+l}%)" opacity=".25"/>`:''}</svg>`;}
+  return out;
+}
+
+/* ===== the mimic (mascot) ===== */
+function mimicInner(){
+  const up='l6 12 6-12'.repeat(8),dn='l6-12 6 12'.repeat(8);
+  return`<path class="mb" d="M8 54h104v36a7 7 0 0 1-7 7H15a7 7 0 0 1-7-7z"/><path class="mb" d="M12 54${dn}z"/><path class="tongue" d="M46 54Q60 26 74 54z"/><g class="lid"><path class="mb" d="M8 42Q8 8 60 6Q112 8 112 42z"/><path class="mb" d="M12 42${up}z"/><ellipse class="eye" cx="40" cy="24" rx="6" ry="5"/><ellipse class="eye" cx="80" cy="24" rx="6" ry="5"/></g>`;
+}
+function mimicSvg(cls=''){return`<svg class="mimic ${cls}" viewBox="-4 -2 128 102" aria-hidden="true">${mimicInner()}</svg>`}
+const MIMG={hero:'mimic-hero.png',logo:'mimic-side.png',big:'mimic-hero.png'};
+function mimic(cls=''){const svg=mimicSvg(cls),src=MIMG[cls];return src?`<img class="mi ${cls}" src="${src}" alt="" data-fb="${esc(svg)}" onerror="this.outerHTML=this.dataset.fb">`:svg}
+function lurker(r){return`<svg class="layer" style="--d:2.4" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid slice"><g class="mimic" style="color:#06151a" transform="translate(${Math.floor(120+r()*720)},335) scale(1.2)">${mimicInner()}</g></svg>`}
+const QUIPS=['Nothing to see here. Just a regular notes folder.','*chomp* … that was a task. Don\'t worry about it.','I am not a mimic. I am a chest. Please put your hand in.','Achievement unlocked: Poked the Mimic.','Your tasks taste organized.','Floor 1 cleared. Probably.','Careful. Some of the art in here is looking back.'];
+function peek(){return`<div class="peek" data-act="poke" title="…">${mimic('big')}</div>`}
+
+/* ===== icons ===== */
+const P={
+ grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+ home:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+ tasks:'<path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6h9M11 12h9M11 18h9"/>',
+ projects:'<path d="M3 3v18h18M7 15l4-5 3 3 5-7"/>',
+ notes:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/>',
+ daily:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+ areas:'<path d="M3 6a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+ workflows:'<path d="M5 4v16M10 5l10 7-10 7z"/>',
+ spark:'<path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/>',
+ pin:'<path d="M12 17v5M8 3h8l-1 7 3 3H6l3-3z"/>',
+ hide:'<path d="M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c6 0 9 6 9 6a15 15 0 0 1-3 3.6M6.5 7.5A15 15 0 0 0 3 12s3 6 9 6a9 9 0 0 0 3.4-.7"/>',
+ reset:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>',
+ lib:'<path d="M4 4v16M9 4v16M14 6.5l5 13.5M14 6.5l1.5-.5"/>',left:'<path d="M15 5l-7 7 7 7"/>',right:'<path d="M9 5l7 7-7 7"/>',
+ play:'<path d="M8 5l11 7-11 7z"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/>',
+ x:'<path d="M6 6l12 12M18 6L6 18"/>',sliders:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+ arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',refresh:'<path d="M20 11a8 8 0 0 0-14-4M4 4v4h4M4 13a8 8 0 0 0 14 4M20 20v-4h-4"/>',mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'
+};
+const ic=(k,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24">${P[k]}</svg>`;
+
+/* ===== workflow actions (run locally against the vault) ===== */
+const sec=(h,b)=>`<h4>${h}</h4>${b}`;
+const mvRow=(tag,text,sub,extra='')=>`<div class="mv"><span class="tag">${tag}</span><div><b>${text}</b>${sub?`<small>${sub}</small>`:''}</div>${extra}</div>`;
+const ACTIONS={
+ plan:{name:'Plan the day',desc:'Surface the three highest-leverage commitments.',fn(focus=''){
+   const words=focus.toLowerCase().split(/\W+/).filter(w=>w.length>2),score=t=>words.reduce((s,w)=>s+(t.toLowerCase().includes(w)?1:0),0);
+   const d=daily(),pri=priorities(),sched=sectionLines(d,'Schedule');
+   const cands=[];
+   (d?d.tasks.filter(t=>!t.done&&t.sec.toLowerCase().includes('came up')):[]).forEach(t=>cands.push({k:'Open task',text:t.text,sub:`Captured today`,s:score(t.text)}));
+   activeProjects().forEach(p=>{const t=p.tasks.find(x=>!x.done);if(t)cands.push({k:'Project task',text:t.text,sub:`${esc(p.name)} · status: ${esc(p.fm.status||'active')}`,s:score(t.text+p.name)})});
+   needs().filter(n=>n.kind==='Decision').forEach(n=>cands.push({k:'Decision',text:n.text,sub:'Project is missing a target date',s:score(n.text)}));
+   cands.sort((a,b)=>b.s-a.s);
+   const pool=[...pri.map(t=>({k:'Priority',text:t.text,sub:'Already on today\'s list'})),...cands];
+   const now=pool[0],next=pool[1];
+   let h=`<p style="color:var(--mute)">Planning draft for ${esc(longDate(new Date()))}${focus?` · focus: <i>${esc(focus)}</i>`:''}</p>`;
+   h+=sec('Schedule',sched.length?sched.map(l=>`<p>${inline(l.replace(/^[-*]\s*/,''))}</p>`).join(''):'<p class="empty">Nothing scheduled in the daily note.</p>');
+   h+=sec('Your three',(now?mvRow('NOW',inline(now.text),now.sub):'')+(next?mvRow('NEXT',inline(next.text),next.sub):'')||'<p class="empty">Nothing to plan yet. Add tasks or priorities first.</p>');
+   const sug=pool.slice(2,9);
+   h+=sec('Suggested next moves <small style="color:var(--mute);font-weight:400">From your tasks and projects</small>',sug.map(c=>`<div class="mv"><div><span class="k">${esc(c.k)}</span><br><b>${inline(c.text)}</b><small>${c.sub}</small></div><button class="btn add" data-act="addplan" data-text="${esc(c.text)}">Add to plan</button></div>`).join('')||'<p class="empty">No further suggestions.</p>');
+   return{title:'Plan the day',html:h}}},
+ review:{name:'Weekly review',desc:'What got done, what stalled, what needs a decision.',fn(){
+   const cut=Date.now()-7*864e5,days=all().filter(n=>n.folder===DAILY&&n.fm.type==='daily'&&n.mtime>=cut-864e5).sort((a,b)=>b.name.localeCompare(a.name));
+   const done=days.flatMap(d=>d.tasks.filter(t=>t.done)),got=days.flatMap(d=>d.lines.filter(l=>/^- What got done:/i.test(l)).map(l=>l.replace(/^- What got done:\s*/i,'')).filter(Boolean));
+   const doneProj=all().filter(n=>n.folder===PROJ).flatMap(n=>n.tasks.filter(t=>t.done));
+   const stale=activeProjects().filter(p=>p.mtime<cut);
+   let h=sec('Momentum',`<p>${days.length} daily note(s) this week · ${done.length} daily task(s) done · ${doneProj.length} project task(s) done overall.</p>`);
+   h+=sec('Logged as done',got.length?'<ul>'+got.map(g=>`<li>${inline(g)}</li>`).join('')+'</ul>':'<p class="empty">Nothing logged in “End of day”.</p>');
+   h+=sec('Stalled (no edits in 7 days)',stale.length?'<ul>'+stale.map(p=>`<li>${noteLink(p)}</li>`).join('')+'</ul>':'<p>None — every active project moved this week.</p>');
+   h+=sec('Needs a decision',needs().filter(n=>n.kind!=='Priority').map(n=>`<p>• ${esc(n.text)}</p>`).join('')||'<p>Nothing pending.</p>');
+   return{title:'Weekly review',html:h}}},
+ health:{name:'Project health check',desc:'Flag projects with no target, no next action, or no movement.',fn(){
+   const cut=Date.now()-7*864e5;
+   const rows=activeProjects().map(p=>{const f=[];if(!p.fm.target)f.push('no target date');if(!p.tasks.some(t=>!t.done))f.push('no open next action');if(p.mtime<cut)f.push('untouched 7+ days');if(!p.fm.area)f.push('no area');return{p,f}});
+   const bad=rows.filter(r=>r.f.length);
+   let h=`<p>${rows.length} active project(s) · ${bad.length} need attention.</p>`;
+   h+=rows.map(({p,f})=>mvRow(f.length?'FLAG':'OK',noteLink(p),f.length?esc(f.join(' · ')):'Healthy')).join('');
+   return{title:'Project health check',html:h}}},
+ vault:{name:'Check workspace sources',desc:'Vault links, empty notes, missing metadata.',fn(){
+   const notes=all().filter(n=>n.folder!=='Templates'),names=new Set(all().map(n=>n.name.toLowerCase())),broken={};
+   notes.forEach(n=>{for(const m of n.text.matchAll(/\[\[([^\]|#]+)/g)){const t=m[1].trim();if(!names.has(t.toLowerCase()))(broken[t]??=new Set()).add(n.name)}});
+   const noType=notes.filter(n=>!n.fm.type&&!/^About /.test(n.name));
+   const byF={};all().forEach(n=>byF[n.folder||'(root)']=(byF[n.folder||'(root)']||0)+1);
+   let h=sec('Connected',`<p>${all().length} notes: ${Object.entries(byF).map(([k,v])=>`${esc(k)} (${v})`).join(' · ')}</p>`);
+   h+=sec('Broken links',Object.keys(broken).length?'<ul>'+Object.entries(broken).map(([k,v])=>`<li><b>${esc(k)}</b> — linked from ${[...v].map(esc).join(', ')}</li>`).join('')+'</ul>':'<p>None.</p>');
+   h+=sec('Notes without a type property',noType.length?'<ul>'+noType.map(n=>`<li>${noteLink(n)}</li>`).join('')+'</ul>':'<p>None.</p>');
+   return{title:'Check workspace sources',html:h}}}
+};
+function runAction(key,opt={}){
+  const t0=performance.now(),o=ACTIONS[key].fn(opt.focus||'');
+  const rec={id:String(Date.now()),key,title:o.title,ts:Date.now(),ms:Math.round(performance.now()-t0),html:o.html,trigger:opt.trigger||'manual'};
+  S.runs.unshift(rec);S.runs=S.runs.slice(0,25);LS.set('sbq-runs',S.runs);return rec;
+}
+function showRun(rec){S.modal={kicker:`Run · ${rec.trigger==='schedule'?'Scheduled':'Workflows'} · ${new Date(rec.ts).toLocaleString()}`,title:rec.title,html:`<div class="out">${rec.html}</div>`}}
+function buildPrompt(ask){
+  const ps=activeProjects().map(p=>{const t=p.tasks.find(x=>!x.done);return`- ${p.name} (${p.fm.status||'active'}${p.fm.target?', target '+p.fm.target:''})${t?' — next: '+t.text:''}`}).join('\n');
+  const ts=openTasks().slice(0,25).map(t=>`- [${t.note}] ${t.text}`).join('\n');
+  return`You are my planning assistant. Task: ${ask}\n\nToday: ${longDate(new Date())}\n\nActive projects:\n${ps||'(none)'}\n\nOpen tasks:\n${ts||'(none)'}\n\nRespond with a concise, prioritized answer.`;
+}
+function matchAction(t){const s=t.toLowerCase();
+  if(/plan|today|my day|prioriti/.test(s))return'plan';if(/week|review|recap/.test(s))return'review';
+  if(/project|health|stall/.test(s))return'health';if(/vault|link|source|check|audit/.test(s))return'vault';return null}
+function nextRun(a){const now=new Date(),[h,m]=a.time.split(':').map(Number);let d=new Date(now);d.setHours(h,m,0,0);
+  const ok=x=>a.days==='daily'||(x.getDay()%6!==0);if(d<=now||a.last===todayStr())d.setDate(d.getDate()+1);while(!ok(d))d.setDate(d.getDate()+1);
+  const t=ymd(d)===todayStr()?'today':ymd(d)===ymd(new Date(Date.now()+864e5))?'tomorrow':d.toLocaleDateString('en-US',{weekday:'short'});return`Next ${a.time} ${t}`}
+function tick(){
+  if(!S.root||!S.notes.size)return;const now=new Date(),hm=pad(now.getHours())+':'+pad(now.getMinutes());let ran=false;
+  S.auto.forEach(a=>{if(!a.on||a.last===todayStr())return;if(a.days==='weekdays'&&(now.getDay()===0||now.getDay()===6))return;
+    if(a.time<=hm){a.last=todayStr();const r=runAction(a.key,{trigger:'schedule'});ran=true;toast(`Scheduled run ready: ${r.title}`)}});
+  if(ran){LS.set('sbq-auto',S.auto);if(S.view==='workflows')render()}
+}
+
+/* ===== widgets ===== */
+function wCapture(){return`<div class="w c12"><h3>Quick capture → today's daily note</h3><form class="cap" data-act="capture"><select name="k"><option value="task">Task</option><option value="note">Note</option><option value="priority">Priority</option><option value="sched">Schedule item</option></select><input name="t" placeholder="Type and press Enter…" autocomplete="off"><button class="btn pri">Add</button></form></div>`}
+function wPriorities(){const d=daily(),ts=d?d.tasks.filter(t=>t.sec.toLowerCase().includes('top 3')):[];
+  return`<div class="w c6"><h3>Top 3 priorities <span>${d?'':'no daily note yet'}</span></h3>${ts.length?ts.map(taskRow).join(''):'<div class="empty">None set for today.</div>'}</div>`}
+function wSchedule(){const ls=sectionLines(daily(),'Schedule');return`<div class="w c6"><h3>Today's schedule</h3>${ls.length?ls.map(l=>`<div class="row"><span>${inline(l.replace(/^[-*]\s*/,''))}</span></div>`).join(''):'<div class="empty">Nothing scheduled.</div>'}</div>`}
+function wNext(){const ts=openTasks().filter(t=>t.folder===PROJ).slice(0,10);return`<div class="w c6"><h3>Next actions across projects</h3>${ts.map(t=>`<div>${taskRow(t)}<div class="grp" style="margin:-4px 0 4px 26px;font-weight:400">${esc(t.note)}</div></div>`).join('')||'<div class="empty">No open project tasks.</div>'}</div>`}
+function projCard(n){const s=stat(n),next=n.tasks.find(t=>!t.done);
+  return`<div class="proj"><a class="t" data-act="open" data-path="${esc(n.path)}">${esc(n.name)}</a><div class="m"><span class="pill ${esc((n.fm.status||'').replace(/\s+/g,'-'))}">${esc(n.fm.status||'—')}</span>${n.fm.area?`<span>${inline(n.fm.area)}</span>`:''}${n.fm.target?`<span>Target ${esc(n.fm.target)}</span>`:''}<span>${s.d}/${s.t} done</span></div><div class="bar2"><i style="width:${s.pct}%"></i></div>${next?`<div class="m">Next: ${inline(next.text)}</div>`:''}</div>`}
+function wProjects(){return`<div class="w c6"><h3>Active projects <span class="lnk" data-act="nav" data-v="projects">View all</span></h3>${activeProjects().map(projCard).join('')||'<div class="empty">No active projects.</div>'}</div>`}
+function wRecent(){const r=all().filter(n=>n.folder!=='Templates').sort((a,b)=>b.mtime-a.mtime).slice(0,7);return`<div class="w c6"><h3>Recently edited</h3>${r.map(n=>`<div class="row"><span>${noteLink(n)}</span><small>${new Date(n.mtime).toLocaleDateString()}</small></div>`).join('')}</div>`}
+
+/* ===== views ===== */
+function feedItems(){
+  const it=[];
+  priorities().forEach(t=>it.push({id:'pri:'+t.text,kicker:'Priority',tag:'Today',title:t.text,sub:"One of today's top priorities. Open the daily note to work it.",path:t.path}));
+  sectionLines(daily(),'Schedule').forEach(l=>{const x=clean(l.replace(/^[-*]\s*/,''));it.push({id:'sch:'+x,kicker:'Schedule',tag:'Today',title:x,sub:'On your calendar today.',path:dailyPath()})});
+  activeProjects().forEach(p=>{const t=p.tasks.find(x=>!x.done);it.push({id:'proj:'+p.path,kicker:'Project',tag:clean(p.fm.area)||'Your workspace',title:p.name,sub:t?'Next: '+clean(t.text):'No next action defined yet.',path:p.path})});
+  needs().filter(n=>n.kind!=='Priority').forEach(n=>it.push({id:'need:'+n.text,kicker:n.kind,tag:'Needs you',title:n.text,sub:'Open the record to resolve it.',path:n.path}));
+  const vis=it.filter(i=>!S.hidden.includes(i.id)).sort((a,b)=>S.pins.includes(b.id)-S.pins.includes(a.id));
+  return vis.length?vis:[{id:'empty',kicker:'All clear',tag:'Nothing pending',title:'Your feed is clear',sub:'Add a priority or project task to see it here.',path:dailyPath()}];
+}
+function vHome(){
+  const items=feedItems();S.feed=Math.min(S.feed,items.length-1);
+  const slots=items.map((it,i)=>`<div class="slot" data-i="${i}"><div class="tilt" data-act="tilt">${art(it.id)}<div class="glare"></div><div class="fcon"><div class="kick">The Mimic / Feed</div><div><div class="ftag">${esc(it.kicker)} · ${esc(it.tag)}</div><h2 class="fh">${esc(clean(it.title))}</h2><div class="fs">${esc(it.sub)}</div></div><div class="fbot"><div class="ftools"><button title="Pin" data-act="pin" data-id="${esc(it.id)}">${ic('pin','s')}</button><button title="Hide" data-act="hideitem" data-id="${esc(it.id)}">${ic('hide','s')}</button><button title="Restore hidden" data-act="unhide">${ic('reset','s')}</button></div><button class="btn pri" data-act="open" data-path="${esc(it.path)}">Open record ${ic('arrow','s')}</button></div></div></div></div>`).join('');
+  return`<div class="stage" id="stage">${slots}<button class="arrow" style="left:6px" data-act="feednav" data-d="-1">${ic('left')}</button><button class="arrow" style="right:6px" data-act="feednav" data-d="1">${ic('right')}</button></div><div class="dots" id="dots">${items.map((_,i)=>`<i data-i="${i}"></i>`).join('')}</div>`;
+}
+function layoutFeed(){
+  const slots=document.querySelectorAll('.slot');if(!slots.length)return;
+  const N=slots.length;slots.forEach(s=>{let o=+s.dataset.i-S.feed;if(o>N/2)o-=N;if(o<-N/2)o+=N;const a=Math.abs(o);
+    s.style.transform=`translateX(calc(-50% + ${o*86}%)) scale(${a?0.8:1})`;s.style.opacity=a>1?0:a?.55:1;s.style.filter=a?'brightness(.6)':'none';
+    s.style.pointerEvents=a>1?'none':'auto';s.style.zIndex=10-a});
+  document.querySelectorAll('#dots i').forEach(d=>d.classList.toggle('on',+d.dataset.i===S.feed));
+}
+function vOverview(){return`<div class="vh"><h2>${new Date().getHours()<12?'Good morning':new Date().getHours()<18?'Good afternoon':'Good evening'}</h2></div><div class="grid">${wCapture()}${wPriorities()}${wSchedule()}${wNext()}${wProjects()}${wRecent()}</div>`}
+function vProjects(){const g={};byType('project').forEach(p=>(g[p.fm.status||'unspecified']??=[]).push(p));
+  return`<div class="vh"><h2>Projects</h2></div><div class="cols">${Object.keys(g).map(k=>`<div class="w"><h3>${esc(k)} <span>${g[k].length}</span></h3>${g[k].map(projCard).join('')}</div>`).join('')||'<div class="empty">No project notes found.</div>'}</div>`}
+function vTasks(){let ts=openTasks();if(S.tf==='projects')ts=ts.filter(t=>t.folder===PROJ);if(S.tf==='daily')ts=ts.filter(t=>t.folder===DAILY);
+  const g={};ts.forEach(t=>(g[t.note]??=[]).push(t));const tab=(k,l)=>`<button class="btn ${S.tf===k?'pri':''}" data-act="tf" data-v="${k}">${l}</button>`;
+  return`<div class="vh"><h2>Tasks <small style="color:var(--mute);font-weight:400">${ts.length} open</small></h2>${tab('all','All')}${tab('projects','Projects')}${tab('daily','Today')}</div><div class="w">${Object.keys(g).map(k=>`<div class="grp">${esc(k)}</div>${g[k].map(taskRow).join('')}`).join('')||'<div class="empty">All clear.</div>'}</div>`}
+function vDaily(){const ds=all().filter(n=>n.folder===DAILY&&n.fm.type==='daily').sort((a,b)=>b.name.localeCompare(a.name));
+  return`<div class="vh"><h2>Daily notes</h2><button class="btn pri" data-act="mkdaily">Create / open today</button></div><div class="w">${ds.map(n=>{const s=stat(n);return`<div class="row"><span>${noteLink(n)}</span><small>${s.d}/${s.t} tasks</small></div>`}).join('')||'<div class="empty">No daily notes yet.</div>'}</div>`}
+function vAreas(){return`<div class="vh"><h2>Areas</h2></div><div class="cols">${byType('area').map(a=>{const r=sectionLines(a,'Responsibility')[0]||'',ap=sectionLines(a,'Active projects');
+  return`<div class="w"><h3>${noteLink(a)}</h3><p style="margin:0 0 8px">${esc(r)}</p>${ap.map(l=>`<div class="row"><span>${inline(l.replace(/^[-*]\s*/,''))}</span></div>`).join('')}</div>`}).join('')||'<div class="empty">No areas.</div>'}</div>`}
+function vNotes(){
+  const q=S.q.toLowerCase().trim(),box=`<input class="in" id="q" placeholder="Search the vault…" value="${esc(S.q)}" style="width:300px">`;
+  if(q){const hits=all().map(n=>{const i=n.text.toLowerCase().indexOf(q),t=n.name.toLowerCase().includes(q);return(i>=0||t)?{n,i,t}:null}).filter(Boolean).sort((a,b)=>b.t-a.t);
+    return`<div class="vh"><h2>Notes</h2>${box}</div><div class="w">${hits.map(({n,i})=>`<div class="hit">${noteLink(n)}<small>${esc(n.path)}${i>=0?' — …'+esc(n.text.slice(Math.max(0,i-40),i+80).replace(/\s+/g,' '))+'…':''}</small></div>`).join('')||'<div class="empty">No matches.</div>'}</div>`}
+  const g={};all().forEach(n=>(g[n.folder||'(root)']??=[]).push(n));
+  return`<div class="vh"><h2>Notes</h2>${box}</div><div class="cols">${Object.keys(g).sort().map(k=>`<div class="w"><h3>${esc(k)} <span>${g[k].length}</span></h3>${g[k].sort((a,b)=>a.name.localeCompare(b.name)).map(n=>`<div class="row"><span>${noteLink(n)}</span></div>`).join('')}</div>`).join('')}</div>`}
+function vWorkflows(){
+  const runs=S.runs.filter(r=>S.runTab==='all'||r.trigger===S.runTab);
+  const chip=k=>{const a=ACTIONS[k],sub={plan:`${openTasks().length} open tasks`,review:`${all().filter(n=>n.folder===DAILY).length} daily notes`,health:`${activeProjects().length} active projects`,vault:'Vault is connected'}[k];return`<div data-act="runkey" data-k="${k}"><b>${a.name}</b><small>${sub}</small></div>`};
+  return`<div class="vh"><button class="btn" data-act="refresh">${ic('cal','s')} Refresh vault</button><button class="btn" data-act="planmodal">${ic('notes','s')} Plan the day</button><button class="btn" data-act="runkey" data-k="vault">${ic('grid','s')} Check workspace sources</button></div>
+  <div class="wf"><div class="w"><div class="sm">Automations</div><div class="big">${S.auto.filter(a=>a.on).length} active <small style="float:right;font-size:11px;color:var(--mute);font-weight:400">Runs while The Mimic is awake</small></div>
+  <div style="margin-top:18px;font-size:17px;font-weight:600">${ic('play','s')} What should The Mimic take off your plate?</div>
+  <p style="color:var(--mute);margin:6px 0 10px;max-width:560px">Describe the chore in one sentence. Known chores run instantly against your vault; anything else becomes a ready-to-paste prompt for Copilot or Claude, pre-loaded with your projects and tasks.</p>
+  <form data-act="nlrun" style="position:relative"><textarea class="in" name="t" placeholder="Describe the work you want off your plate…"></textarea><button class="btn pri sq" style="position:absolute;right:10px;bottom:10px">${ic('arrow','s')}</button></form>
+  <div class="sm" style="margin-top:16px">Suggested from your workspace</div><div class="sug">${['plan','review','health','vault'].map(chip).join('')}</div>
+  <div style="margin-top:18px">${S.auto.map(a=>`<div class="auto"><div class="ring">${ic('play','s')}</div><div style="flex:1;min-width:160px"><b>${ACTIONS[a.key].name}</b><div style="color:var(--mute);font-size:12px">${ACTIONS[a.key].desc}</div></div><input type="time" class="in" value="${a.time}" data-act="atime" data-id="${a.id}"><select class="in" data-act="adays" data-id="${a.id}"><option value="weekdays" ${a.days==='weekdays'?'selected':''}>weekdays</option><option value="daily" ${a.days==='daily'?'selected':''}>daily</option></select><span style="font-size:11px;color:var(--mute)">${a.on?nextRun(a):'Paused'}</span><button class="btn sq" title="Pause / resume" data-act="atoggle" data-id="${a.id}">${ic('sliders','s')}</button><button class="btn sq" title="Run now" data-act="runkey" data-k="${a.key}">${ic('play','s')}</button><button class="btn sq" title="Remove" data-act="adel" data-id="${a.id}">${ic('x','s')}</button></div>`).join('')}
+  <form class="cap" data-act="aadd" style="margin-top:12px"><select class="in" name="k">${Object.keys(ACTIONS).map(k=>`<option value="${k}">${ACTIONS[k].name}</option>`).join('')}</select><input class="in" type="time" name="time" value="08:15" style="flex:none;min-width:0"><button class="btn">Schedule</button></form></div></div>
+  <div class="w"><div class="sm">Activity</div><div class="tabs">${['all','manual','schedule'].map(t=>`<button class="${S.runTab===t?'on':''}" data-act="rtab" data-v="${t}">${t[0].toUpperCase()+t.slice(1)} ${t==='all'?S.runs.length:S.runs.filter(r=>r.trigger===t).length}</button>`).join('')}</div>
+  ${runs.map(r=>`<div class="act" data-act="showrun" data-id="${r.id}"><i></i><div style="flex:1"><b>${esc(r.title)}</b><div style="font-size:11px;color:var(--mute)">${new Date(r.ts).toLocaleString()} · ${r.trigger}<br>${r.ms}ms · Open output</div></div>${ic('arrow','s')}</div>`).join('')||'<div class="empty" style="padding:14px 0">No runs yet.</div>'}
+  ${S.runs.length?`<div style="text-align:center;margin-top:10px"><span class="lnk" data-act="clearruns">Clear history</span></div>`:''}</div></div>`;
+}
+/* ===== Library: tabbed card browser with "For later" panel ===== */
+function libAll(){
+  const noteItem=(n,meta)=>({id:n.path,title:n.name,source:n.fm.type||n.folder||'note',date:ymd(new Date(n.mtime)),path:n.path,meta,desc:(n.lines.slice(n.bodyStart).find(l=>l.trim()&&!/^#|^- \[|^```/.test(l))||'').replace(/^[-*]\s*/,'')});
+  const caps=[];
+  all().filter(n=>n.folder===DAILY).forEach(n=>[...sectionLines(n,'Notes & captures'),...sectionLines(n,'Tasks that came up')].forEach(l=>{
+    const x=clean(l.replace(/^[-*]\s*(\[[ xX]\]\s*)?/,'')).trim();if(x)caps.push({id:n.path+'#'+x,title:x,source:'Daily',date:n.name,path:n.path,meta:/\[[ xX]\]/.test(l)?'Task':'Note',desc:`Captured in daily note ${n.name}.`})}));
+  caps.sort((a,b)=>b.date.localeCompare(a.date));
+  const people=all().filter(n=>n.fm.type==='person'||/people|person/i.test(n.folder)).map(n=>noteItem(n,n.fm.org||n.fm.role||'Person'));
+  const work=[...byType('project').map(n=>noteItem(n,`${n.fm.status||'project'} · ${stat(n).d}/${stat(n).t} done`)),...byType('area').map(n=>noteItem(n,'Area'))];
+  const res=all().filter(n=>(n.fm.type==='resource'||/resource/i.test(n.folder))&&!/^About /.test(n.name)).map(n=>noteItem(n,n.fm.source||'Resource'));
+  const f=a=>a.filter(i=>!S.dismiss.includes(i.id));
+  return{captures:f(caps),people:f(people),work:f(work),resources:f(res)};
+}
+function vLibrary(){
+  const L=libAll(),tabs=[['captures','Captures','notes'],['people','People','areas'],['work','My work','projects'],['resources','Resources','lib']];
+  const q=S.q.toLowerCase().trim();
+  const items=L[S.libTab].filter(i=>!q||(i.title+' '+i.source+' '+i.meta).toLowerCase().includes(q));
+  const all_=Object.values(L).flat(),sel=all_.find(i=>i.id===S.sel)||S.later.map(id=>all_.find(i=>i.id===id)).find(Boolean)||items[0];
+  const kept=id=>S.later.includes(id);
+  const card=i=>`<div class="lc ${sel&&sel.id===i.id?'on':''}" data-act="libsel" data-id="${esc(i.id)}"><div class="lt">${art(i.id)}<span class="bdg">${esc(i.meta)}</span></div><div class="lm"><span>${esc(i.source)}</span><span>${esc(i.date)}</span></div><div class="ltl">${esc(i.title)}</div><button class="btn sq" data-act="keep" data-id="${esc(i.id)}" title="${kept(i.id)?'Remove from later':'Keep for later'}">${kept(i.id)?'✓':'+'}</button></div>`;
+  const keptItems=S.later.map(id=>all_.find(i=>i.id===id)).filter(Boolean);
+  const side=`<div class="w side"><h3>For later · ${keptItems.length}</h3>${sel?`<div class="lt big">${art(sel.id)}<span class="bdg">${esc(sel.meta)}</span></div><div class="ltl" style="font-size:18px;margin:12px 0 4px">${esc(sel.title)}</div><p style="color:var(--mute);margin:0 0 12px">${esc(sel.desc||'')||'Open the record to see the full note.'}</p><div class="mv" style="margin:0 0 12px"><div><b>${esc(sel.source)}</b><small>Updated ${esc(sel.date)} · ${esc(sel.path)}</small></div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn pri" data-act="keep" data-id="${esc(sel.id)}">${kept(sel.id)?'Kept ✓':'Keep for later'}</button><button class="btn" data-act="dismiss" data-id="${esc(sel.id)}">Dismiss</button><a class="lnk" data-act="open" data-path="${esc(sel.path)}">Open original ↗</a></div>`:'<div class="empty">Nothing selected.</div>'}${keptItems.length?`<div class="grp" style="margin-top:20px">Kept</div>${keptItems.map(i=>`<div class="kr" data-act="libsel" data-id="${esc(i.id)}"><div class="lt mini">${art(i.id)}</div><div style="flex:1"><b>${esc(i.title)}</b><div style="font-size:12px;color:var(--mute)">${esc(i.source)}</div></div><button class="btn sq" data-act="keep" data-id="${esc(i.id)}">${ic('x','s')}</button></div>`).join('')}`:''}</div>`;
+  return`<div class="vh">${tabs.map(([k,l,icn])=>`<button class="btn ${S.libTab===k?'pri':''}" data-act="libtab" data-v="${k}">${ic(icn,'s')} ${l} <b style="opacity:.7">${L[k].length}</b></button>`).join('')}<span class="sp"></span><button class="btn" data-act="refresh">${ic('refresh','s')} Refresh</button><button class="btn pri" data-act="capmodal">+ Capture</button></div>
+  <div class="vh"><input class="in" id="q" placeholder="Search a topic, person, title or source…  ( / )" value="${esc(S.q)}" style="flex:1;min-width:240px"><span style="color:var(--mute);font-size:12px">${items.length} shown</span></div>
+  <div class="libw"><div><h2 style="margin:0 0 12px;font-size:20px">${tabs.find(t=>t[0]===S.libTab)[1]} worth keeping</h2>${items.length?`<div class="lgrid">${items.map(card).join('')}</div>`:`<div class="empty">${S.libTab==='people'?'No person notes yet — create one from the Person template and set type: person.':S.libTab==='resources'?'No resources yet — add notes to 30 Resources or use the Resource template.':'Nothing here yet.'}</div>`}</div>${side}</div>`;
+}
+const VIEWS={home:['Home',vHome],overview:['Overview',vOverview],tasks:['Tasks',vTasks],projects:['Projects',vProjects],notes:['Notes',vNotes],daily:['Daily',vDaily],areas:['Areas',vAreas],workflows:['Workflows',vWorkflows],library:['Library',vLibrary]};
+function dock(){
+  const cnt={tasks:openTasks().length,workflows:S.auto.filter(a=>a.on).length,projects:activeProjects().length,home:feedItems().length};
+  const b=(k,label,icon)=>`<button class="dk ${S.view===k?'on':''}" data-label="${label}" data-act="nav" data-v="${k}">${ic(icon)}${cnt[k]?`<span class="n">${cnt[k]}</span>`:''}</button>`;
+  return`<div class="dockwrap"><div class="dock">${b('overview','Overview','grid')}<span class="dsep"></span>${b('home','Home','home')}${b('tasks','Tasks','tasks')}${b('projects','Projects','projects')}${b('notes','Notes','notes')}${b('library','Library','lib')}${b('daily','Daily','daily')}${b('areas','Areas','areas')}${b('workflows','Workflows','workflows')}<span class="dsep"></span><button class="dk" data-label="Plan the day" data-act="planmodal">${ic('spark')}</button></div></div>`}
+function topbar(){const n=needs().length,auto=S.auto.filter(a=>a.on).length;
+  return`<header class="bar"><div class="crumb">The Mimic<i>/</i><span>${VIEWS[S.view][0]}</span></div><div class="sp"></div><div><div id="clock"></div></div><div style="margin-right:6px"><div id="date"></div></div><button class="btn" data-act="capmodal">Capture</button><button class="btn sq" title="Refresh vault" data-act="refresh">${ic('refresh','s')}</button>
+  <div class="chip" data-act="needs">${ic('mail','s')}<div><b>Needs you${n?'<span style="color:var(--sand)"> •</span>':''}</b>${n} item${n===1?'':'s'}</div></div><div class="chip" data-act="nav" data-v="workflows">${ic('play','s')}<div><b>Automations</b>${auto} scheduled</div></div></header>`}
+function modalHtml(){const m=S.modal;if(!m)return'';return`<div class="veil" data-act="veil"><div class="modal"><button class="btn sq x" data-act="mclose">${ic('x','s')}</button><div class="sm">${esc(m.kicker||'')}</div><h2>${esc(m.title)}</h2>${m.html}</div></div>`}
+function drawer(){const n=S.open&&S.notes.get(S.open);if(!n)return'';
+  const fm=Object.entries(n.fm).filter(([k,v])=>v).map(([k,v])=>`<span class="pill">${esc(k)}: ${inline(v)}</span>`).join('');
+  const obs=`obsidian://open?vault=${encodeURIComponent(S.root.name)}&file=${encodeURIComponent(n.path.replace(/\.md$/,''))}`;
+  return`<div class="drawer"><header><b>${esc(n.name)}</b>${S.edit?'<button class="btn pri" data-act="save">Save</button>':''}<button class="btn" data-act="edit">${S.edit?'Cancel':'Edit'}</button><a class="btn" style="text-decoration:none" href="${obs}">Obsidian</a><button class="btn sq" data-act="close">${ic('x','s')}</button></header><div class="body">${S.edit?`<textarea id="ed">${esc(n.text)}</textarea>`:`<div class="fm">${fm}</div>${md(n)}`}</div></div>`}
+function render(){
+  if(!S.root)return;const focusQ=document.activeElement&&document.activeElement.id==='q';
+  $('#root').innerHTML=`${topbar()}<main>${VIEWS[S.view][1]()}</main>${dock()}${verTag()}${drawer()}${modalHtml()}`;
+  if(focusQ){const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)}
+  clock();if(S.view==='home')layoutFeed();
+}
+function clock(){const c=$('#clock');if(!c)return;const d=new Date();c.textContent=`${d.getHours()}:${pad(d.getMinutes())}`;$('#date').textContent=d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}
+function splash(msg,btn,act){$('#root').innerHTML=`<div class="splash">${mimic('hero')}<h1 style="font-size:40px;margin:6px 0 2px">The Mimic</h1><div class="tag2">Looks like a notes folder. Isn't.</div><p>${msg}</p><button class="btn pri" data-act="${act}">${btn}</button><p style="font-size:12px;margin-top:30px">Works in Edge or Chrome. Your notes stay on this computer — nothing is uploaded.</p></div>`}
+function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2400)}
+const planModal=()=>{S.modal={kicker:'Run once · Workflows',title:'Plan the day',html:`<p style="color:var(--mute)">Turn today's priorities, schedule and project next actions into a planning draft.</p><div class="sm" style="margin:14px 0 6px">Focus (optional)</div><textarea class="in" id="focus" placeholder="What should this plan concentrate on?"></textarea><p style="color:var(--mute);font-size:12px">Runs locally against your vault. It reads only; notes change only when you press “Add to plan”.</p><button class="btn pri" data-act="runplan">Run</button>`};render()};
+
+/* ===== version marker ===== */
+const APP_VERSION='1.1';
+function verTag(){
+  let d=new Date(document.lastModified);if(isNaN(d))d=new Date('2026-12-11');
+  const when=d.toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'});
+  return`<div class="ver" title="The Mimic v${APP_VERSION}. Time this page was last published or modified.">v${APP_VERSION} · Updated ${when}</div>`}
+
+/* ===== events ===== */
+async function pickVault(){try{S.root=await showDirectoryPicker({mode:'readwrite',id:'secondbrain'});await kvSet('root',S.root);await boot2()}catch(e){if(e.name!=='AbortError')toast('Could not open folder: '+e.message)}}
+async function reconnect(){const h=await kvGet('root');if(h&&(await h.requestPermission({mode:'readwrite'}))==='granted'){S.root=h;await boot2()}else splash('Permission was not granted.','Choose vault folder','pick')}
+async function boot2(){await loadVault();render();tick()}
+async function refresh(){await loadVault();render()}
+document.addEventListener('click',async e=>{
+  const sl=e.target.closest('.slot');if(sl&&+sl.dataset.i!==S.feed&&!e.target.closest('.arrow')){S.feed=+sl.dataset.i;layoutFeed();return}
+  const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,d=el.dataset;
+  if(['capture','nlrun','aadd','tilt','atime','adays'].includes(a))return;
+  if(a==='veil'&&e.target!==el)return;
+  try{switch(a){
+    case'pick':return pickVault();case'reconnect':return reconnect();
+    case'nav':S.view=d.v;S.q='';S.open=null;S.modal=null;render();break;
+    case'tf':S.tf=d.v;render();break;
+    case'open':if(d.path===dailyPath())await ensureDaily();S.open=d.path;S.edit=false;S.modal=null;render();break;
+    case'open-name':{const n=all().find(x=>x.name.toLowerCase()===d.name.toLowerCase());if(n){S.open=n.path;S.edit=false;S.modal=null;render()}else toast(`“${d.name}” doesn't exist yet`);break}
+    case'close':S.open=null;S.edit=false;render();break;
+    case'edit':S.edit=!S.edit;render();break;
+    case'save':{const n=S.notes.get(S.open),w=await n.handle.createWritable();await w.write($('#ed').value);await w.close();await reloadNote(n.path);S.edit=false;toast('Saved');render();break}
+    case'mkdaily':await ensureDaily();S.open=dailyPath();render();break;
+    case'refresh':await refresh();toast('Vault refreshed');break;
+    case'feednav':{const n=document.querySelectorAll('.slot').length;S.feed=(S.feed+ +d.d+n)%n;layoutFeed();break}
+    case'pin':S.pins=S.pins.includes(d.id)?S.pins.filter(x=>x!==d.id):[...S.pins,d.id];LS.set('sbq-pins',S.pins);S.feed=0;render();toast('Pin updated');break;
+    case'hideitem':S.hidden.push(d.id);LS.set('sbq-hidden',S.hidden);render();break;
+    case'unhide':S.hidden=[];LS.set('sbq-hidden',[]);render();toast('Hidden items restored');break;
+    case'mclose':S.modal=null;render();break;case'veil':S.modal=null;render();break;
+    case'capmodal':S.modal={kicker:'Quick capture',title:"Add to today's daily note",html:`<form class="cap" data-act="capture"><select name="k"><option value="task">Task</option><option value="note">Note</option><option value="priority">Priority</option><option value="sched">Schedule item</option></select><input name="t" placeholder="Type and press Enter…" autocomplete="off" autofocus><button class="btn pri">Add</button></form>`};render();setTimeout(()=>document.querySelector('.modal input')?.focus(),30);break;
+    case'needs':S.modal={kicker:'Needs you',title:`${needs().length} item(s)`,html:needs().map(n=>`<div class="mv"><span class="tag">${esc(n.kind.toUpperCase())}</span><div><b>${esc(n.text)}</b></div><button class="btn add" data-act="open" data-path="${esc(n.path)}">Open</button></div>`).join('')||'<p>All clear.</p>'};render();break;
+    case'planmodal':planModal();break;
+    case'runplan':{const r=runAction('plan',{focus:$('#focus').value});showRun(r);render();break}
+    case'runkey':{const r=runAction(d.k);showRun(r);render();break}
+    case'showrun':showRun(S.runs.find(r=>r.id===d.id));render();break;
+    case'addplan':await capture('priority',d.text);render();break;
+    case'rtab':S.runTab=d.v;render();break;
+    case'clearruns':S.runs=[];LS.set('sbq-runs',[]);render();break;
+    case'atoggle':{const x=S.auto.find(z=>z.id===d.id);x.on=!x.on;LS.set('sbq-auto',S.auto);render();break}
+    case'adel':S.auto=S.auto.filter(z=>z.id!==d.id);LS.set('sbq-auto',S.auto);render();break;
+    case'libtab':S.libTab=d.v;S.sel=null;S.q='';render();break;
+    case'libsel':S.sel=d.id;render();break;
+    case'keep':e.stopPropagation();S.later=S.later.includes(d.id)?S.later.filter(x=>x!==d.id):[...S.later,d.id];LS.set('sbq-later',S.later);S.sel=d.id;render();break;
+    case'dismiss':S.dismiss.push(d.id);S.later=S.later.filter(x=>x!==d.id);LS.set('sbq-dismiss',S.dismiss);LS.set('sbq-later',S.later);S.sel=null;render();toast('Dismissed (hidden from Library)');break;
+    case'poke':toast(QUIPS[Math.floor(Math.random()*QUIPS.length)]);break;
+    case'copyprompt':await navigator.clipboard.writeText($('#pr').value);toast('Prompt copied');break;
+  }}catch(err){toast('Error: '+err.message)}
+});
+document.addEventListener('change',async e=>{const el=e.target,d=el.dataset;
+  try{if(d.act==='toggle'){await toggleTask(d.path,+d.line,d.text);render()}
+  else if(d.act==='atime'){S.auto.find(z=>z.id===d.id).time=el.value;LS.set('sbq-auto',S.auto);render()}
+  else if(d.act==='adays'){S.auto.find(z=>z.id===d.id).days=el.value;LS.set('sbq-auto',S.auto);render()}}catch(err){toast('Error: '+err.message)}});
+document.addEventListener('submit',async e=>{const f=e.target,a=f.dataset.act;if(!a)return;e.preventDefault();
+  try{if(a==='capture'){await capture(f.k.value,f.t.value);S.modal=null;render()}
+  else if(a==='aadd'){S.auto.push({id:'a'+Date.now(),key:f.k.value,time:f.time.value,days:'weekdays',on:true,last:''});LS.set('sbq-auto',S.auto);render()}
+  else if(a==='nlrun'){const t=f.t.value.trim();if(!t)return;const k=matchAction(t);
+    if(k){showRun(runAction(k,{focus:t}))}else{S.modal={kicker:'No built-in match',title:'Prompt ready for Copilot / Claude',html:`<p style="color:var(--mute)">This one needs a language model. Copy the prompt below (it contains project and task names only — review before pasting anywhere).</p><textarea class="in" id="pr" style="min-height:260px">${esc(buildPrompt(t))}</textarea><br><br><button class="btn pri" data-act="copyprompt">Copy prompt</button>`}}render()}}catch(err){toast('Error: '+err.message)}});
+document.addEventListener('input',e=>{if(e.target.id!=='q')return;S.q=e.target.value;render()});
+document.addEventListener('keydown',e=>{
+  if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&(S.view==='library'||S.view==='notes')){e.preventDefault();$('#q')?.focus()}
+  if(e.key==='Escape'){if(S.modal){S.modal=null;render()}else if(S.open){S.open=null;S.edit=false;render()}}
+  if(S.view==='home'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){const n=document.querySelectorAll('.slot').length;S.feed=(S.feed+(e.key==='ArrowRight'?1:-1)+n)%n;layoutFeed()}});
+
+/* dock magnify + 3D tilt */
+const resetDock=d=>d.querySelectorAll('.dk').forEach(b=>{b.style.setProperty('--s',1);b.style.setProperty('--g',0)});
+document.addEventListener('mousemove',e=>{
+  const dk=e.target.closest&&e.target.closest('.dock');
+  if(dk)dk.querySelectorAll('.dk').forEach(b=>{const r=b.getBoundingClientRect(),k=Math.max(0,1-Math.abs(e.clientX-(r.left+r.width/2))/115);b.style.setProperty('--s',(1+.6*k*k).toFixed(3));b.style.setProperty('--g',k.toFixed(2))});
+  const t=e.target.closest&&e.target.closest('.tilt');
+  if(t){const r=t.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+    t.classList.add('hot');t.style.setProperty('--mx',((x-.5)*2).toFixed(3));t.style.setProperty('--my',((y-.5)*2).toFixed(3));t.style.setProperty('--gx',(x*100)+'%');t.style.setProperty('--gy',(y*100)+'%')}
+});
+document.addEventListener('mouseout',e=>{
+  const dk=e.target.closest&&e.target.closest('.dock');if(dk&&!(e.relatedTarget&&e.relatedTarget.closest&&e.relatedTarget.closest('.dock')))resetDock(dk);
+  const t=e.target.closest&&e.target.closest('.tilt');if(t&&!(e.relatedTarget&&t.contains(e.relatedTarget))){t.classList.remove('hot');t.style.setProperty('--mx',0);t.style.setProperty('--my',0)}
+});
+window.addEventListener('focus',()=>{if(S.root&&!S.edit&&!S.modal)refresh().catch(()=>{})});
+setInterval(clock,10000);setInterval(tick,30000);
+
+/* installable app: service worker only works over https (GitHub Pages) */
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+/* boot */
+(async()=>{
+  if(!window.showDirectoryPicker){$('#root').innerHTML='<div class="splash"><h1>Browser not supported</h1><p>Open this file in Microsoft Edge or Google Chrome.</p></div>';return}
+  const h=await kvGet('root').catch(()=>null);
+  if(h){if((await h.queryPermission({mode:'readwrite'}))==='granted'){S.root=h;await boot2()}else splash(`Welcome back. Reconnect to <b>${esc(h.name)}</b> to continue.`,'Reconnect to vault','reconnect')}
+  else splash('Connect your SecondBrain vault folder to get started.','Choose vault folder','pick');
+})();
+</script>
+</body>
+</html>
