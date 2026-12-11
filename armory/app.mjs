@@ -2514,7 +2514,7 @@ function bulkQueueRefresh(){
   const full=n>=BATCH_SIZE;
   if($('bulkCount'))$('bulkCount').textContent=n?n+' of '+BATCH_SIZE+' photos'+(full?' · batch full':''):'Up to '+BATCH_SIZE+' photos per batch';
   for(const el of ['bulkShot','bulkFiles','camShoot','bulkCam'])if($(el)){$(el).disabled=full;$(el).closest('label')?.classList.toggle('disabled',full)}
-  if($('bulkRead')){$('bulkRead').disabled=!n;$('bulkRead').textContent=n?'Read '+n+' item'+(n===1?'':'s'):'Read items'}
+  if($('bulkRead')){$('bulkRead').disabled=!n;$('bulkRead').textContent=n?'Read '+n+(n===1?' Item':' Items'):'Read Items'}
   if($('camCount'))$('camCount').textContent=n+'/'+BATCH_SIZE;
   const own=$('bulkCam')?'Use the phone’s Camera app':'Take photo with camera';
   if($('bulkShotLabel'))$('bulkShotLabel').textContent=full?'Batch full: tap Read':n?(own==='Take photo with camera'?'Take next photo':'Camera app: next photo')+' ('+(n+1)+' of '+BATCH_SIZE+')':own;
@@ -2534,22 +2534,22 @@ function bulkCapture(){
     // 0.50.0: the camera that stays open comes first. iPhone Safari never reopens its own Camera screen without
     // a fresh tap (each picker session is one photo), so the Camera-app button always costs a tap per item.
     +(liveCam?'<button type="button" class="primary bigshot" id="bulkCam">Take photos</button>'
-      +'<p class="muted small camhint">Tap the shutter once per item. The camera stays open until you tap <b>Done</b> or take '+BATCH_SIZE+' photos. Pinch or tap 2× / 3× to zoom in on a TV across the room; the zoom is remembered.</p>':'')
-    +'<label class="'+(liveCam?'secondary':'primary')+' filebtn'+(liveCam?'':' bigshot')+'"><input id="bulkShot" type="file" accept="image/*" capture="environment"><span id="bulkShotLabel">'+(liveCam?'Use the phone’s Camera app':'Take photo with camera')+'</span></label>'
-    +'<p class="muted small camhint">'+(liveCam?'One photo per tap: the phone closes its Camera after <b>Use Photo</b>, and only a tap here can open it again.':'Opens your phone’s own camera, so you can zoom in on a TV across the room: pinch, or tap the 2× / 3× lens button. Tap <b>Use Photo</b>, then tap the button again for the next item.')+'</p>'
+      +'<ul class="camtips muted small"><li>One photo per item: fill the frame with that item’s tooltip and hold steady.</li><li>Tap the shutter once per item. The camera stays open until you take '+BATCH_SIZE+' photos or tap <b>Cancel</b> / <b>✕</b>, and the photos you took are kept.</li><li>Shooting a TV from across the room? Use the <b>3×</b> or <b>5×</b> button (or pinch). The zoom is remembered.</li></ul>'
+      :'<label class="primary filebtn bigshot"><input id="bulkShot" type="file" accept="image/*" capture="environment"><span id="bulkShotLabel">Take photo with camera</span></label>'
+      +'<p class="muted small camhint">Opens your phone’s own camera, so you can zoom in on a TV across the room: pinch, or tap the 2× / 3× lens button. Tap <b>Use Photo</b>, then tap the button again for the next item.</p>')
     +'<label class="secondary filebtn"><input id="bulkFiles" type="file" accept="image/*" multiple>Choose photos or screenshots</label>'
     +'<p class="muted small camhint">Or take all the shots in the Camera app first, then choose them here in one go.</p></div>'
     +'<div class="bulkhead"><strong id="bulkCount"></strong></div><div id="bulkQueue"></div>'
     // 0.52.5: the buttons come first so Take photos is on screen without scrolling past the explanation
     +'<div class="bulkintro">'+intro+'</div>'
     +'<label class="field bulktab"><span class="fieldlabel">'+(merge?'Which Eternal stash tab will kept items go in?':gear?'Stash tab for anything taken off or kept':'Which stash tab are these items in?')+'</span><select id="bulkTab"><option value="">'+(merge?'First tab with room':'Not sure / new items')+'</option>'+cap.tabs.map(t=>'<option value="'+t.tab+'"'+(Number(bulk.tab)===t.tab?' selected':'')+'>Tab '+t.tab+' · '+t.count+' of '+TAB_SIZE+' recorded</option>').join('')+'</select><small class="muted">Kept items are recorded in this tab. '+esc(capacityLine(cap))+'</small></label>'
-    +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkCancel">Cancel</button><button type="button" class="primary" id="bulkRead" disabled>Read items</button></div>');
+    +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkCancel">Cancel</button><button type="button" class="primary" id="bulkRead" disabled>Read Items</button></div>');
   bulkQueueRefresh();
-  $('bulkShot').onchange=async()=>{const f=[...$('bulkShot').files];$('bulkShot').value='';await bulkAddFiles(f);if(f.length)toast('Photo '+bulk.entries.length+' added. Tap '+($('bulkCam')?'Take more photos':'Take next photo')+', or Read.')};
+  if($('bulkShot'))$('bulkShot').onchange=async()=>{const f=[...$('bulkShot').files];$('bulkShot').value='';await bulkAddFiles(f);if(f.length)toast('Photo '+bulk.entries.length+' added. Tap Take next photo, or Read.')};
   $('bulkFiles').onchange=async()=>{const f=[...$('bulkFiles').files];$('bulkFiles').value='';await bulkAddFiles(f)};
   $('bulkTab').onchange=()=>{bulk.tab=$('bulkTab').value?Number($('bulkTab').value):null};
   if($('bulkCam'))$('bulkCam').onclick=openBulkCamera;
-  $('bulkCancel').onclick=()=>{stopBulkCamera();if(merge&&merge.batch>1)return mergeFinish();bulk=null;closeModal()};
+  $('bulkCancel').onclick=()=>{if(bulkCam)return closeBulkCamera();stopBulkCamera();if(merge&&merge.batch>1)return mergeFinish();bulk=null;closeModal()};
   $('bulkRead').onclick=()=>{stopBulkCamera();bulk.scope=scope;bulkReadAll();bulkCheck()};
 }
 // Live camera: the stream stays open, each tap on the shutter grabs a full-resolution frame.
@@ -2564,8 +2564,8 @@ async function openBulkCamera(){
   const track=bulkCam.getVideoTracks()[0],caps=track?.getCapabilities?.()||{};
   bulkHwZoom=caps.zoom&&caps.zoom.max>1?caps.zoom:null;
   const zooms=camZoomSteps(bulkHwZoom);
-  bulkZoom=clampZoom(savedCamZoom(),bulkHwZoom);
-  panel.innerHTML='<div class="campanel"><div class="camview" id="camView"><video id="camVideo" playsinline autoplay muted></video><div class="camflash" id="camFlash"></div><span class="camzoomnow" id="camZoomNow"></span></div><div class="camzoom" role="group" aria-label="Zoom">'+zooms.map(z=>'<button type="button" class="quiet small" data-cam-zoom="'+z+'">'+z+'×</button>').join('')+'</div><div class="cambar"><button type="button" class="secondary small" id="camDone">Done</button><button type="button" class="shutter" id="camShoot" aria-label="Capture item"></button><span class="camcount"><b id="camCount">'+bulk.entries.length+'/'+BATCH_SIZE+'</b> taken</span></div><p class="muted small">Fill the frame with one item’s tooltip, hold steady, tap the button. Move to the next item and tap again: the camera stays open.</p></div>';
+  bulkZoom=snapZoom(clampZoom(savedCamZoom(),bulkHwZoom),bulkHwZoom);
+  panel.innerHTML='<div class="campanel"><div class="camview" id="camView"><video id="camVideo" playsinline autoplay muted></video><div class="camflash" id="camFlash"></div><span class="camzoomnow" id="camZoomNow"></span></div><div class="camzoom" role="group" aria-label="Zoom">'+zooms.map(z=>'<button type="button" class="quiet small" data-cam-zoom="'+z+'">'+z+'×</button>').join('')+'</div><div class="cambar"><button type="button" class="shutter" id="camShoot" aria-label="Capture item"></button><span class="camcount"><b id="camCount">'+bulk.entries.length+'/'+BATCH_SIZE+'</b> taken</span></div></div>';
   const v=$('camVideo');v.srcObject=bulkCam;
   panel.scrollIntoView?.({block:'start'});
   setBulkZoom(bulkZoom,track,v,false);
@@ -2573,7 +2573,7 @@ async function openBulkCamera(){
   bindPinchZoom($('camView'),track,v);
   keepScreenOn(true);
   document.querySelector('.bulkcapture')?.classList.add('camopen');
-  $('camDone').onclick=closeBulkCamera;
+  $('modal').classList.add('camactive');
   $('camShoot').onclick=async()=>{
     if(!v.videoWidth||bulkShooting)return;
     if(bulk.entries.length>=BATCH_SIZE){closeBulkCamera();toast('This batch is full ('+BATCH_SIZE+' photos). Tap Read.');return}
@@ -2593,15 +2593,19 @@ function closeBulkCamera(){
   stopBulkCamera();
   if($('camPanel'))$('camPanel').innerHTML='';
   document.querySelector('.bulkcapture')?.classList.remove('camopen');
+  $('modal').classList.remove('camactive');
   bulkQueueRefresh();
+  $('modal').scrollTop=0;
 }
 // Zoom for the in-app camera: real camera zoom where the browser offers it, otherwise a centre crop of the full-resolution frame
-const CAM_ZOOMS=[1,2,3,4],CAM_ZOOM_KEY='sanctuary-armory-cam-zoom';
+const CAM_ZOOMS=[1,3,5],CAM_ZOOM_KEY='sanctuary-armory-cam-zoom';
 let bulkZoom=1,bulkHwZoom=null,bulkShooting=false,bulkWake=null;
 function digitalCrop(w,h,zoom){const z=Math.max(1,zoom||1),cw=Math.round(w/z),ch=Math.round(h/z);return {x:Math.round((w-cw)/2),y:Math.round((h-ch)/2),w:cw,h:ch}}
-/** Zoom buttons: 1-4× digital, or up to 8× where the camera itself zooms that far. */
-function camZoomSteps(hw){return hw?[1,2,3,5,8].filter(z=>z<=hw.max+0.01&&z>=hw.min-0.01):CAM_ZOOMS}
-function clampZoom(z,hw){const lo=hw?Math.max(1,hw.min):1,hi=hw?hw.max:CAM_ZOOMS.at(-1);return Math.min(hi,Math.max(lo,Number(z)||1))}
+/** 0.56.0: three zoom buttons only, 1× / 3× / 5× (real camera zoom where the phone offers it, a centre crop otherwise). */
+function camZoomSteps(hw){return hw?CAM_ZOOMS.filter(z=>z<=hw.max+0.01&&z>=hw.min-0.01):CAM_ZOOMS}
+function clampZoom(z,hw){const lo=hw?Math.max(1,hw.min):1,hi=hw?Math.min(hw.max,CAM_ZOOMS.at(-1)):CAM_ZOOMS.at(-1);return Math.min(hi,Math.max(lo,Number(z)||1))}
+/** The nearest of the three zoom steps (a pinch lands on one, and an older saved zoom such as 2× moves to it). */
+function snapZoom(z,hw){const steps=camZoomSteps(hw);return steps.reduce((a,b)=>Math.abs(b-z)<Math.abs(a-z)?b:a,steps[0]||1)}
 function savedCamZoom(){try{return Number(localStorage.getItem(CAM_ZOOM_KEY))||1}catch{return 1}}
 async function setBulkZoom(zoom,track,video,remember=true){
   bulkZoom=clampZoom(zoom,bulkHwZoom);
@@ -2621,7 +2625,7 @@ function bindPinchZoom(el,track,video){
   const apply=async()=>{if(busy)return;busy=true;while(pending!=null){const z=pending;pending=null;await setBulkZoom(z,track,video)}busy=false};
   el.addEventListener('touchstart',e=>{if(e.touches.length===2){start=gap(e.touches);startZoom=bulkZoom;e.preventDefault()}},{passive:false});
   el.addEventListener('touchmove',e=>{if(start&&e.touches.length===2){e.preventDefault();pending=startZoom*gap(e.touches)/start;apply()}},{passive:false});
-  el.addEventListener('touchend',e=>{if(e.touches.length<2)start=null});
+  el.addEventListener('touchend',e=>{if(e.touches.length<2&&start){start=null;pending=null;setBulkZoom(snapZoom(bulkZoom,bulkHwZoom),track,video)}});
 }
 /** Keep the phone from locking while the camera is open (a locked screen ends Claude reads in flight). */
 async function keepScreenOn(on){
@@ -2630,8 +2634,10 @@ async function keepScreenOn(on){
     else if(!on&&bulkWake){const w=bulkWake;bulkWake=null;await w.release()}
   }catch{bulkWake=null}
 }
-function stopBulkCamera(){if(bulkCam){bulkCam.getTracks().forEach(t=>t.stop());bulkCam=null}keepScreenOn(false)}
+function stopBulkCamera(){if(bulkCam){bulkCam.getTracks().forEach(t=>t.stop());bulkCam=null}keepScreenOn(false);$('modal').classList.remove('camactive')}
 $('modal').addEventListener('close',stopBulkCamera);
+// 0.56.0: inside the camera, ✕ and Esc go back to the capture screen (the photos taken stay); only there do they close the dialog
+$('modal').addEventListener('cancel',e=>{if(bulkCam){e.preventDefault();closeBulkCamera()}});
 // Read every queued photo, one at a time (OCR and Claude both work best one by one)
 async function bulkReadAll(){
   if(bulk.reading)return;bulk.reading=true;const run=bulk;
@@ -3229,7 +3235,7 @@ document.addEventListener('click',async event=>{
     else if(action==='activate-build'){const b=state.builds.find(x=>x.id===id);selectedId=b.characterId;state=switchBuild(state,selectedId,id);view='dashboard';await save();render()}
   }catch(error){toast(error.message)}
 });
-$('modalClose').onclick=closeModal;
+$('modalClose').onclick=()=>{if(bulkCam)closeBulkCamera();else closeModal()};
 $('syncBtn').onclick=()=>{setMenuOpen(false);syncDialog()};
 $('modal').addEventListener('close',()=>{if(renderAfterModal){renderAfterModal=false;render()}});
 function setMenuOpen(open){$('navigationRail').classList.toggle('open',open);document.body.classList.toggle('menuopen',open);$('menuBtn').setAttribute('aria-expanded',String(open))}

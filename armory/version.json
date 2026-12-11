@@ -1,8 +1,20 @@
 {
- "version": "0.55.1",
- "date": "2026-12-10",
- "summary": "Nick (2026-12-10): a new item with the same name and similar stats was reported \"already equipped on NerZhul. Skipped.\" when it wasn't equipped or in the stash. Cause: bulk scan reused the re-scan matcher (built to recognise a saved item after an enchant, temper or masterwork) to detect duplicates, so a different drop with the same name whose rolls were a little higher looked like a masterworked copy of the worn item. Now a bulk scan only treats it as already saved when the photo is identical or isSameItem holds: same name, slot, affixes, values, item power and Greater Affixes, nothing enchanted, tempered or raised. Re-scanning from an item (\"Re-scan after upgrading\") is unchanged.",
+ "version": "0.56.0",
+ "date": "2026-12-11",
+ "summary": "Bulk scan camera: 1x/3x/5x zoom only, no Done button, Cancel and Read Items at the bottom, ✕ goes back, tips replace the Camera-app option",
  "entries": [
+  {
+   "version": "0.56.0",
+   "date": "2026-12-11",
+   "summary": "Bulk scan camera: 1x/3x/5x zoom only, no Done button, Cancel and Read Items at the bottom, ✕ goes back, tips replace the Camera-app option",
+   "details": [
+    "Nick (2026-12-11): tidy the in-app camera: only 1×, 3× and 5× zoom; remove the Done button beside the shutter; only Cancel and Read Items at the bottom; the screen was too dense to see all of it; remove the Camera-app option and use the space for tips; the ✕ at the top right works as back.",
+    "The camera screen now shows only the preview, the three zoom buttons, the shutter with the photo count, and the Cancel / Read Items bar, so all of it fits on an iPhone without scrolling. The photo list, stash tab choice and explanation are on the capture screen, one step back.",
+    "Back: ✕, Esc and Cancel inside the camera close the camera and return to the capture screen with the photos already taken kept. On the capture screen they close the scan as before. Read Items reads from the camera screen directly.",
+    "Zoom: 1× / 3× / 5× buttons (real camera zoom where the phone offers it, a centre crop otherwise). Pinch still works and settles on the nearest step; an older saved 2× or 4× moves to the nearest one.",
+    "Tips (one photo per item, how the camera stays open, 3× / 5× for a TV across the room) replace the \"Use the phone's Camera app\" button. That button still appears where there is no live camera (the portable file), since it is the only way to take a photo there. Choose photos is unchanged."
+   ]
+  },
   {
    "version": "0.55.1",
    "date": "2026-12-10",
@@ -63,14 +75,6 @@
    "summary": "Bulk scan: Take photos and the camera view are at the top of the screen, no scrolling",
    "details": [
     "Nick (2026-12-10): keep the in-app camera for now; tweak the UI so the user doesn't have to scroll down to begin taking images; the Camera-app option goes later once this is in a good place. The explanation paragraph used to sit above the buttons. The buttons now come first (Take photos, Camera app, Choose photos), the explanation moves below the photo list in smaller text, and opening the camera scrolls its view to the top of the dialog."
-   ]
-  },
-  {
-   "version": "0.52.4",
-   "date": "2026-12-10",
-   "summary": "Much faster taps: the Talisman/charm and upgrade-odds calculations no longer repeat the same work thousands of times per tap",
-   "details": [
-    "Nick (2026-12-10): \"it takes roughly 4-7+ seconds when selecting a button for it to respond\". Reproduced with his real synced armory in Chromium: every tap that redraws the character page took about 8 s (desktop speed; longer on a phone). The best-Charms search tries every combination of set pieces and, for each, re-read the same text and re-matched the same affix names; the Dust reroll odds (0.49.0) simulated 2,000 rolls per item on every draw. Now affix names, set-text words, piece names and reroll odds are worked out once and reused (affixKey, talWords, talPieceKey, rerollOdds; results are identical). The same taps now take about 0.35 s."
    ]
   }
  ]
