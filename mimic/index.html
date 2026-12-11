@@ -113,6 +113,8 @@ textarea.in{width:100%;min-height:96px;resize:vertical}
 .body p{margin:4px 0}.body ul{padding-left:20px;margin:4px 0}.body ul.tl{list-style:none;padding-left:2px}
 .body code,.body pre{background:#0006;border-radius:6px;padding:1px 5px;font-size:12.5px}.body pre{padding:10px;overflow:auto}
 .body blockquote{margin:6px 0;padding-left:12px;border-left:3px solid var(--line);color:var(--mute)}
+.qry{border:1px solid var(--line);border-radius:12px;padding:6px 14px 10px;margin:6px 0;background:#ffffff05}
+.qry .grp:first-child{margin-top:6px}
 .fm{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
 .toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);background:var(--teal);color:#04201a;font-weight:600;padding:9px 16px;border-radius:10px;z-index:30}
 .libw{display:grid;grid-template-columns:1fr 380px;gap:18px;align-items:start}@media(max-width:1100px){.libw{grid-template-columns:1fr}}
@@ -196,7 +198,11 @@ const longDate=d=>d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:
 const dailyPath=()=>`${DAILY}/${todayStr()}.md`;
 async function ensureDaily(){
   const p=dailyPath();if(S.notes.has(p))return S.notes.get(p);
-  const text=`---\ntype: daily\ndate: ${todayStr()}\n---\n# ${longDate(new Date())}\n\n## Top 3 priorities\n- [ ] \n- [ ] \n- [ ] \n\n## Schedule / meetings\n- \n\n## Open tasks across my projects\n\`\`\`query\npath:"10 Projects" line:("- [ ]")\n\`\`\`\n\n## Carried over from yesterday\n- [ ] \n\n## Notes & captures\n- \n\n## Tasks that came up\n- [ ] \n\n## End of day\n- What got done:\n- What carries over:\n- One thing I learned:\n`;
+  /* carry over unchecked daily tasks from the most recent earlier daily note */
+  const prev=all().filter(n=>n.folder===DAILY&&n.fm.type==='daily'&&n.name<todayStr()).sort((a,b)=>b.name.localeCompare(a.name))[0];
+  const carry=prev?[...new Set(prev.tasks.filter(t=>!t.done&&/top 3|came up|carried/i.test(t.sec)).map(t=>t.text))]:[];
+  const carried=carry.length?carry.map(x=>`- [ ] ${x}`).join('\n'):'- [ ] ';
+  const text=`---\ntype: daily\ndate: ${todayStr()}\n---\n# ${longDate(new Date())}\n\n## Top 3 priorities\n- [ ] \n- [ ] \n- [ ] \n\n## Schedule / meetings\n- \n\n## Open tasks across my projects\n\`\`\`query\npath:"10 Projects" line:("- [ ]")\n\`\`\`\n\n## Carried over from yesterday\n${carried}\n\n## Notes & captures\n- \n\n## Tasks that came up\n- [ ] \n\n## End of day\n- What got done:\n- What carries over:\n- One thing I learned:\n`;
   const dir=await S.root.getDirectoryHandle(DAILY,{create:true});
   const fh=await dir.getFileHandle(`${todayStr()}.md`,{create:true});
   const w=await fh.createWritable();await w.write(text);await w.close();
@@ -224,9 +230,16 @@ async function toggleTask(path,line,text){
 /* ===== markdown ===== */
 function inline(s){return esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\*([^*]+)\*/g,'<i>$1</i>')
   .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,(m,t,a)=>`<a class="wl" data-act="open-name" data-name="${t.split('#')[0]}">${a||t}</a>`)}
-function md(n){let h='',ul=false,code=false,buf=[];const close=()=>{if(ul){h+='</ul>';ul=false}};
+/* live render of an Obsidian-style ```query block (supports path:"Folder" only) */
+function queryHtml(q){
+  const m=q.match(/path:"([^"]+)"/),p=m?m[1]:PROJ,g={};
+  all().filter(n=>n.path.startsWith(p+'/')).forEach(n=>n.tasks.filter(t=>!t.done).forEach(t=>(g[n.name]??=[]).push(t)));
+  const ks=Object.keys(g).sort();
+  return`<div class="qry">${ks.length?ks.map(k=>`<div class="grp">${inline(k)}</div>${g[k].map(taskRow).join('')}`).join(''):'<div class="empty">No open tasks.</div>'}</div>`;
+}
+function md(n){let h='',ul=false,code=false,lang='',buf=[];const close=()=>{if(ul){h+='</ul>';ul=false}};
   n.lines.forEach((l,i)=>{if(i<n.bodyStart)return;
-    if(l.startsWith('```')){if(code){h+='<pre>'+esc(buf.join('\n'))+'</pre>';buf=[];code=false}else{close();code=true}return}
+    if(l.startsWith('```')){if(code){h+=lang==='query'?queryHtml(buf.join('\n')):'<pre>'+esc(buf.join('\n'))+'</pre>';buf=[];code=false}else{close();code=true;lang=l.slice(3).trim().toLowerCase()}return}
     if(code){buf.push(l);return}let m;
     if(m=l.match(/^(#{1,4})\s+(.*)/)){close();const k=m[1].length+1;h+=`<h${k}>${inline(m[2])}</h${k}>`;return}
     if(m=l.match(/^\s*- \[([ xX])\]\s*(.*)/)){if(!ul){h+='<ul class="tl">';ul=true}
@@ -588,6 +601,5 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
   else splash('Connect your SecondBrain vault folder to get started.','Choose vault folder','pick');
 })();
 </script>
-<script src="mimic-player.js"></script>
 </body>
 </html>
