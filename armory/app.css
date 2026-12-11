@@ -1276,3 +1276,7 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .tidylist .tidyrow input{margin-top:6px;width:20px;height:20px;flex:none}
 .tidylist .tidyrow .rowinfo{min-width:0}
 .tidywhy{color:var(--gold2)}
+/* 0.57.1: Back to items and Save share one row on the bulk results screen (the painted Save button is no-wrap and was pushed below Back) */
+.toolbar.sticky:has(#bulkSave){flex-wrap:nowrap;align-items:stretch}
+.toolbar.sticky:has(#bulkSave) #bulkBack{flex:0 0 auto;padding:9px 10px;font-size:.78rem}
+.toolbar.sticky:has(#bulkSave) #bulkSave{flex:1 1 0;min-width:0;padding-left:6px;padding-right:6px;font-size:.68rem;letter-spacing:0}

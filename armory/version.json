@@ -1,8 +1,16 @@
 {
- "version": "0.57.0",
+ "version": "0.57.1",
  "date": "2026-12-11",
- "summary": "Bulk scan skips the Check step when every photo reads cleanly",
+ "summary": "Bulk results: Back to items and Save sit side by side",
  "entries": [
+  {
+   "version": "0.57.1",
+   "date": "2026-12-11",
+   "summary": "Bulk results: Back to items and Save sit side by side",
+   "details": [
+    "Nick (2026-12-11): the bottom buttons on the bulk results screen should be side by side, not stacked. The painted Save button doesn't wrap, so with a long label (\"Save · keep 0 · salvage 10\") it was pushed below Back to items. The bar is now one row on phone width: Back to items keeps its size and Save takes the rest at a slightly smaller size. Checked at 390 px wide with 4 and 10 items (no truncation)."
+   ]
+  },
   {
    "version": "0.57.0",
    "date": "2026-12-11",
@@ -69,15 +77,6 @@
    "details": [
     "Nick (2026-12-10): some Legendary Seals roll 6 slots, found that way or made by putting 3 of the same Legendary Seal in the Horadric Cube (3 to 1 Transmutation). A 6-slot one is worth more than a 5-slot one. Rarity only gives the default (Legendary 5); a recorded slot count always wins. New: Seal scans read the slot count when it shows (charm_slots), Edit item details has a Charm slots choice for Seals, a Legendary Seal (6 slots) choice in Which Seal is equipped, and the Seal's grade now includes a Charm slots part so 6 slots score above 5.",
     "Tests: tests/talisman.test.mjs."
-   ]
-  },
-  {
-   "version": "0.54.0",
-   "date": "2026-12-10",
-   "summary": "Tidy stash: clear items better copies already cover; scans stop recommending outclassed gear",
-   "details": [
-    "Nick (2026-12-10): compare good general gear with what is already in the stash before saying keep it, and add a way to tidy the stash and list what can be removed in the same order as the sort, so it can be cleared from the in-game vault. New src/stash-tidy.mjs: an item is outclassed when enough better items of the same type are already in the stash (best 3 rings, 7 charms, 2 of anything else), ranked by general value, then potential, then item power. A Unique or Mythic only counts against copies of itself. A class-limited better item only outclasses items limited to the same classes. Favorites and upgrades for a character are never listed. Tidy stash (stash toolbar) lists them in Game order with tab numbers, why each one is covered and the best item covering it; all are ticked, ★ keeps one, Remove deletes the ticked ones with Undo. Scans and bulk scans use the same rule: good general gear the stash already has enough better copies of is now rated Salvage (\"Already covered: N better helms in your stash\") instead of Keep · good gear. Mythics and gear that is good for this build are unchanged.",
-    "Tests: tests/stash-tidy.test.mjs."
    ]
   }
  ]
