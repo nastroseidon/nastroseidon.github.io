@@ -17,7 +17,7 @@ import {STASH_SORTS,normalizeStashSort,sortStashItems,groupByType,groupByFavorit
 import {kcActive,kcSlotKept,kcFilterUpgrades,kcRecord,kcAdd,kcRemove} from './src/kept-choices.mjs';
 import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDecision,retryRead,RECOVERY_KEY,WRITE_ATTEMPTS} from './src/storage-guard.mjs';
 import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,generalValue,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
-import {recordCraft,undoLastCraft,markEnchanted,mergeEditedAffixes,manualConflicts,keepManualEntries,enchantedAffix,enchantable,craftLogLines,craftValueText,CRAFT_KINDS,MAX_TEMPERS} from './src/crafting-log.mjs';
+import {recordCraft,undoLastCraft,uncheckCraft,markEnchanted,mergeEditedAffixes,manualConflicts,keepManualEntries,enchantedAffix,enchantable,craftLogLines,craftValueText,CRAFT_KINDS,MAX_TEMPERS} from './src/crafting-log.mjs';
 import {findUpgradeMatches,isSameItem,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
 import {assignEquipSlots,isEquippedOn} from './src/equip-plan.mjs';
 import {uniqueCharmRoutes,setCharmRerolls,charmRerollAdvice} from './src/charm-cube.mjs';
@@ -1292,7 +1292,7 @@ function enchantMarkHtml(item){
 function craftDoneHtml(item){
   const log=craftLogLines(item);if(!log.length)return '';
   const day=at=>new Date(at).toLocaleDateString(undefined,{month:'short',day:'numeric'});
-  return '<details class="craftdone"'+(log.length?' open':'')+'><summary>Done so far ('+log.length+')</summary><ul>'+log.slice(0,6).map((e,i)=>'<li><span class="stepbox on" aria-hidden="true"></span><div><strong>'+esc(e.label)+'</strong> <small>'+esc(day(e.at))+'</small><br><span class="small">'+esc(e.changes.join(' · '))+'</span></div></li>').join('')+'</ul><div class="toolbar">'+button('Undo the last entry','undo-craft',item.id,'quiet')+'</div></details>';
+  return '<details class="craftdone"'+(log.length?' open':'')+'><summary>Done so far ('+log.length+')</summary><ul>'+log.slice(0,6).map(e=>'<li><button type="button" class="stepbox on" role="checkbox" aria-checked="true" aria-label="Done: '+esc(e.label)+'. Tap to untick" title="Untick: take this step back" data-action="uncheck-craft" data-id="'+esc(item.id)+'" data-entry="'+esc(e.id)+'"></button><div><strong>'+esc(e.label)+'</strong> <small>'+esc(day(e.at))+'</small><br><span class="small">'+esc(e.changes.join(' · '))+'</span></div></li>').join('')+'</ul><p class="small muted">Tap a tick to take that step back, for example when you find a better roll, aspect or temper. Its recorded roll and range are cleared; the other steps stay.</p><div class="toolbar">'+button('Undo the last entry','undo-craft',item.id,'quiet')+'</div></details>';
 }
 function craftAffixChoices(item,target){
   const c=char(),b=build(c);
@@ -3221,6 +3221,7 @@ document.addEventListener('click',async event=>{
     else if(action==='rescan-item')scanDialog(id);
     else if(action==='craft-step'){const [iid,ix]=id.split('|');craftRecordDialog(iid,Number(ix))}
     else if(action==='mark-enchanted')markEnchantedDialog(id);
+    else if(action==='uncheck-craft'){const at=state.items.findIndex(i=>i.id===id);try{const r=uncheckCraft(state.items[at],button.dataset.entry);state.items[at]=r.item;await save();itemDetail(id);render();toast(r.undone.length>1?r.undone.join(', ')+' unticked (they built on each other).':r.undone[0]+' unticked.')}catch(err){toast(err.message)}}
     else if(action==='undo-craft'){const at=state.items.findIndex(i=>i.id===id);try{const label=state.items[at].craftLog?.[0]?.label;state.items[at]=undoLastCraft(state.items[at]);await save();itemDetail(id);render();toast((label||'Entry')+' undone.')}catch(err){toast(err.message)}}
     else if(action==='revert-item'){const it=state.items.find(i=>i.id===id);state=revertItemUpgrade(state,id);await save();itemDetail(id);render();toast(it.name+' is back to the version before its last update.')}
     else if(action==='remove-item')await removeWithUndo([id]);
