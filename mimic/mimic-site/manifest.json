@@ -1,0 +1,13 @@
+{
+  "name": "The Mimic",
+  "short_name": "Mimic",
+  "description": "Looks like a notes folder. Isn't. A command center for an Obsidian vault.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a171b",
+  "theme_color": "#0a171b",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
