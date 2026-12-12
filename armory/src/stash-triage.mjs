@@ -130,7 +130,12 @@ export function generalValue(item,opts={}){
   const mythic=/mythic/i.test(item.rarity||'');
   if(!mythic&&rolled.length){
     let worst=-1,worstVal=Infinity;
-    rolled.forEach((a,i)=>{if(a.greaterAffix)return;const v=affixWorth(a.name,opts)*affixQuality(a).q;if(v<worstVal){worstVal=v;worst=i}});
+    // An item keeps one enchanted affix and only that one can be enchanted again (crafting record, 0.46.0), so once
+    // it has one (scanned, or ticked "Done" on the plan) that affix, at whatever roll it has now, is what the
+    // potential re-rolls. Only an item with no enchanted affix swaps its weakest one. (0.61.0)
+    const ei=rolled.findIndex(a=>a.enchanted&&!a.greaterAffix);
+    if(ei>=0){worst=ei;worstVal=affixWorth(rolled[ei].name,opts)*affixQuality(rolled[ei]).q}
+    else rolled.forEach((a,i)=>{if(a.greaterAffix)return;const v=affixWorth(a.name,opts)*affixQuality(a).q;if(v<worstVal){worstVal=v;worst=i}});
     if(worst>=0&&worstVal<1){const sim=rolled.slice();sim[worst]={name:'Critical Strike Chance',kind:'base',assumed:'best'};potential=Math.max(now.total,generalPoints(sim,item,opts).total)}
   }
   const notes=[];

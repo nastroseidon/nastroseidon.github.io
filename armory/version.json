@@ -1,8 +1,17 @@
 {
- "version": "0.60.0",
+ "version": "0.61.0",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): an item I'm upgrading (not equipped) stopped being recommended after I ticked a step and recorded a lower roll (goal 1000 life, rolled 750, out of materials). Potential now stays at the goal until the goal is reached.",
+ "summary": "Nick (2026-12-12): do stash and equipped items with \"Done? Record it\" ticks get their potential updated, since anything ticked done can be rerolled? Yes for the build score: \"now / potential\" is worked out live from each item's recorded data (ticks included), the same way for stash and equipped items, and since 0.60.0 a ticked enchant or imprint that rolled low keeps its potential at the goal. A recorded Horadric reroll still lowers it.",
  "entries": [
+  {
+   "version": "0.61.0",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): do stash and equipped items with \"Done? Record it\" ticks get their potential updated, since anything ticked done can be rerolled? Yes for the build score: \"now / potential\" is worked out live from each item's recorded data (ticks included), the same way for stash and equipped items, and since 0.60.0 a ticked enchant or imprint that rolled low keeps its potential at the goal. A recorded Horadric reroll still lowers it.",
+   "details": [
+    "Gap fixed: the General value potential ignored the one-enchanted-affix rule and always assumed the weakest affix could be enchanted. An item that already has an enchanted affix (scanned or ticked done) now re-rolls that affix, at the roll it has now, so a low recorded enchant lifts the potential and an item can't count a second enchant.",
+    "generalValue in src/stash-triage.mjs; tests in tests/potential-hold.test.mjs."
+   ]
+  },
   {
    "version": "0.60.0",
    "date": "2026-12-12",
@@ -71,16 +80,6 @@
    "summary": "Bulk scan camera: pinch zoom goes past 5x (up to 10x)",
    "details": [
     "Nick (2026-12-11): allow pinch zoom beyond 5×. The 1× / 3× / 5× buttons stay, but a pinch is free up to 10× (or the camera's own limit where the phone zooms the camera itself) instead of settling on the nearest button. It is remembered like before. Past 5× on a phone that can't zoom the camera is a centre crop, so the photo is lower resolution."
-   ]
-  },
-  {
-   "version": "0.56.1",
-   "date": "2026-12-11",
-   "summary": "Bulk scan camera: bigger preview, zoom buttons inside it and spread out, Cancel and Read Items share the bar evenly",
-   "details": [
-    "Nick (2026-12-11): with the tips moved, make the camera bigger; Cancel and Read split the bottom bar evenly; spread 1×/3×/5× out or put them in the camera window, because 3× was very easy to hit when reaching for the shutter.",
-    "The preview now fills the space down to the shutter (it was capped at 46% of the screen height). The 1× / 3× / 5× buttons sit inside the preview along its bottom edge, spread apart, so they are no longer next to the shutter. Cancel and Read Items each take half the bottom bar.",
-    "Preview size shown was simulated with a tall preview in a fake-camera test; not checked on a real iPhone."
    ]
   }
  ]
