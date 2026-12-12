@@ -469,8 +469,8 @@ export function talCharmValue(item,build){
 /** What a set of chosen Charms is worth: per-Charm values, active set tiers, Horadric set aspects switched on. */
 function talEvaluate(chosen,ctx){
   const {limits,wanted,words,horadric,sets}=ctx;
-  let total=0;
-  for(const c of chosen)total+=c.value;
+  let total=0,wantedPts=0,anySetPts=0,namedVal=0;
+  for(const c of chosen){total+=c.value;if(c.named&&!c.duplicate)namedVal+=c.value}
   const counts=new Map(),pieces=new Map();
   for(const c of chosen)if(c.set&&!c.duplicate){counts.set(c.set.key,(counts.get(c.set.key)||0)+1);(pieces.get(c.set.key)||pieces.set(c.set.key,[]).get(c.set.key)).push(c)}
   for(const h of horadric)if(h.link.set&&h.link.countBonus)counts.set(h.link.set.key,(counts.get(h.link.set.key)||0)+h.link.countBonus);
@@ -481,7 +481,7 @@ function talEvaluate(chosen,ctx){
     const isWanted=wanted.has(key);
     const tiers=set.tiers.map((t,i)=>{const need=sealSetTier(t.required,limits);const rk=key+'|'+i+'|'+isWanted,rc=ctx.relCache||(ctx.relCache=new Map());let rel=rc.get(rk);if(rel===undefined){rel=talTierRelevance(set,t,{wanted:isWanted,words});rc.set(rk,rel)}return {...t,need,active:count>=need,points:talRound((pts[i]??pts.at(-1))*rel),relevance:rel}});
     const active=tiers.filter(t=>t.active);
-    for(const t of active)total+=t.points;
+    for(const t of active){total+=t.points;anySetPts+=t.points;if(isWanted)wantedPts+=t.points}
     setRows.push({set,count,wanted:isWanted,tiers,active,next:tiers.find(t=>!t.active)||null,pieces:pieces.get(key)||[]});
   }
   const hRows=horadric.map(h=>{
@@ -494,10 +494,11 @@ function talEvaluate(chosen,ctx){
     if(pts===undefined){pts=[...talCharmTargets(ctx.build),...Object.values(ctx.build?.slots||{})].some(t=>(t?.affixes||[]).some(a=>affixNameMatch(a.name,stat)))?TAL_HORADRIC_POINTS.wanted:TAL_HORADRIC_POINTS.other;hp.set(stat,pts)}
     // A "+1 Set count" line is the piece itself, not an aspect that switches on: it earns its worth through the set tiers it reaches
     if(h.link.countBonus)pts=0;
-    if(active&&!h.link.countBonus)total+=pts;
+    if(active&&!h.link.countBonus){total+=pts;anySetPts+=pts}
     return {item:h.item,set:h.link.set,setName:h.link.setName,count,needs,active,points:pts,countBonus:h.link.countBonus};
   });
-  return {total:talRound(total),sets:setRows.sort((a,b)=>b.count-a.count||a.set.name.localeCompare(b.set.name)),horadric:hRows};
+  // Nick's order: 1) the guide's set bonuses, then any other set bonus that is active, 2) Charms the guide names (best-affix copy of each name), 3) everything else
+  return {total:talRound(total),wantedPts:talRound(wantedPts),setPts:talRound(anySetPts),namedVal:talRound(namedVal),sets:setRows.sort((a,b)=>b.count-a.count||a.set.name.localeCompare(b.set.name)),horadric:hRows};
 }
 
 const talByValue=(a,b)=>b.value-a.value||(b.equipped?1:0)-(a.equipped?1:0)||String(a.item.name).localeCompare(String(b.item.name))||String(a.item.id).localeCompare(String(b.item.id));
@@ -523,7 +524,7 @@ function talSearch(cands,ctx){
       const ev=talEvaluate(out,ctx);
       // Ties keep what is equipped, then lean toward the guide's sets
       const tie=out.filter(c=>c.equipped).length*0.01+out.filter(c=>c.set&&ctx.wanted.has(c.set.key)).length*0.005;
-      const score=ev.total+tie+(ctx.boost&&out.some(c=>c.item.id===ctx.boost)?1e6:0);
+      const score=ev.wantedPts*1e8+ev.setPts*1e5+ev.namedVal*1e3+ev.total+tie+(ctx.boost&&out.some(c=>c.item.id===ctx.boost)?1e6:0);
       if(!best||score>best.score+1e-9)best={score,chosen:out,ev};
       return;
     }
