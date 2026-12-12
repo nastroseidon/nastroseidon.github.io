@@ -17,15 +17,19 @@ const tdFamily=slot=>/^ring\d*$/.test(slot||'')?'ring':/^charms?\d*$/.test(slot|
 // (Shield, Focus, Totem) against the others, except class-specific offhands, which only compete inside their class
 // (Druid Totems against Druid Totems, a Necromancer-only offhand against the same). A weapon whose hands are unknown stays in a group of its own.
 const tdHands=(i,hands)=>{const h=(hands||handsOf)(i);return h==='2h'||h==='1h'?h:null};
-const tdGroup=(i,hands)=>{
+// 0.72.0 (Nick, 2026-12-12): a Charm is compared only with Charms of the same piece in the same set (Mlor of the Den Mother
+// against other Mlors of the Den Mother): the only one is always kept, and with two or more the better one stays (worn
+// copies count). `charmKey(item)` gives that key; a Charm it can't place (no set known) keeps the old shared-charm rule.
+const tdGroup=(i,hands,charmKey)=>{
   const f=tdFamily(i.slot);
+  if(f==='charm'&&charmKey){const k=charmKey(i);if(k)return 'charmset:'+k}
   if(f==='weapon')return 'weapon-'+(tdHands(i,hands)||'unknown');
   if(f==='offhand'){const c=tdClasses(i);return c.length?'offhand-'+[...c].sort().join('+'):'offhand'}
   return f;
 };
 /** The classes an item is limited to: its own list, else the ones its type implies (a Totem is Druid only). */
 const tdClasses=i=>i.classIds?.length?i.classIds:/^totem$/i.test(String(i.itemType||i.typeName||''))?['druid']:[];
-export const tidyKeepCount=family=>TIDY_KEEP[family]??TIDY_KEEP.other;
+export const tidyKeepCount=family=>/^charmset:/.test(family)?1:TIDY_KEEP[family]??TIDY_KEEP.other;
 const tdUnique=i=>qualityRank(i)>=5; // Unique, Mythic
 const tdName=i=>String(i?.name||'').toLowerCase().replace(/\s+/g,' ').trim();
 const tdNum=v=>typeof v==='number'&&Number.isFinite(v)?v:-1;
@@ -47,13 +51,13 @@ function tdBeats(b,a,valueOf,cache){
  * Which items in `pool` already cover `item`? Returns null when `item` is a keeper.
  * @returns {family, keep, better:[items best first]} | null
  */
-export function outclassInfo(item,pool,{valueOf=tdDefaultValue,cache=new Map(),hands=null}={}){
-  const family=tdUnique(item)?'unique':tdGroup(item,hands),keep=family==='unique'?1:tidyKeepCount(family);
+export function outclassInfo(item,pool,{valueOf=tdDefaultValue,cache=new Map(),hands=null,charmKey=null}={}){
+  const family=tdUnique(item)?'unique':tdGroup(item,hands,charmKey),keep=family==='unique'?1:tidyKeepCount(family);
   const better=[];
   for(const o of pool||[]){
     if(o===item||(o.id!=null&&o.id===item.id))continue;
     if(family==='unique'){if(!tdUnique(o)||tdName(o)!==tdName(item))continue}
-    else if(tdUnique(o)||tdGroup(o,hands)!==family)continue;
+    else if(tdUnique(o)||tdGroup(o,hands,charmKey)!==family)continue;
     if(!tdCovers(o,item))continue;
     if(tdBeats(o,item,valueOf,cache))better.push(o);
   }
@@ -69,15 +73,16 @@ export function outclassInfo(item,pool,{valueOf=tdDefaultValue,cache=new Map(),h
  * @param noValue     (item) => true for an item that is worth nothing to any class or build (listed even when no
  *                    better copy exists). Uniques and Mythics are never "no value": only a same-name copy replaces them.
  * @param hands       (item) => '1h' | '2h' | null, to tell weapons apart (default: the item's own type or name)
+ * @param charmKey   (item) => 'set|piece' for a set Charm, else null (see tdGroup); worn: items worn by characters, counted as better copies only
  * @returns [{item, reason:'covered'|'novalue', family, keep, better:[items], score}]
  */
-export function tidyStash(items,{valueOf=tdDefaultValue,isProtected=()=>false,noValue=()=>false,hands=null}={}){
-  const cache=new Map(),out=[];
+export function tidyStash(items,{valueOf=tdDefaultValue,isProtected=()=>false,noValue=()=>false,hands=null,charmKey=null,worn=[]}={}){
+  const cache=new Map(),out=[],pool=worn.length?[...items,...worn]:items;
   for(const item of items||[]){
     if(isFavorite(item)||isProtected(item))continue;
-    const info=outclassInfo(item,items,{valueOf,cache,hands});
+    const info=outclassInfo(item,pool,{valueOf,cache,hands,charmKey});
     if(info)out.push({item,reason:'covered',...info,score:tdRank(item,valueOf,cache)[0]});
-    else if(!tdUnique(item)&&noValue(item))out.push({item,reason:'novalue',family:tdGroup(item,hands),keep:0,better:[],score:tdRank(item,valueOf,cache)[0]});
+    else if(!tdUnique(item)&&!/^charmset:/.test(tdGroup(item,hands,charmKey))&&noValue(item))out.push({item,reason:'novalue',family:tdGroup(item,hands,charmKey),keep:0,better:[],score:tdRank(item,valueOf,cache)[0]});
   }
   return out;
 }

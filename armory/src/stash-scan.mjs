@@ -107,7 +107,7 @@ export function bestUses({items=[],characters=[],resolveBuild,ctxFor}={}){
     const r=stashScan({character:c,build:b,characters,items,threshold:-Infinity,ctx:ctxFor?.(c)||{}});
     for(const u of r.upgrades){
       const have=uses.get(u.item.id);
-      if(!have||u.delta>have.delta)uses.set(u.item.id,{character:c,slot:u.slot,score:u.score,potential:u.potential,delta:u.delta,upgrade:u.delta>=UPGRADE_AT});
+      if(!have||u.delta>have.delta)uses.set(u.item.id,{character:c,slot:u.slot,score:u.score,potential:u.potential,delta:u.delta,potentialDelta:u.potentialDelta,currentPotential:u.currentPotential,upgrade:u.delta>=UPGRADE_AT});
     }
   }
   return uses;
