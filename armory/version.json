@@ -1,8 +1,14 @@
 {
- "version": "0.72.1",
+ "version": "0.72.2",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): the Charm sub-sections fold away too. Uniques, each Charm set and each set piece inside a set have a heading you tap to hide or show its items; the count stays on the heading. Same behaviour and storage as the item-type sections (sanctuaryArmory.stashCollapsed, remembered), a typed search opens them all, and the tick box for the whole section hides while it is folded. Folding a set hides its pieces. Sorting is unchanged. normalizeCollapsedTypes / toggleCollapsedType in src/stash-sort.mjs accept ids starting with charm:.",
+ "summary": "Set-count jewelry swaps never drop a required aspect (Blood Howl) or lower build fit",
  "entries": [
+  {
+   "version": "0.72.2",
+   "date": "2026-12-12",
+   "summary": "Set-count jewelry swaps never drop a required aspect (Blood Howl) or lower build fit",
+   "details": []
+  },
   {
    "version": "0.72.1",
    "date": "2026-12-12",
@@ -68,16 +74,6 @@
     "Where it counts: the Gear and Talisman cards, inspector, stash rows, compare, Upgrades and upgrade check (so a stash ring tuned for your set shows as an Upgrade over an otherwise equal worn ring), bulk-scan results, and the character build fit. The score breakdown has a \"Set count +N (set)\" row. Items without the line are scored as before.",
     "The Charm plan reads the line from the item (value N, or \"+N Set count to\" in its text), counts it for the worn jewelry, and says \"Keep <ring>: +1 Set count to <set>, so it counts as 1 <set> Charm\". The line no longer also earns the Horadric \"switches on\" points. The Talisman tab has a \"Set count jewelry\" list of unworn rings and amulets in the stash that would raise the plan, with the piece each would replace.",
     "src/set-count.mjs (setCountOf, setCountPerk, limitSetCount, setCountSuggestions); gradeItem reads target.setCountPerk; tests in tests/set-count.test.mjs."
-   ]
-  },
-  {
-   "version": "0.66.0",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): Charms and Seals can't be enchanted or upgraded in place, so the enchant options and the \"potential\" number don't belong on them.",
-   "details": [
-    "Their plan is now only what the game allows: Horadric Cube 3 to 1 Transmutation (three of the same Charm become one different Charm with a new name, type and affixes; three Seals become one Seal that may gain a sixth Charm slot or change its aspect, affixes and Horadric set bonus), plus, for a junk Charm, 1 Legendary item + 5 Set Charms into a Horadric item. No Occultist, Blacksmith, Jeweler or Affix Value Reroll steps, and the Horadric Reroll recipe and its Talisman-tab advice are removed.",
-    "Their score reads \"general / build\", the 0-100 general value then the value in the active build (for example \"62 / 48\"), on the Gear and Talisman cards, inspector, stash rows, compare and scan results. Matching traits and everything else are unchanged. Gear keeps \"now / potential\".",
-    "isTalismanItem and talismanPlan in src/item-grade.mjs; scoreLabel / outOfHtml in app.mjs; tests in tests/talisman-plan.test.mjs."
    ]
   }
  ]
