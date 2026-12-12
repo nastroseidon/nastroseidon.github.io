@@ -548,3 +548,73 @@ export function legendaryNameHint(catalog,name,{classIndex=null}={}){
   if(!best&&!slot)return null;
   return {aspect:best?.aspect||null,slot,offClass:best&&!best.own?classNames(catalog,best.aspect.cls):''};
 }
+
+// ----- 0.63.0 Roll ranges come from the game data, not from the player ------------------------------------------
+// The catalog already holds every affix's [min - max] (at the top item power, catalog.rangePower) and each unique
+// power's ranges. These helpers give any form a range to start from; the player only types the rolled value.
+
+/** The catalog affix keys an item can carry: its own fixed/implicit lines, then its type's pool. */
+function itemAffixKeys(item,catalog){
+  const entry=item?.catalogKey?(catalog?.items||[]).find(i=>i.key===item.catalogKey):null;
+  const typeName=resolveTypeName(catalog,item?.itemType||entry?.typeName);
+  const type=typeName?typeByName(catalog,typeName,item?.slot):null;
+  const keys=[...(entry?.implicits||[]),...(entry?.fixed||[]),...(catalog?.pools?.[type?.type||entry?.type]||[])];
+  return {keys,known:keys.length>0};
+}
+
+/**
+ * The game-data range of an affix on an item: {min,max,unit,rangePower,atPower}. atPower is true when the item is at
+ * the item power the catalog quotes (so the range is exact); a lower item power has a lower range the catalog does
+ * not hold, so it is reported but not exact. Null when the catalog has no range for that affix.
+ * With no item type known, a label whose ranges differ between types is not guessed.
+ */
+export function affixRangeFor(catalog,item,name){
+  if(!catalog?.affixes||!name)return null;
+  const want=norm(name);if(!want)return null;
+  const {keys,known}=itemAffixKeys(item,catalog);
+  let hits=(known?keys:Object.keys(catalog.affixes)).map(k=>catalog.affixes[k]).filter(a=>a&&!a.horadric&&a.min!=null&&a.max>a.min&&norm(a.label)===want);
+  if(!hits.length)return null;
+  if(new Set(hits.map(a=>a.min+'|'+a.max)).size>1){
+    if(!known)return null;
+    hits=hits.slice(0,1);
+  }
+  const a=hits[0],top=Number(catalog.rangePower)||null,power=Number(item?.itemPower);
+  return {min:a.min,max:a.max,unit:a.unit||'flat',rangePower:top,atPower:!!top&&power>=top};
+}
+
+/** The roll range of a unique's power (or a Codex aspect's text) whose value is `value`, from the catalog text. */
+export function powerRangeFor(catalog,item,value=null){
+  const entry=item?.catalogKey?(catalog?.items||[]).find(i=>i.key===item.catalogKey):null;
+  let text=entry?.powerRange;
+  if(!text&&item?.power?.name&&!/unique|mythic/i.test(item?.rarity||'')){
+    const asp=(catalog?.aspects||[]).find(a=>norm(a.name)===norm(item.power.name));text=asp?.text;
+  }
+  if(!text)return null;
+  const ranges=[...String(text).matchAll(/(\d[\d,]*(?:\.\d+)?)\s*[–-]\s*(\d[\d,]*(?:\.\d+)?)/g)].map(m=>({min:Number(m[1].replace(/,/g,'')),max:Number(m[2].replace(/,/g,''))})).filter(r=>r.max>r.min);
+  if(!ranges.length)return null;
+  const v=Number(value);
+  const pick=Number.isFinite(v)&&value!=null&&value!==''?ranges.find(r=>v>=r.min&&v<=r.max):ranges.length===1?ranges[0]:null;
+  if(!pick)return null;
+  const top=Number(catalog.rangePower)||null;
+  return {...pick,rangePower:top,atPower:!!top&&Number(item?.itemPower)>=top};
+}
+
+/**
+ * Fill every blank range on an item from the game data: affixes and the unique/aspect power. Only an exact range
+ * (the item is at the catalog's item power) is written; anything the player or the tooltip already gave is kept.
+ */
+export function fillBlankRanges(item,catalog){
+  if(!item||!catalog)return item;
+  const blank=x=>x==null||x==='';
+  item.affixes=(item.affixes||[]).map(a=>{
+    if(!a?.name||a.kind==='temper'||(!blank(a.min)&&!blank(a.max)))return a;
+    const r=affixRangeFor(catalog,item,a.name);
+    return r?.atPower?{...a,min:r.min,max:r.max,rangeSource:'game data'}:a;
+  });
+  const p=item.power;
+  if(p&&blank(p.min)&&blank(p.max)){
+    const r=powerRangeFor(catalog,item,p.value);
+    if(r?.atPower)item.power={...p,min:r.min,max:r.max,rangeSource:'game data'};
+  }
+  return item;
+}

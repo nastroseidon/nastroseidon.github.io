@@ -31,7 +31,7 @@ import {usageRecord} from './src/api-usage.mjs';
 import {trimHistory,trimHistoryEntry} from './src/history-trim.mjs';
 import {keepPhoto,photoFile,isPhotoReadError,LOST_PHOTO_MESSAGE} from './src/bulk-photo.mjs';
 import {bulkBatchClean} from './src/bulk-clean.mjs';
-import {searchItems,legendaryNameHint,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect,codexAspectName} from './src/catalog-match.mjs';
+import {affixRangeFor,powerRangeFor,fillBlankRanges,searchItems,legendaryNameHint,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect,codexAspectName} from './src/catalog-match.mjs';
 import {shouldCloseOnBackdrop} from './src/modal-dismiss.mjs';
 
 const $=id=>document.getElementById(id);
@@ -1305,10 +1305,36 @@ function craftAffixChoices(item,target){
   return [...new Set([...guide,...pool])].filter(Boolean);
 }
 function craftDatalist(id,names){return '<datalist id="'+id+'">'+names.map(n=>'<option value="'+esc(n)+'"></option>').join('')+'</datalist>'}
-const craftNum=(name,label,value,ph='')=>'<label class="field"><span class="fieldlabel">'+esc(label)+'</span><input name="'+esc(name)+'" inputmode="decimal" value="'+esc(value??'')+'" placeholder="'+esc(ph)+'"></label>';
+const craftNum=(name,label,value,ph='',auto=false)=>'<label class="field"><span class="fieldlabel">'+esc(label)+'</span><input name="'+esc(name)+'" inputmode="decimal" value="'+esc(value??'')+'" placeholder="'+esc(ph)+'"'+(auto?' data-auto="1"':'')+'></label>';
+// 0.63.0 The game data already knows an affix's roll range, so the record forms start from it. An item below the
+// catalog's item power has a lower range the data doesn't hold: the field stays open and says where it tops out.
+function craftRangeFor(item,name){
+  const r=itemCatalog&&name?affixRangeFor(itemCatalog,item,name):null;
+  return r?{min:r.atPower?r.min:'',max:r.atPower?r.max:'',lo:r.min,hi:r.max,exact:r.atPower,top:r.rangePower}:null;
+}
+function craftAspectRangeFor(item,name,value=null){
+  if(!itemCatalog||!name)return null;
+  const r=powerRangeFor(itemCatalog,{rarity:'Legendary',itemPower:item.itemPower,power:{name}},value);
+  return r?{min:r.atPower?r.min:'',max:r.atPower?r.max:'',lo:r.min,hi:r.max,exact:r.atPower,top:r.rangePower}:null;
+}
+const craftRangeNote=r=>r?(r.exact?'Range filled from the game data.':'This item is below item power '+r.top+', so its range is lower than the game data’s '+r.lo+'–'+r.hi+'. Copy it from the tooltip bracket.'):'The game data has no range for this one. Copy it from the bracket in the tooltip ([min - max]).';
+/** Keep a name field's min/max inputs in step with the game data until the player types their own. */
+function craftAutoRange(form,nameField,minField,maxField,lookup,noteId){
+  const name=form.elements[nameField],lo=form.elements[minField],hi=form.elements[maxField];if(!name||!lo||!hi)return;
+  const sync=()=>{
+    const r=lookup(name.value);
+    for(const inp of [lo,hi])if(inp.dataset.auto==='1')inp.value='';
+    if(r?.exact){if(!lo.value)lo.value=r.min;if(!hi.value)hi.value=r.max;lo.dataset.auto=hi.dataset.auto='1'}
+    lo.placeholder=r&&!r.exact?String(r.lo):'low';hi.placeholder=r&&!r.exact?String(r.hi):'high';
+    const note=$(noteId);if(note)note.textContent=craftRangeNote(r);
+  };
+  for(const inp of [lo,hi])inp.addEventListener('input',()=>{inp.dataset.auto='0'});
+  name.addEventListener('change',sync);name.addEventListener('input',sync);
+  if(!lo.value&&!hi.value)sync();
+}
 function craftAffixRows(item,{only=null,note=''}={}){
   const rows=(item.affixes||[]).map((a,i)=>({a,i})).filter(({a})=>!only||only(a));
-  return '<div class="craftrows">'+(note?'<p class="muted small">'+esc(note)+'</p>':'')+rows.map(({a,i})=>'<fieldset class="craftrow"><legend>'+esc(a.name)+(a.enchanted?' <span class="enchtag">Enchanted</span>':'')+(a.kind==='temper'?' <span class="tmptag">Tempered</span>':'')+(a.greaterAffix?' <span class="gatag">Greater</span>':'')+'</legend><input type="hidden" name="idx" value="'+i+'">'+craftNum('val'+i,'Value now',a.value)+craftNum('min'+i,'Range min',a.min,'low')+craftNum('max'+i,'Range max',a.max,'high')+'</fieldset>').join('')+'</div>';
+  return '<div class="craftrows">'+(note?'<p class="muted small">'+esc(note)+'</p>':'')+rows.map(({a,i})=>'<fieldset class="craftrow"><legend>'+esc(a.name)+(a.enchanted?' <span class="enchtag">Enchanted</span>':'')+(a.kind==='temper'?' <span class="tmptag">Tempered</span>':'')+(a.greaterAffix?' <span class="gatag">Greater</span>':'')+'</legend><input type="hidden" name="idx" value="'+i+'">'+craftNum('val'+i,'Value now',a.value)+craftNum('min'+i,'Range min',a.min??craftRangeFor(item,a.name)?.min,'low',a.min==null)+craftNum('max'+i,'Range max',a.max??craftRangeFor(item,a.name)?.max,'high',a.max==null)+'</fieldset>').join('')+'</div>';
 }
 /** The dialog for one ticked plan step: what it became, the roll and its range. */
 function craftRecordDialog(itemId,index){
@@ -1325,17 +1351,17 @@ function craftRecordDialog(itemId,index){
     body='<p class="muted small">'+(e?'Only <strong>'+esc(e.a.name)+'</strong> can be enchanted again on this item.':'The affix you pick becomes the item’s one enchanted affix. After that, only it can be enchanted again.')+'</p>'
       +'<label class="field"><span class="fieldlabel">Affix you enchanted</span><select name="from"'+(e?' disabled':'')+'>'+affixOpt(fromIdx)+'</select></label>'
       +'<label class="field"><span class="fieldlabel">It’s now</span><input name="toName" list="craftNames" value="'+esc(st.to||'')+'" autocomplete="off" required></label>'+craftDatalist('craftNames',names)
-      +'<div class="craftnums">'+craftNum('toValue','Value you got','', st.goal!=null?'guide '+st.goal:'')+craftNum('toMin','Range min','','low')+craftNum('toMax','Range max','','high')+'</div>'
-      +'<p class="muted small">Copy the range from the bracket in the tooltip ([min - max]). Lower item power has a lower range than the guide’s endgame gear.</p>';
+      +'<div class="craftnums">'+craftNum('toValue','Value you got','', st.goal!=null?'guide '+st.goal:'')+craftNum('toMin','Range min',craftRangeFor(item,st.to)?.min,'low',true)+craftNum('toMax','Range max',craftRangeFor(item,st.to)?.max,'high',true)+'</div>'
+      +'<p class="muted small" id="craftRangeNote">'+esc(craftRangeNote(craftRangeFor(item,st.to)))+'</p>';
   }else if(kind==='temper'){
     const tempers=(item.affixes||[]).map((a,i)=>({a,i})).filter(({a})=>a.kind==='temper');
     body='<label class="field"><span class="fieldlabel">Tempered affix you got</span><input name="toName" list="craftNames" value="'+esc(st.to||'')+'" autocomplete="off" required></label>'+craftDatalist('craftNames',names)
       +(tempers.length?'<label class="field"><span class="fieldlabel">Where it went</span><select name="replace"><option value=""'+(tempers.length>=MAX_TEMPERS?' disabled':'')+'>A new temper slot'+(tempers.length>=MAX_TEMPERS?' (both used)':'')+'</option>'+tempers.map(({a,i},k)=>'<option value="'+i+'"'+(tempers.length>=MAX_TEMPERS&&k===0?' selected':'')+'>Replaced '+esc(a.name+' '+craftValueText(a))+'</option>').join('')+'</select></label>':'')
-      +'<div class="craftnums">'+craftNum('toValue','Value you got','',st.goal!=null?'guide '+st.goal:'')+craftNum('toMin','Range min','','low')+craftNum('toMax','Range max','','high')+'</div>';
+      +'<div class="craftnums">'+craftNum('toValue','Value you got','',st.goal!=null?'guide '+st.goal:'')+craftNum('toMin','Range min',craftRangeFor(item,st.to)?.min,'low',true)+craftNum('toMax','Range max',craftRangeFor(item,st.to)?.max,'high',true)+'</div><p class="muted small" id="craftRangeNote">'+esc(craftRangeNote(craftRangeFor(item,st.to)))+'</p>';
   }else if(kind==='imprint'){
     const codex=codexOf(c).map(a=>a.name);
     body='<label class="field"><span class="fieldlabel">Aspect you imprinted</span><input name="aspect" list="craftAspects" value="'+esc(st.aspect||'')+'" autocomplete="off" required></label>'+craftDatalist('craftAspects',[...new Set([st.aspect,...codex].filter(Boolean))])
-      +'<div class="craftnums">'+craftNum('aspValue','Value you got','',st.ideal!=null?'ideal '+st.ideal:'')+craftNum('aspMin','Range min','','low')+craftNum('aspMax','Range max','','high')+'</div>'
+      +'<div class="craftnums">'+craftNum('aspValue','Value you got','',st.ideal!=null?'ideal '+st.ideal:'')+craftNum('aspMin','Range min',craftAspectRangeFor(item,st.aspect)?.min,'low',true)+craftNum('aspMax','Range max',craftAspectRangeFor(item,st.aspect)?.max,'high',true)+'</div><p class="muted small" id="craftRangeNote">'+esc(craftRangeNote(craftAspectRangeFor(item,st.aspect)))+'</p>'
       +'<label class="field"><span class="fieldlabel">Item name in game now</span><input name="newName" value="'+esc(item.name||'')+'" autocomplete="off"></label><p class="muted small">A new Aspect renames the item in game. Type the name it shows now so the stash matches; the old name stays on the item as “Formerly”.</p>';
   }else if(kind==='masterwork'){
     const rank=item.crafted?.masterwork?.rank??item.masterwork??'';
@@ -1348,12 +1374,16 @@ function craftRecordDialog(itemId,index){
   }
   openModal('Record: '+st.action,(st.station+' · step '+st.step).toUpperCase(),'<form id="craftForm" class="craftform">'+body+'<div class="toolbar"><button type="submit" class="primary">Save what I got</button><button type="button" class="quiet" id="craftCancel">Back to the plan</button></div></form><p class="muted small">What you enter becomes this item’s record until you change it again. A later re-scan that reads something different asks before replacing it.</p>');
   $('craftCancel').onclick=()=>itemDetail(itemId);
+  if(kind==='enchant'||kind==='temper')craftAutoRange($('craftForm'),'toName','toMin','toMax',n=>craftRangeFor(item,n),'craftRangeNote');
+  else if(kind==='imprint')craftAutoRange($('craftForm'),'aspect','aspMin','aspMax',n=>craftAspectRangeFor(item,n),'craftRangeNote');
   $('craftForm').onsubmit=async ev=>{
     ev.preventDefault();const f=new FormData(ev.target);
     const entry={kind,stepKey:kind+':'+(st.to||st.aspect||''),label:st.action};
     if(kind==='enchant'){entry.from=e?e.i:Number(f.get('from'));entry.to={name:f.get('toName'),value:f.get('toValue'),min:f.get('toMin'),max:f.get('toMax'),unit:unitFor(f.get('toName'),item)}}
     else if(kind==='temper'){entry.to={name:f.get('toName'),value:f.get('toValue'),min:f.get('toMin'),max:f.get('toMax'),unit:unitFor(f.get('toName'),item)};entry.replace=f.get('replace')??''}
     else if(kind==='imprint'){entry.aspect={name:f.get('aspect'),value:f.get('aspValue'),min:f.get('aspMin'),max:f.get('aspMax')};entry.newName=f.get('newName')}
+    if(entry.to&&!(String(entry.to.min||'').trim()&&String(entry.to.max||'').trim())){const r=craftRangeFor(item,entry.to.name);if(r?.exact){entry.to.min=entry.to.min||r.min;entry.to.max=entry.to.max||r.max}}
+    if(entry.aspect&&!(String(entry.aspect.min||'').trim()&&String(entry.aspect.max||'').trim())){const r=craftAspectRangeFor(item,entry.aspect.name,entry.aspect.value);if(r?.exact){entry.aspect.min=entry.aspect.min||r.min;entry.aspect.max=entry.aspect.max||r.max}}
     else if(kind==='masterwork')entry.rank=f.get('rank');
     if(kind!=='enchant'&&kind!=='temper'&&kind!=='imprint'&&kind!=='socket')entry.affixes=f.getAll('idx').map(i=>({index:Number(i),value:f.get('val'+i),min:f.get('min'+i),max:f.get('max'+i)}));
     try{
@@ -1657,6 +1687,7 @@ function itemEditor(id){
     });
   };
   renderAffixes(item.affixes||[]);
+  watchAffixRanges(tbody,()=>({...item,itemPower:form.elements.itemPower?.value}));
   $('addItemAffix').onclick=()=>{const rows=readAffixDraft();rows.push({name:'',value:'',unit:'flat',min:'',max:'',kind:'base'});renderAffixes(rows);tbody.querySelector('[data-affix-row]:last-child [data-f="name"]')?.focus()};
   $('cancelItemEdit').onclick=()=>itemDetail(id);
   form.addEventListener('input',event=>{if(event.target.matches('[data-numeric], [name="name"], [data-f="name"]')){event.target.classList.remove('invalid');event.target.removeAttribute('aria-invalid')}});
@@ -1675,6 +1706,7 @@ function itemEditor(id){
     const pick=String(fields.get('enchanted')),merged=mergeEditedAffixes(item.affixes,lines,{enchantedName:pick==='__auto'?undefined:pick});
     item.affixes=merged.affixes.map((affix,index)=>({...affix,unit:lines[index].unit,kind:lines[index].kind,greaterAffix:lines[index].greaterAffix}));
     if(pick==='__auto'&&enchantedAffix(before)&&!item.affixes.some(affix=>affix.enchanted)){const lost=enchantedAffix(before).a,same=item.affixes.find(affix=>affixNameMatch(affix.name,lost.name));if(same)same.enchanted=true}
+    if(itemCatalog)fillBlankRanges(item,itemCatalog);
     item.manualEditedAt=new Date().toISOString();
     if(merged.guessedEnchant)setTimeout(()=>toast(merged.guessedEnchant+' marked as the enchanted affix (you replaced one affix). Change it in Edit item details.'),50);
     state.history.push({id:crypto.randomUUID(),at:new Date().toISOString(),type:'item_edited',itemId:id,characterId:item.ownerCharacterId,before,after:structuredClone(item)});
@@ -2201,6 +2233,22 @@ function affixPoolNote(it){
  * Searchable dropdown on a text input. search(query) returns [{value, note?}]. With strict, a value not
  * in the list is marked invalid when the field is left. Works with touch (iPhone) and the keyboard.
  */
+/** 0.63.0 A new affix name on a row with no range yet takes the game data's range (exact only at the catalog's item power). */
+function autoAffixRange(row,item){
+  if(!itemCatalog||!row)return;
+  const get=k=>row.querySelector('[data-f="'+k+'"]'),name=get('name'),lo=get('min'),hi=get('max');
+  if(!name||!lo||!hi||row.dataset.fixed)return;
+  for(const inp of [lo,hi])if(inp.dataset.auto==='1'&&!inp.dataset.touched){inp.value='';delete inp.dataset.auto}
+  if(lo.value.trim()||hi.value.trim())return;
+  const r=affixRangeFor(itemCatalog,item,name.value.trim());
+  if(!r){lo.placeholder='min';hi.placeholder='max';return}
+  if(r.atPower){lo.value=r.min;hi.value=r.max;lo.dataset.auto=hi.dataset.auto='1'}
+  else{lo.placeholder=String(r.min);hi.placeholder=String(r.max);lo.title=hi.title='This item is below item power '+r.rangePower+', so its range is lower than the game data’s '+r.min+'–'+r.max+'. Copy it from the tooltip.'}
+}
+function watchAffixRanges(container,itemOf){
+  container.addEventListener('change',ev=>{if(ev.target.matches('[data-f="name"]'))autoAffixRange(ev.target.closest('[data-affix-row]'),itemOf())});
+  container.addEventListener('input',ev=>{if(ev.target.matches('[data-f="min"],[data-f="max"]'))ev.target.dataset.touched='1'});
+}
 function attachPicker(input,{search,strict=false}){
   const host=input.closest('dialog')||document.body;
   const list=document.createElement('ul');list.className='pickerlist';list.setAttribute('role','listbox');list.hidden=true;host.appendChild(list);
@@ -2327,6 +2375,7 @@ function scanVerify(){
     const note=hint?.aspect?'Legendary · '+hint.aspect.name+(hint.slot?' · '+(slotNames[hint.slot]||hint.slot):''):'Use this name (Legendaries and rares aren’t in the list)';
     return hint?.aspect?[{value:typed,note},...listed]:[...listed,{value:typed,note}];
   },strict:false});
+  watchAffixRanges(f,()=>{readVerifyForm({preserveEmpty:true});return scan.item});
   // Affix names: a searchable list of the affixes this item type can roll (tempers: any affix for the class)
   f.querySelectorAll('[data-affix-row]:not([data-fixed]) [data-f="name"]').forEach(input=>{
     const row=input.closest('[data-affix-row]');
@@ -2365,6 +2414,7 @@ function scanVerify(){
     if(!nameInput.value.trim()){markInvalid(nameInput,'Enter the item name.');return}
     if(!validateNumericFields(f))return;
     readVerifyForm();
+    if(itemCatalog)fillBlankRanges(scan.item,itemCatalog);
     if(scan.bulkId)bulkConfirmed();else scanGrade();
   };
 }
