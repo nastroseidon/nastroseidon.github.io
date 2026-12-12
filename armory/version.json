@@ -1,8 +1,24 @@
 {
- "version": "0.73.8",
+ "version": "0.73.9",
  "date": "2026-12-12",
- "summary": "Bulk scan: one 1568 px working picture per photo",
+ "summary": "Bulk scan reads 3 photos at a time",
  "entries": [
+  {
+   "version": "0.73.9",
+   "date": "2026-12-12",
+   "summary": "Bulk scan reads 3 photos at a time",
+   "details": []
+  },
+  {
+   "version": "0.73.9",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): approved reading photos in parallel. Bulk scan now has up to 3 photos with Claude at once instead of one after another (runPool in src/bulk-photo.mjs, BULK_PARALLEL=3). You still take the whole batch first and tap Read; nothing else on screen changes, and results stay in photo order. Measured in Chromium with 10 photos and a fake Claude that takes 3 s: 32.2 s before, 13.3 s after. At the recorded 8.3 s per real read that is about 83 s down to about 35 s (not tested with the real Claude or on the iPhone).",
+   "details": [
+    "A busy answer from Claude (429/529) drops the rest of the batch to one at a time while the existing retry waits. A photo that fails does not stop the others. Photo preparation is still one at a time; only the waiting for Claude overlaps.",
+    "The \"which class is this scan for\" switch is now only on during the synchronous catalog match, so overlapping reads cannot mix it up.",
+    "Tests: tests/bulk-parallel-read.test.mjs (limit, drop to 1, a throwing job, stop); tests/bulk-photo-reread.test.mjs updated."
+   ]
+  },
   {
    "version": "0.73.8",
    "date": "2026-12-12",
@@ -48,26 +64,6 @@
     "A saved item now keeps ONE small picture (long side 640 px, about 25-60 KB), made from the review crop, instead of the full crop plus a 1,280 px screenshot. Bulk keep, bulk equip and single scan all use itemPictures. The text and the photo's fingerprint (imageHash, used for duplicates) are unchanged; salvaged items still keep no photo.",
     "One-time clean-up: 3 s after start (before the start-up sync) every saved photo over about 90 KB is replaced by a small one, one at a time, then saved once (state.photoShrinkRevision). Tested on a copy of his real data: 70 photos 39 MB to 3 MB, kept after a reload. The full-size originals stay in the GitHub data repository (old image files and git history), so nothing is lost for good.",
     "Tests: tests/small-item-pictures.test.mjs; tests/bulk-read-memory.test.mjs updated (the full image is now only a fallback)."
-   ]
-  },
-  {
-   "version": "0.73.4",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12, 0.73.3): 10 items scanned, checked and reviewed fine; tapping Save restarted the app (\"It was at: bulk results: building cards\"). The read crash is gone (0.73.3), the crash moved to Save.",
-   "details": [
-    "Likely cause (not confirmed on the phone): every addItem/equipItem/... deep-cloned the entire armory, and saving 10 items does that 10 times, plus the undo snapshots. Nick's armory is 10 MB, 9 MB of it imported builds that almost no edit touches. Edits now copy the armory but share the build objects (cloneStateSharingBuilds in src/core.mjs); saveVariant and activateVariant take their own copy of the one build they change (ownBuild), so the old state is never altered. Also used by the re-scan/remove helpers in src/item-match.mjs and the undo snapshots in app.mjs.",
-    "The crash trail now also names the save steps (\"bulk save: photo of …\", \"bulk save: writing the armory\", \"save: writing to storage\", \"recovery copy\", \"sync: …\"), and going to the background no longer counts as a crash.",
-    "Tests: tests/state-copy-shares-builds.test.mjs."
-   ]
-  },
-  {
-   "version": "0.73.3",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): the crash trail said \"It was at: bulk: reading photo 2\" while scanning 10 Charms. Cause (measured, not yet confirmed on the phone): after the first photo's Claude read, the usage record triggers a save 2.5 s later and a GitHub sync 4 s after that, right in the middle of photo 2's read. His synced armory is about 10 MB (the five imported builds are 9 MB of it, 550 KB of paragon data per stage) and one sync of it peaks at about 400 MB of memory (Node, his real data), on top of the photo decode. iPhone Safari drops the page. That also explains why it began today, after the big builds were imported.",
-   "details": [
-    "The usage save, the recovery copy and the automatic sync now wait while a photo is being read and while a bulk scan dialog is open and not yet saved; they run a few seconds after. A manual Sync tap is not held back.",
-    "Not fixed here: the sync itself is still heavy (about 400 MB peak); slimming the imported builds' paragon data is the next step if sync alone still crashes the phone.",
-    "heavyWorkBlocked in src/bulk-photo.mjs; tests in tests/defer-sync-while-scanning.test.mjs."
    ]
   }
  ]
