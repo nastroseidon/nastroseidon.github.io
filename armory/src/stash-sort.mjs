@@ -8,11 +8,17 @@ export const STASH_SORTS=[
   {id:'current',label:'Current score'},
   {id:'potential',label:'Potential score'},
   {id:'general',label:'General score'},
-  {id:'type',label:'Item type, then grade'},
+  {id:'grade',label:'Grade'},
   {id:'game',label:'Game order (favorites last)',dirs:false}
 ];
-// 0.47.0 (Nick, 2026-12-09): items sort by item type first, then by build grade when a build is active
-export const DEFAULT_STASH_SORT={key:'type',dir:'asc'};
+// 0.68.0 (Nick, 2026-12-12): "Grade" replaces "Item type, then grade". Item type is now a checkbox that packs the
+// list into type sections whatever the sort is; "Same name together" is a second checkbox (see groupByName).
+// Grade = the build score now, then potential, then the general value, so gear with no build score still sorts.
+export const DEFAULT_STASH_SORT={key:'grade',dir:'desc'};
+export const DEFAULT_STASH_GROUP={type:true,name:false};
+export function normalizeStashGroup(v){
+  return {type:typeof v?.type==='boolean'?v.type:DEFAULT_STASH_GROUP.type,name:typeof v?.name==='boolean'?v.name:DEFAULT_STASH_GROUP.name};
+}
 
 // Item type families, in the order the game's character screen lists them.
 export const TYPE_FAMILIES=[
@@ -36,9 +42,10 @@ export function typeFamily(item){
 }
 
 export function normalizeStashSort(v){
+  // the old combined "Item type, then grade" choice becomes Grade (its type half is the Item type checkbox now)
+  if(v?.key==='type')return {...DEFAULT_STASH_SORT};
   const key=STASH_SORTS.some(s=>s.id===v?.key)?v.key:DEFAULT_STASH_SORT.key;
-  const dir=v?.dir==='asc'?'asc':key==='type'&&v?.dir!=='desc'?'asc':v?.dir==='desc'?'desc':key==='type'?'asc':'desc';
-  return {key,dir};
+  return {key,dir:v?.dir==='asc'?'asc':'desc'};
 }
 
 // 0.53.0 (Nick, 2026-12-10): "Game order" copies the in-game Sort Stash button. Everything that is not
@@ -69,29 +76,51 @@ const ssNum=v=>typeof v==='number'&&Number.isFinite(v)?v:null;
  * @param sort   {key, dir}
  * @param valueOf (item) => {current, potential, general, upgrade} — scores the app already shows on the row
  */
-export function sortStashItems(items,sort,valueOf=()=>({})){
+export function sortStashItems(items,sort,valueOf=()=>({}),opts={}){
   const {key,dir}=normalizeStashSort(sort),sign=dir==='asc'?1:-1;
   const rows=(items||[]).map(item=>({item,v:valueOf(item)||{}}));
   const byName=(a,b)=>ssCollator.compare(ssNameOf(a.item),ssNameOf(b.item));
   let cmp;
   if(key==='upgrades')cmp=(a,b)=>(b.v.upgrade?1:0)-(a.v.upgrade?1:0)||byName(a,b);
   else if(key==='game')cmp=gameOrderCmp;
-  else if(key==='type')cmp=(a,b)=>sign*(typeFamily(a.item).rank-typeFamily(b.item).rank)||ssGradeCmp(a.v,b.v)||byName(a,b);
+  else if(key==='grade')cmp=(a,b)=>ssGradeCmp(a.v,b.v,sign)||byName(a,b);
   else cmp=(a,b)=>{
     const x=ssNum(a.v[key]),y=ssNum(b.v[key]);
     if(x==null||y==null)return (x==null)-(y==null)||byName(a,b);
     return sign*(x-y)||byName(a,b);
   };
+  // Item type on: sections in character-screen order; the chosen sort orders items inside each section.
+  const inner=cmp;
+  if(opts.byType)cmp=(a,b)=>typeFamily(a.item).rank-typeFamily(b.item).rank||inner(a,b);
   return rows.sort(cmp).map(r=>r.item);
 }
 
+/** Same-name key: case, spacing and non-breaking spaces ignored. "copy N" labels are not part of item.name. */
+export function stashNameKey(item){return String(item?.name??'').replace(/[\s\u00a0]+/g,' ').trim().toLocaleLowerCase()}
+/**
+ * "Same name together" (Nick, 2026-12-12): pull every item that shares a name into one group, placed where its
+ * best (first) member sits in the given order, members kept in that order (best to worst under a score sort).
+ * Names that occur once stay plain rows. Returns [{item}] and [{group:{key,name,items}}] entries in order.
+ */
+export function groupByName(sorted){
+  const by=new Map(),out=[];
+  for(const item of sorted||[]){
+    const k=stashNameKey(item);
+    if(!k){out.push({item});continue}
+    let g=by.get(k);
+    if(!g){g={key:k,name:String(item.name).trim(),items:[]};by.set(k,g);out.push({group:g,item})}
+    g.items.push(item);
+  }
+  return out.map(e=>e.group?(e.group.items.length>1?{group:e.group}:{item:e.group.items[0]}):e);
+}
+
 // Within one item type: build grade (score now) high → low, then potential, then general value; ungraded last.
-function ssGradeCmp(x,y){
+function ssGradeCmp(x,y,sign=-1){
   for(const k of ['current','potential','general']){
     const a=ssNum(x?.[k]),b=ssNum(y?.[k]);
     if(a==null&&b==null)continue;
     if(a==null||b==null)return (a==null)-(b==null);
-    if(a!==b)return b-a;
+    if(a!==b)return sign*(a-b);
   }
   return 0;
 }

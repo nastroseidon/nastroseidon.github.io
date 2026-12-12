@@ -72,13 +72,13 @@ export function setCodexUnlocked(codex=[],{name,characterId,unlocked,realm=null,
 // number that matters is the value itself, not the % of one item's range. Only salvaging teaches the Codex: an
 // item that is saved or worn teaches nothing. The game marks an item that would teach with crossed swords.
 
-const num=v=>v==null||v===''||Number.isNaN(Number(v))?null:Number(v);
+const cxNum=v=>v==null||v===''||Number.isNaN(Number(v))?null:Number(v);
 
 /** The rolled number of an item's aspect ({value,min,max,unit,pct}), or null when it has no number (fixed text). */
 export function aspectRoll(power){
-  const value=num(power?.value);
+  const value=cxNum(power?.value);
   if(value==null)return null;
-  const min=num(power?.min),max=num(power?.max);
+  const min=cxNum(power?.min),max=cxNum(power?.max);
   const pct=min!=null&&max!=null&&max>min?Math.max(0,Math.min(100,Math.round((value-min)/(max-min)*100))):null;
   return {value,min,max,unit:power?.unit||null,pct};
 }
