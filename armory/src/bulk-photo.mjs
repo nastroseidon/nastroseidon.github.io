@@ -29,3 +29,10 @@ export function isPhotoReadError(message){
 }
 
 export const LOST_PHOTO_MESSAGE='This phone let go of the photo, so it can’t be read again. Remove it and add the photo again, or enter the item by hand';
+
+/** Size of the small picture shown in list rows and result cards (they display it at about 58 x 72 px): the long side
+ *  is at most `max` px, never enlarged. The full crop (up to 1,600 px tall) is only for the Verify form and saving. */
+export function smallPictureSize(width,height,max=320){
+  const k=Math.min(1,max/Math.max(1,height,width));
+  return {width:Math.max(1,Math.round(width*k)),height:Math.max(1,Math.round(height*k))};
+}

@@ -32,7 +32,7 @@ import {importSavedGuide} from './src/importers/guide-pages.mjs';
 import {isExtensionExport,readExtensionExport} from './src/importers/extension-export.mjs';
 import {usageRecord} from './src/api-usage.mjs';
 import {trimHistory,trimHistoryEntry} from './src/history-trim.mjs';
-import {keepPhoto,photoFile,isPhotoReadError,LOST_PHOTO_MESSAGE} from './src/bulk-photo.mjs';
+import {keepPhoto,photoFile,isPhotoReadError,smallPictureSize,LOST_PHOTO_MESSAGE} from './src/bulk-photo.mjs';
 import {bulkBatchClean} from './src/bulk-clean.mjs';
 import {affixRangeFor,powerRangeFor,fillBlankRanges,searchItems,legendaryNameHint,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect,codexAspectName} from './src/catalog-match.mjs';
 import {shouldCloseOnBackdrop} from './src/modal-dismiss.mjs';
@@ -2064,7 +2064,7 @@ function scanStep(step,title,html){
   const m=$('modal');m.classList.add('wide');m.scrollTop=0;
   if(step>1)stopPhonePoll();
 }
-async function cropToItem(file,bbox){
+async function cropToItem(file,bbox,into=null){
   if(!file||!bbox)return null;
   try{
     const bmp=await createImageBitmap(file);   // applies the photo's rotation, like Vision now does
@@ -2075,6 +2075,10 @@ async function cropToItem(file,bbox){
     canvas.getContext('2d').drawImage(bmp,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
     bmp.close?.();
     const url=usableDataURL(canvas.toDataURL('image/jpeg',0.9));
+    // A small copy for the list rows and result cards, which show the picture at about 58 x 72 px: a phone must not
+    // decode a 1,000 x 1,600 px image for every one of them (the pixels pile up and iPhone Safari drops the page)
+    if(into){const sz=smallPictureSize(canvas.width,canvas.height),small=document.createElement('canvas');small.width=sz.width;small.height=sz.height;
+      small.getContext('2d').drawImage(canvas,0,0,small.width,small.height);into.cropSmall=usableDataURL(small.toDataURL('image/jpeg',0.8));small.width=small.height=0}
     canvas.width=canvas.height=0;   // iPhone Safari keeps a canvas's pixels until it is told to let go
     return url;
   }catch{return null}
@@ -2914,7 +2918,7 @@ async function bulkReadQueued(run){
       const result=await recognizeFile(file,p=>{if(/busy/.test(p?.status||'')){e.note=p.status;bulkCheckRefresh()}},{bulk:true});
       e.scan.ocr=result;e.scan.item=withCatalog(result.item||parseTooltip(result.text));
       bulkReadingNow=false;
-      e.scan.cropData=await cropToItem(file,result.tooltip?.bbox);
+      e.scan.cropData=await cropToItem(file,result.tooltip?.bbox,e.scan);
       e.status=e.scan.item?.name?'ready':'failed';
       if(e.status==='failed')e.error=lostPhotoError(e,result.claudeError)||result.claudeError||'No item name found in the photo';
     }catch(error){
@@ -2939,7 +2943,7 @@ function shortReadError(m){return String(m||'').split(/\. On-device/)[0].replace
 const BULK_STATUS={queued:'Waiting',reading:'Reading…',ready:'Ready to check',failed:'Couldn’t read: enter by hand',confirmed:'Confirmed'};
 function bulkRowsHtml(){
   return bulk.entries.map((e,i)=>{
-    const it=e.scan?.item,img=e.scan?.cropData||e.thumb;
+    const it=e.scan?.item,img=e.scan?.cropSmall||e.thumb||e.scan?.cropData;
     const sub=it?.name?esc(it.rarity&&it.rarity!=='Unknown'?it.rarity+' ':'')+esc(slotNames[it.slot]||it.slot||''):'';
     const why=e.status==='failed'&&e.error?'<small class="bulkwhy">'+esc(shortReadError(e.error))+'</small>':e.status==='reading'&&e.note?'<small class="bulkwhy">'+esc(e.note)+'</small>':'';
     const again=e.status==='failed'&&!bulk.reading?'<button type="button" class="quiet small" data-bulk-reread="'+esc(e.id)+'">Read again</button>':'';
@@ -3034,7 +3038,7 @@ const TIER_CLASS={any:'tier-any',build:'tier-build',salvage:'tier-salvage'};
 const TIER_TAG={any:'Keep · good gear',build:'Keep · this build',salvage:'Salvage'};
 const MERGE_TAG={any:'Keep',build:'Keep',salvage:'Salvage'};
 function triageCardHtml(r){
-  const it=r.item,img=r.entry.scan.cropData||r.entry.thumb,d=r.entry.decision;
+  const it=r.item,img=r.entry.scan.cropSmall||r.entry.thumb||r.entry.scan.cropData,d=r.entry.decision;
   const sc=(n,label,cap='')=>'<div class="tscore"><small>'+label+'</small><strong class="'+scoreBand(n)+'">'+(n??'—')+(cap&&n!=null?'<small class="cap">'+cap+'</small>':'')+'</strong></div>';
   const line=(label,f)=>'<li><span>'+esc(label)+'</span><b title="'+esc(outOfTitle(f.score,f.potential))+'">'+scoreLabel(r.item,f.score,f.potential)+'</b>'+(f.redundant?'<em>better kept</em>':'')+'</li>';
   const merge=Boolean(bulk?.merge);
