@@ -206,7 +206,13 @@ export function readingBox(r){
 }
 
 /** Resize a photo for upload (long side 1568 px is the most the model uses) and return base64 JPEG. Browser only. */
-export async function prepareImage(file,maxSide=1568){
+export async function prepareImage(file,maxSide=1568,{asIs=false}={}){
+  // 0.73.8: a bulk photo is already the 1568 px JPEG made when it was added: send its bytes, no decode and no re-encode
+  if(asIs){
+    const bytes=new Uint8Array(await file.arrayBuffer());let bin='';
+    for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
+    return {imageBase64:btoa(bin),mediaType:'image/jpeg'};
+  }
   const bmp=await createImageBitmap(file);
   const scale=Math.min(1,maxSide/Math.max(bmp.width,bmp.height));
   const canvas=document.createElement('canvas');canvas.width=Math.round(bmp.width*scale);canvas.height=Math.round(bmp.height*scale);

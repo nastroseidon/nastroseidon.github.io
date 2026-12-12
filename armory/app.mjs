@@ -2111,13 +2111,14 @@ function scanStep(step,title,html){
   const m=$('modal');m.classList.add('wide');m.scrollTop=0;
   if(step>1)stopPhonePoll();
 }
+const CROP_MAX_SIDE=960;   // 0.73.8: the review picture; the saved one is 640 px
 async function cropToItem(file,bbox,into=null){
   if(!file||!bbox)return null;
   try{
     const bmp=await createImageBitmap(file);   // applies the photo's rotation, like Vision now does
     const sx=Math.round(bbox.left*bmp.width),sy=Math.round(bbox.top*bmp.height);
     const sw=Math.max(1,Math.round((bbox.right-bbox.left)*bmp.width)),sh=Math.max(1,Math.round((bbox.bottom-bbox.top)*bmp.height));
-    const scale=Math.min(1,1600/sh),canvas=document.createElement('canvas');
+    const scale=Math.min(1,CROP_MAX_SIDE/sh),canvas=document.createElement('canvas');
     canvas.width=Math.round(sw*scale);canvas.height=Math.round(sh*scale);
     canvas.getContext('2d').drawImage(bmp,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
     bmp.close?.();
@@ -2186,13 +2187,13 @@ async function claudeServerReady(){
   return claudeServerStatus;
 }
 async function claudeReady(){const c=claudeConfig();if(c.enabled===false)return false;return ON_SERVER?claudeServerReady():ON_WEB&&!!c.apiKey}
-async function readWithClaude(file,{onRetry,attempts=4}={}){
+async function readWithClaude(file,{onRetry,attempts=4,asIs=false}={}){
   const reader=await import('./src/claude-reader.mjs');
   await loadCatalog();
   const c=claudeConfig(),model=c.model||reader.DEFAULT_MODEL;
   // Before the photo is read the item's class is unknown, so the reader gets every class's affix names
   const knownAffixes=itemCatalog?allAffixChoices(itemCatalog,null):[];
-  const image=await reader.prepareImage(file);
+  const image=await reader.prepareImage(file,undefined,{asIs});
   // A rate limit, an overloaded API or a dropped connection is waited out and asked again (withRetry), and
   // nothing is sent while the page is hidden (iPhone ends requests when the screen locks or the Camera opens)
   const once=async()=>{
@@ -2266,10 +2267,10 @@ async function recognizeFile(file,onProgress,opts={}){
   photoReads++;
   try{return await recognizeFileNow(file,onProgress,opts)}finally{photoReads--}
 }
-async function recognizeFileNow(file,onProgress,{bulk=false}={}){
+async function recognizeFileNow(file,onProgress,{bulk=false,asIs=false}={}){
   let claudeError=null;
   if(await claudeReady()){
-    try{onProgress?.({status:'reading with Claude'});return await readWithClaude(file,{attempts:bulk?7:4,onRetry:wait=>onProgress?.({status:'Claude is busy: trying again in '+Math.round(wait/1000)+' s'})})}
+    try{onProgress?.({status:'reading with Claude'});return await readWithClaude(file,{asIs,attempts:bulk?7:4,onRetry:wait=>onProgress?.({status:'Claude is busy: trying again in '+Math.round(wait/1000)+' s'})})}
     catch(error){
       claudeError=error.message;
       if(bulk)throw new Error(claudeError.replace(/\.$/,'')+'. Tap Read again in a moment');
@@ -2770,25 +2771,28 @@ function usableDataURL(url){return typeof url==='string'&&url.length>100&&/^data
 // BULK_WORK_SIDE px on the long side. Before 0.47.4 the reader went back to the camera's File for every step and
 // decoded the full photo three times without letting go: on iPhone a photo could become unreadable later
 // ("Couldn't read" with no photo to enter it by hand from), and once memory ran out every photo after it failed.
-const BULK_WORK_SIDE=2400;
+// 0.73.8: ONE working picture per photo, 1568 px long side (the most Claude uses anyway). It is what Claude reads, what the
+// crop is cut from and what "Read again" re-reads: before there were a 2400 px copy, a 1568 px re-encode for Claude and
+// three decodes (the camera frame, the copy, the copy again).
+const BULK_WORK_SIDE=1568;
 async function bulkPrepare(file){
   let bytes=null,hash=null;
   try{bytes=await file.arrayBuffer();hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('')}catch{}
   const original=bytes?new File([bytes],file.name||'photo.jpg',{type:file.type||'image/jpeg'}):file;
-  let thumb=null,work=original,bmp=null;
+  let thumb=null,work=original,bmp=null,workJpeg=false;
   try{
     bmp=await createImageBitmap(original);
     const draw=(side,quality)=>{const scale=Math.min(1,side/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return {c,scale,url:()=>usableDataURL(c.toDataURL('image/jpeg',quality))}};
     const small=draw(240,0.7);thumb=small.url();small.c.width=small.c.height=0;
     const big=draw(BULK_WORK_SIDE,0.9);
-    if(big.scale<1){const blob=await new Promise(r=>big.c.toBlob(r,'image/jpeg',0.9));if(blob?.size>1000)work=new File([blob],(file.name||'photo').replace(/\.\w+$/,'')+'.jpg',{type:'image/jpeg'})}
+    {const blob=await new Promise(r=>big.c.toBlob(r,'image/jpeg',0.9));if(blob?.size>1000){work=new File([blob],(file.name||'photo').replace(/\.\w+$/,'')+'.jpg',{type:'image/jpeg'});workJpeg=true}}
     big.c.width=big.c.height=0;
   }catch{}
   finally{bmp?.close?.()}
   // 0.47.5: keep the bytes, not the Blob. On iPhone a Blob can go unreadable later (Safari lets go of its data,
   // e.g. while the Camera app is open), and "Read again" then failed instantly on the same dead Blob.
   const photo=work===original&&bytes?{bytes:new Uint8Array(bytes),name:original.name,type:original.type}:await keepPhoto(work,{name:work.name,type:work.type});
-  return {file:photo?null:work,photo,thumb,hash};
+  return {file:photo?null:work,photo,thumb,hash,workJpeg};
 }
 async function bulkAddFiles(files){
   const images=[...files].filter(f=>/^image\//.test(f.type||'image/'));
@@ -2796,7 +2800,7 @@ async function bulkAddFiles(files){
   if(left>0)toast('A batch holds '+BATCH_SIZE+' photos: '+left+' left out. Read this batch, then scan the next one.');
   for(const file of images.slice(0,room)){
     const p=await bulkPrepare(file);
-    bulk.entries.push({id:crypto.randomUUID(),file:p.file,photo:p.photo,thumb:p.thumb,hash:p.hash,status:'queued',scan:null,decision:null,error:null});
+    bulk.entries.push({id:crypto.randomUUID(),file:p.file,photo:p.photo,thumb:p.thumb,hash:p.hash,workJpeg:p.workJpeg,status:'queued',scan:null,decision:null,error:null});
   }
   bulkQueueRefresh();
 }
@@ -2981,7 +2985,7 @@ async function bulkReadQueued(run){
     try{
       if(!e.scan.hash)e.scan.hash=await sha256(file).catch(()=>null);
       bulkReadingNow=true;
-      const result=await recognizeFile(file,p=>{if(/busy/.test(p?.status||'')){e.note=p.status;bulkCheckRefresh()}},{bulk:true});
+      const result=await recognizeFile(file,p=>{if(/busy/.test(p?.status||'')){e.note=p.status;bulkCheckRefresh()}},{bulk:true,asIs:Boolean(e.workJpeg)});
       e.scan.ocr=result;e.scan.item=withCatalog(result.item||parseTooltip(result.text));
       bulkReadingNow=false;
       trail('bulk: photo '+(run.entries.indexOf(e)+1)+' read, cropping');
