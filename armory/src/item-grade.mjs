@@ -262,7 +262,12 @@ export function improvementPlan(item,target,grade,ctx={}){
   const reEnchantRoll=()=>{
     // No affix worth swapping: re-enchanting the enchanted affix can still raise its roll
     const row=grade.affixRows.find(r=>r.item===enchanted&&r.status==='present');
-    if(row&&row.quality?.roll!=null&&row.quality.roll<0.95){
+    // Still short of its goal (0.60.0): a roll the player recorded as a stopgap (goal 1000, rolled 750, out of
+    // materials) keeps its potential at the goal until it is reached. Judged by the range when there is one,
+    // else by the value against the goal, so an entry typed without a range doesn't lose its potential either.
+    const goalNum=parseNumber(wantedValue(row?.target,enchanted)),valNum=parseNumber(enchanted.value);
+    const short=row&&(row.quality?.roll!=null?row.quality.roll<0.95:goalNum!=null&&valNum!=null&&valNum<goalNum*0.95);
+    if(short){
       const idx=sim.affixes.indexOf(sim.affixes.find(a=>a.name===enchanted.name&&a.value===enchanted.value));
       if(idx>=0)sim.affixes[idx]={...sim.affixes[idx],assumed:'best'};
       const goal=wantedValue(row.target,enchanted);
@@ -326,6 +331,17 @@ export function improvementPlan(item,target,grade,ctx={}){
     sim.power={name:target.aspect,description:target.aspectText||'',assumed:ready?'best':true};
     const ideal=target.aspectValue??((target.aspectText||'').match(/\[\s*[\d.]+\s*[-–]\s*([\d.]+)\s*\]\s*%/)||[])[1];
     add('Occultist','Imprint Aspect',['Select **'+target.aspect+'**.',!entry?'Not in your Codex of Power yet: find it on a drop first.':!ready?'Unlock it in your Codex of Power first.':entry.actualRoll!=null?'Your Codex has '+entry.actualRoll+'%'+(ideal?' (ideal '+ideal+'%)':'')+'.':ideal?'Ideal is '+ideal+'%.':null],true,{kind:'imprint',aspect:target.aspect,ideal:ideal??null});
+  }
+  // 4b. An imprinted aspect that still rolled low (0.60.0): imprinting again can raise it, so it keeps its potential
+  if(grade.aspect?.matched&&!unique&&item.power&&(item.power.imprinted||item.power.manual)&&!steps.some(x=>x.kind==='imprint')){
+    const pv=item.power,lo=parseNumber(pv.min),hi=parseNumber(pv.max),val=parseNumber(pv.value);
+    const ideal=target.aspectValue??((target.aspectText||'').match(/\[\s*[\d.]+\s*[-–]\s*([\d.]+)\s*\]\s*%/)||[])[1];
+    const idealNum=parseNumber(ideal);
+    const lowRoll=val!=null&&(lo!=null&&hi!=null&&hi>lo?(val-lo)/(hi-lo)<0.95:idealNum!=null&&val<idealNum*0.95);
+    if(lowRoll){
+      sim.power={...pv,assumed:'best'};
+      add('Occultist','Imprint Aspect',['Imprint **'+(pv.name||target.aspect)+'** again for a higher roll (now '+fmtNum(val,pv.unit)+(ideal?', ideal '+ideal+'%':hi!=null?', up to '+fmtNum(hi,pv.unit):'')+').'],true,{kind:'imprint',aspect:pv.name||target.aspect,ideal:ideal??null});
+    }
   }
   // 5. Blacksmith: tempers the guide uses
   const tempers=temperTargets(target),haveTemper=(item.affixes||[]).filter(a=>a.kind==='temper');

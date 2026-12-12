@@ -1,8 +1,18 @@
 {
- "version": "0.59.1",
- "date": "2026-12-11",
- "summary": "Nick (2026-12-11): will scanning a Charm recognise one I already saved (\"already there\") and match type and stats accurately? Tested with simulated saved Charms (many sharing a name, differing in base affixes and values).",
+ "version": "0.60.0",
+ "date": "2026-12-12",
+ "summary": "Nick (2026-12-12): an item I'm upgrading (not equipped) stopped being recommended after I ticked a step and recorded a lower roll (goal 1000 life, rolled 750, out of materials). Potential now stays at the goal until the goal is reached.",
  "entries": [
+  {
+   "version": "0.60.0",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): an item I'm upgrading (not equipped) stopped being recommended after I ticked a step and recorded a lower roll (goal 1000 life, rolled 750, out of materials). Potential now stays at the goal until the goal is reached.",
+   "details": [
+    "Cause: an enchanted affix typed without a range had no roll percentage, so the plan dropped its \"enchant again\" step and the item's potential fell to what it scored now. An imprinted aspect that rolled low likewise had no step to raise it.",
+    "Fix: the enchant step stays (judged by value against the goal when there is no range), and a low imprinted aspect gets a re-imprint step; both count at their best roll in the potential. A Horadric reroll result is not held up (it can't be rerolled for free), so it lowers potential as before.",
+    "improvementPlan in src/item-grade.mjs; tests in tests/potential-hold.test.mjs."
+   ]
+  },
   {
    "version": "0.59.1",
    "date": "2026-12-11",
@@ -71,18 +81,6 @@
     "Nick (2026-12-11): with the tips moved, make the camera bigger; Cancel and Read split the bottom bar evenly; spread 1×/3×/5× out or put them in the camera window, because 3× was very easy to hit when reaching for the shutter.",
     "The preview now fills the space down to the shutter (it was capped at 46% of the screen height). The 1× / 3× / 5× buttons sit inside the preview along its bottom edge, spread apart, so they are no longer next to the shutter. Cancel and Read Items each take half the bottom bar.",
     "Preview size shown was simulated with a tall preview in a fake-camera test; not checked on a real iPhone."
-   ]
-  },
-  {
-   "version": "0.56.0",
-   "date": "2026-12-11",
-   "summary": "Bulk scan camera: 1x/3x/5x zoom only, no Done button, Cancel and Read Items at the bottom, ✕ goes back, tips replace the Camera-app option",
-   "details": [
-    "Nick (2026-12-11): tidy the in-app camera: only 1×, 3× and 5× zoom; remove the Done button beside the shutter; only Cancel and Read Items at the bottom; the screen was too dense to see all of it; remove the Camera-app option and use the space for tips; the ✕ at the top right works as back.",
-    "The camera screen now shows only the preview, the three zoom buttons, the shutter with the photo count, and the Cancel / Read Items bar, so all of it fits on an iPhone without scrolling. The photo list, stash tab choice and explanation are on the capture screen, one step back.",
-    "Back: ✕, Esc and Cancel inside the camera close the camera and return to the capture screen with the photos already taken kept. On the capture screen they close the scan as before. Read Items reads from the camera screen directly.",
-    "Zoom: 1× / 3× / 5× buttons (real camera zoom where the phone offers it, a centre crop otherwise). Pinch still works and settles on the nearest step; an older saved 2× or 4× moves to the nearest one.",
-    "Tips (one photo per item, how the camera stays open, 3× / 5× for a TV across the room) replace the \"Use the phone's Camera app\" button. That button still appears where there is no live camera (the portable file), since it is the only way to take a photo there. Choose photos is unchanged."
    ]
   }
  ]
