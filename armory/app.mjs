@@ -997,7 +997,16 @@ function roleTagHtml(id){
 }
 /** The solid gold banner across the top of an item that fits a later progression stage. */
 function futureBannerHtml(names,inline=false){return names?.length?'<div class="futurebanner'+(inline?' inline':'')+'" title="Fits a later stage of the build: keep it for the next step">★ Fits '+esc(names.join(' · '))+'</div>':''}
+// 0.74.0 (Nick, 2026-12-12): the items a character wears show in the stash too, first in their item-type section,
+// with a bright red border and "Equipped on <name>". They are extra rows: not counted in the stash, never ticked,
+// scrapped or deleted from here.
+function equippedRowHtml(i,uses){
+  const owner=state.characters.find(c=>c.id===i.ownerCharacterId),who=owner?.name||'a character';
+  const info='<div class="rowinfo"><strong title="'+esc(tname(i))+'">'+esc(tname(i))+'</strong>'+tid(i)+'<small>'+esc(/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(i.itemPower?i.itemPower+' IP':'')+(generalOf(i)!=null?(i.itemPower?' · ':'')+'General '+generalOf(i):'')+'</small>'+tileStatsHtml(i,undefined)+'</div>';
+  return '<div class="row rowequipped"><span class="equippedtag">Equipped on '+esc(who)+'</span><button type="button" class="rowopen" data-action="item-detail" data-id="'+esc(i.id)+'" aria-label="Open '+esc(tname(i))+', equipped on '+esc(who)+'" title="Open item details"></button>'+info+'<div class="rowactions">'+button('Compare','compare-item',i.id,'secondary')+'</div></div>';
+}
 function stashRowHtml(i,uses,opts={}){
+  if(opts.equipped)return equippedRowHtml(i,uses);
   const scrap=stashScrap.get(i.id);
   const fut=stashFuture.get(i)||[],futNames=futureStageNames(fut),role=stashRole.get(i.id)?.role,better=!scrap&&(role==='equip'||role==='craft'||fut.some(f=>f.better));
   const tab=Number(i.stashTab)||null,tri=i.triage?.tier;
@@ -1141,20 +1150,22 @@ function charmSectionsHtml(list,uses){
       +(open(g.id)?g.pieces.map(p=>charmHeadHtml('h5','charmpiece',p.id,p.label,p.items.length,p.items.map(i=>i.id))+(open(p.id)?stashRunHtml(p.items,uses):'')).join(''):'');
   }).join('');
 }
-function sortedStashRowsHtml(items,uses){
+function sortedStashRowsHtml(items,uses,worn=[]){
   stashVisible=new Set();
-  const sorted=sortStashItems(items,stashSort,i=>stashValue(i,uses),{byType:stashGroup.type});
+  const sorted=sortStashItems([...items,...worn],stashSort,i=>stashValue(i,uses),{byType:stashGroup.type});
+  const isWorn=i=>i.location==='equipped',wornRows=l=>l.filter(isWorn).map(i=>stashRowHtml(i,uses,{equipped:true})).join(''),stashOnly=l=>l.filter(i=>!isWorn(i));
   if(!stashGroup.type){
-    if(stashSort.key!=='game')return stashRunHtml(sorted,uses);
-    return groupByFavorite(sorted).map(g=>'<h3 class="listgroup stashtype stashfavgroup"><span>'+(g.id==='fav'?'<span class="favstar" aria-hidden="true">★</span> ':'')+esc(g.label)+' <span class="typecount">'+g.items.length+'</span></span></h3>'+stashRunHtml(g.items,uses)).join('');
+    if(stashSort.key!=='game')return wornRows(sorted)+stashRunHtml(stashOnly(sorted),uses);
+    return wornRows(sorted)+groupByFavorite(stashOnly(sorted)).map(g=>'<h3 class="listgroup stashtype stashfavgroup"><span>'+(g.id==='fav'?'<span class="favstar" aria-hidden="true">★</span> ':'')+esc(g.label)+' <span class="typecount">'+g.items.length+'</span></span></h3>'+stashRunHtml(g.items,uses)).join('');
   }
   // 0.50.0: each type heading folds its section away; the count stays on the heading. A typed search
-  // opens every section so matches are never hidden.
+  // opens every section so matches are never hidden. 0.74.0: worn items lead each section and are not in the count.
   const searching=Boolean(stashSearch.trim());
   return groupByType(sorted).map(g=>{
-    const shut=!searching&&stashCollapsed.includes(g.id);
-    return '<h3 class="listgroup stashtype'+(shut?' shut':'')+'"><button type="button" class="typetoggle" data-action="stash-type-toggle" data-id="'+esc(g.id)+'" aria-expanded="'+!shut+'" aria-label="'+esc(g.label)+', '+g.items.length+' item'+(g.items.length===1?'':'s')+'. Tap to '+(shut?'show':'hide')+'"><span class="typechev" aria-hidden="true">'+(shut?'▸':'▾')+'</span>'+esc(g.label)+' <span class="typecount">'+g.items.length+'</span></button>'+(shut?'':groupPickHtml(g.items.map(i=>i.id),g.items.length+' '+g.label))+'</h3>'
-      +(shut?'':g.id==='charm'?charmSectionsHtml(g.items,uses):stashRunHtml(g.items,uses));
+    const shut=!searching&&stashCollapsed.includes(g.id),mine=stashOnly(g.items),wornN=g.items.length-mine.length;
+    const extra=wornN?' <span class="typecount wearcount" title="Worn by a character, not in the stash">+'+wornN+' equipped</span>':'';
+    return '<h3 class="listgroup stashtype'+(shut?' shut':'')+'"><button type="button" class="typetoggle" data-action="stash-type-toggle" data-id="'+esc(g.id)+'" aria-expanded="'+!shut+'" aria-label="'+esc(g.label)+', '+mine.length+' item'+(mine.length===1?'':'s')+(wornN?', plus '+wornN+' equipped':'')+'. Tap to '+(shut?'show':'hide')+'"><span class="typechev" aria-hidden="true">'+(shut?'▸':'▾')+'</span>'+esc(g.label)+' <span class="typecount">'+mine.length+'</span>'+extra+'</button>'+(shut||!mine.length?'':groupPickHtml(mine.map(i=>i.id),mine.length+' '+g.label))+'</h3>'
+      +(shut?'':wornRows(g.items)+(g.id==='charm'?charmSectionsHtml(mine,uses):stashRunHtml(mine,uses)));
   }).join('');
 }
 const STASH_COLLAPSE_KEY='sanctuaryArmory.stashCollapsed';
@@ -1208,7 +1219,11 @@ function renderInventory(){
   const scrapInTab=tabItems.filter(i=>stashScrap.has(i.id)).length;
   const shown=stashScrapOnly?found.filter(i=>stashScrap.has(i.id)):found;
   // Draw the rows first: it notes which items are on screen, and only those can stay ticked.
-  const rowsHtml=shown.length?sortedStashRowsHtml(shown,uses):'';
+  // 0.74.0: worn gear shows too (whole-stash view only, hidden by the scrap-only filter), matching the search
+  const peopleIds=new Set(people.map(c=>c.id));
+  const wornAll=state.items.filter(i=>i.location==='equipped'&&peopleIds.has(i.ownerCharacterId));
+  const worn=stashTabFilter==null&&!stashScrapOnly?(query?wornAll.filter(i=>stashSearchText(i,uses).includes(query)):wornAll):[];
+  const rowsHtml=shown.length||worn.length?sortedStashRowsHtml(shown,uses,worn):'';
   if(!shown.length)stashVisible=new Set();
   for(const id of [...stashSelect])if(!stashVisible.has(id))stashSelect.delete(id);
   const options=[...pools].sort(([a],[b])=>a.localeCompare(b)).map(([k,r])=>'<option value="'+esc(k)+'" '+(k===key?'selected':'')+'>'+esc(poolLabel(r))+'</option>').join('');
