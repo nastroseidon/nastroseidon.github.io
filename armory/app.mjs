@@ -32,6 +32,7 @@ import {trimHistory,trimHistoryEntry} from './src/history-trim.mjs';
 import {keepPhoto,photoFile,isPhotoReadError,LOST_PHOTO_MESSAGE} from './src/bulk-photo.mjs';
 import {bulkBatchClean} from './src/bulk-clean.mjs';
 import {searchItems,legendaryNameHint,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect,codexAspectName} from './src/catalog-match.mjs';
+import {shouldCloseOnBackdrop} from './src/modal-dismiss.mjs';
 
 const $=id=>document.getElementById(id);
 // Editions: 'server' (local Node server on the Mac), 'portable' (single file, no server), 'web' (GitHub Pages / home screen app)
@@ -3321,6 +3322,14 @@ document.addEventListener('click',async event=>{
   }catch(error){toast(error.message)}
 });
 $('modalClose').onclick=()=>{if(bulkCam)closeBulkCamera();else closeModal()};
+// 0.63.0: tapping outside the popup (on the dark backdrop) closes it like ✕; the bulk-scan camera is excluded
+let modalDown=null;
+$('modal').addEventListener('pointerdown',e=>{modalDown=e.target===$('modal')?{x:e.clientX,y:e.clientY}:null});
+$('modal').addEventListener('click',e=>{
+  if(e.target!==$('modal'))return;
+  const down=modalDown;modalDown=null;
+  if(shouldCloseOnBackdrop({rect:$('modal').getBoundingClientRect(),down,up:{x:e.clientX,y:e.clientY},cameraOpen:!!bulkCam||$('modal').classList.contains('camactive')}))closeModal();
+});
 $('syncBtn').onclick=()=>{setMenuOpen(false);syncDialog()};
 $('modal').addEventListener('close',()=>{if(renderAfterModal){renderAfterModal=false;render()}});
 function setMenuOpen(open){$('navigationRail').classList.toggle('open',open);document.body.classList.toggle('menuopen',open);$('menuBtn').setAttribute('aria-expanded',String(open))}
