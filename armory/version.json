@@ -1,8 +1,26 @@
 {
- "version": "0.70.0",
+ "version": "0.72.0",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): show which stash items I should scrap, in the app and so in game. Stash rows that can go are drawn grey with a \"Scrap · better kept\" or \"Scrap · no value\" tag, and a new \"Only items to scrap (N)\" checkbox hides everything worth keeping. It uses the same rule as Tidy stash (scrapRows in app.mjs, tidyStash in src/stash-tidy.mjs), over the whole shared stash, so tab filters don't change which rows are grey.",
+ "summary": "Nick (2026-12-12): a Charm that is the only one of its piece in its set is always kept. Set Charms are now compared per piece and set (Mlor of the Den Mother against other Mlors of the Den Mother). If it is the only one, it is kept, never greyed and never \"no value\", whatever it rolled. With two or more, the better one stays and the others get the Scrap mark; a better copy that a character *wears* counts as well as one in the stash (a weaker worn copy never makes a stash one scrap). \"Better\" is the existing general value (now, then potential, then item power). Charms the game data can't place in a set keep the old shared rule (best 7). Uniques/Mythics are still only replaced by a same-name copy.",
  "entries": [
+  {
+   "version": "0.72.0",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): a Charm that is the only one of its piece in its set is always kept. Set Charms are now compared per piece and set (Mlor of the Den Mother against other Mlors of the Den Mother). If it is the only one, it is kept, never greyed and never \"no value\", whatever it rolled. With two or more, the better one stays and the others get the Scrap mark; a better copy that a character *wears* counts as well as one in the stash (a weaker worn copy never makes a stash one scrap). \"Better\" is the existing general value (now, then potential, then item power). Charms the game data can't place in a set keep the old shared rule (best 7). Uniques/Mythics are still only replaced by a same-name copy.",
+   "details": [
+    "Not changed: bulk-scan \"Already covered\" for new Charms still uses the old shared rule."
+   ]
+  },
+  {
+   "version": "0.71.0",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): every stored item has one job: Equip, Craft or Keep (else Scrap). Players only swap to a better version for their build, so recommendations now follow three steps. (1) Equip: the item beats what a character wears right now for their build (the existing \"▲ Upgrade\"). (2) Craft: for the build being worked on, the item with the best *potential* after upgrades (1+ point above the worn item's potential, but not better yet today); one per slot per character, two for rings; Charms stay with the Charm plan. A craft target is never grey/scrap. (3) Keep: everything left is kept by general value (Crit %, Crit Damage, main stats, Maximum Life, Armor, skill ranks, resistances, movement speed and rolls, Greater Affixes, item power), so a new build can use it; only the weakest of a kind and items worth nothing to any class are Scrap (unchanged 0.70.0 rule).",
+   "details": [
+    "Stash rows get a small Equip · Name, Craft · Name or Keep tag (hover for why) and the Stash scan line totals Equip / Craft / Keep / Scrap.",
+    "Already matched before: Equip (upgrade now), the general-value keep/scrap ranking, \"no value\" scrap. New: Craft role and its scrap protection (before, a best-potential item could be greyed out if better items of its kind by general value were kept). My readings: \"best general\" = existing general value now, then potential, then item power; an item that is both a craft target and a keeper is labelled Craft. The craft slot is the one with the best gain now, so a ring or charm slot can differ slightly from the Better potential toggle on Equipment.",
+    "src/stash-roles.mjs, tests in tests/stash-roles.test.mjs."
+   ]
+  },
   {
    "version": "0.70.0",
    "date": "2026-12-12",
@@ -63,28 +81,6 @@
    "details": [
     "The two ring targets in a guide are now handed to the worn rings in whichever arrangement scores best, so moving a ring between slots never changes its score, the plan, the upgrade check or the build fit. Other slots are unchanged.",
     "limitRings in src/ring-pair.mjs; tests in tests/ring-pair.test.mjs."
-   ]
-  },
-  {
-   "version": "0.65.0",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): why does the app ask me to type low/high ranges when the game data already has them? It shouldn't, and now it doesn't.",
-   "details": [
-    "The record dialog (\"Done? Record it\": enchant, temper, imprint, reroll rows), Edit item details and the scan verify form now start every blank affix range from the catalog's game-data range, and a unique's power range too. You still type only the value you rolled. Ranges you or the tooltip already gave are kept, and the Horadric reroll rule is unchanged.",
-    "Catalog ranges are quoted at item power 900. On a lower-power item the range is lower and not in the data, so those fields stay open, show the 900 range as a hint, and say so. An affix with no catalog range keeps its inputs and says \"The game data has no range for this one\".",
-    "affixRangeFor, powerRangeFor, fillBlankRanges in src/catalog-match.mjs; tests in tests/range-from-game-data.test.mjs."
-   ]
-  },
-  {
-   "version": "0.64.0",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): when an item gains a new Aspect its name changes in game, but the stash kept the old name, and nobody remembers what it used to be.",
-   "details": [
-    "A re-scan that reads a new name already replaced it; now the old name is kept on the item as \"Formerly …\" (stash row, item view, stash search) and is listed in the upgrade history. Undo the update brings it back.",
-    "Recording an Imprint on the crafting plan has an \"Item name in game now\" field, so the stash name follows the game. Undo or untick the step restores the old name.",
-    "Edit item remembers the old name when you rename an item by hand.",
-    "Matching (\"already saved\", re-scan) treats a former name as the same item, so a renamed item is never saved twice.",
-    "noteFormerName / formerNameList in src/item-match.mjs; tests in tests/item-match.test.mjs."
    ]
   }
  ]

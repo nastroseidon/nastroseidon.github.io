@@ -1330,3 +1330,9 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .stashscraprow small{flex:1 1 220px}
 .listgroup.namegroup.charmset{margin:14px 0 4px;font-size:.9rem}
 .listgroup.namegroup.charmpiece{margin:6px 0 2px 14px;border-left-color:#ffffff40;font-size:.78rem;color:#d8cfc2}
+
+/* 0.71.0 stash role tags: Equip / Craft / Keep */
+.roletag{display:block;width:fit-content;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.68rem;font-weight:600;padding:0 6px;border-radius:3px;margin-top:3px;border:1px solid #ffffff40}
+.roletag.role-equip{color:#bff0c4;background:#2f9e4433;border-color:#2f9e4488}
+.roletag.role-craft{color:#ffd29a;background:#e08a2e33;border-color:#e08a2e80}
+.roletag.role-keep{color:#cfe6ff;background:#4a5bd033;border-color:#8fa8ff66}
