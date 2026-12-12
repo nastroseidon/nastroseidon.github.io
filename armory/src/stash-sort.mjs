@@ -172,11 +172,14 @@ export function charmNameParts(name){
   const m=String(name||'').replace(/\s+\(.*\)\s*$/,'').match(/^(.+?)\s+of\s+(.+)$/i);
   return m?{piece:m[1].trim(),set:m[2].trim()}:null;
 }
+// Set pieces sit in the order the game lists them (Nick, 2026-12-12): Phoba, Fer, Mlor, Linta, Berú. Others follow A-Z.
+const CS_PIECE_ORDER=['phoba','fer','mlor','linta','beru'];
+const csPieceRank=label=>{const i=CS_PIECE_ORDER.indexOf(csFold(label));return i<0?CS_PIECE_ORDER.length:i};
 /**
  * @param items  Charm items in display order
  * @param infoOf (item) => {kind:'unique'|'set'|'other', set?, piece?} (set = set name, from the game data when known)
  * @returns [{id:'unique'|'other', label, items}, {id:'set:<name>', label:<set>, pieces:[{id, label:<piece>, items}], count}]
- *          Uniques first, sets and pieces A-Z, other charms last.
+ *          Uniques first, sets A-Z, pieces in game order (Phoba, Fer, Mlor, Linta, Berú), other charms last.
  */
 export function groupCharmsBySet(items,infoOf){
   const uniques=[],other=[],sets=new Map();
@@ -194,7 +197,7 @@ export function groupCharmsBySet(items,infoOf){
   const out=[];
   if(uniques.length)out.push({id:'unique',label:'Uniques',items:uniques});
   for(const [k,s] of [...sets].sort((a,b)=>csCollator.compare(a[1].label,b[1].label))){
-    const pieces=[...s.pieces].sort((a,b)=>csCollator.compare(a[1].label,b[1].label)).map(([pk,p])=>({id:'set:'+k+':'+pk,label:p.label,items:p.items}));
+    const pieces=[...s.pieces].sort((a,b)=>csPieceRank(a[1].label)-csPieceRank(b[1].label)||csCollator.compare(a[1].label,b[1].label)).map(([pk,p])=>({id:'set:'+k+':'+pk,label:p.label,items:p.items}));
     out.push({id:'set:'+k,label:s.label,pieces,count:pieces.reduce((n,p)=>n+p.items.length,0)});
   }
   if(other.length)out.push({id:'other',label:'Other charms',items:other});

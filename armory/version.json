@@ -1,8 +1,14 @@
 {
- "version": "0.73.6",
+ "version": "0.73.7",
  "date": "2026-12-12",
- "summary": "Bulk scan: clean photos confirm on their own, only flagged ones go to Check",
+ "summary": "Nick (2026-12-12): Charm pieces inside each stash set follow the game's order, not A-Z: Phoba, Fer, Mlor, Linta, Berú. Sets stay A-Z, Uniques stay first, and the sort inside each piece is unchanged. A piece the game list doesn't know sorts after these, A-Z. groupCharmsBySet in src/stash-sort.mjs.",
  "entries": [
+  {
+   "version": "0.73.7",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): Charm pieces inside each stash set follow the game's order, not A-Z: Phoba, Fer, Mlor, Linta, Berú. Sets stay A-Z, Uniques stay first, and the sort inside each piece is unchanged. A piece the game list doesn't know sorts after these, A-Z. groupCharmsBySet in src/stash-sort.mjs.",
+   "details": []
+  },
   {
    "version": "0.73.6",
    "date": "2026-12-12",
@@ -65,18 +71,6 @@
    "details": [
     "Likely cause: every Check-list row and result card showed the full tooltip crop (about 870 x 1600 px, 440 KB as a data URL, about 5.5 MB decoded) at 58 x 72 px, ten at a time, and the Check list re-draws all of them on every progress update. That is the same kind of pile-up behind the 0.52.x iPhone crashes. Rows and cards now show a 320 px copy (about 30 KB, 0.2 MB decoded) made when the photo is read; the full crop is kept for the Verify form and for saving.",
     "smallPictureSize in src/bulk-photo.mjs; tests in tests/bulk-small-pictures.test.mjs."
-   ]
-  },
-  {
-   "version": "0.73.0",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): items for the next steps of a build's progression are never scrap. A build's variants are its progression (Lacerate Druid: Midgame, Endgame, Pushing). The stage a character is on is the build's active variant; every stage after it is a later stage, and an item that fits one (same \"good fit\" rule as triage: 60+ now, or 40+ now and 75+ with crafting) is protected: it is never greyed as Scrap in the stash or Tidy stash, and a scan never rates it Salvage (it gets the \"Keep · this build\" tier). Moving up a stage needs several items collected and upgraded first, so this holds even when the item is poor on its own or better copies are already kept.",
-   "details": [
-    "Gold banner. A solid gold banner across the top of the item, \"★ Fits Endgame · Pushing\", on stash rows, bulk-scan review cards and the single-scan comparison. Several stages are listed in order.",
-    "Green border. Bright green when the item has better potential than what is worn or already kept for that slot (rings: the top two): for the current stage on scan cards, Equip/Craft rows in the stash, and for a later stage when it beats what is worn/stashed for that stage. Green plus gold when that better potential is for a later stage.",
-    "Simpler scan review. A poor item (Salvage) now shows only its name, General score and the buttons (plus the Codex/extract line when that matters, duplicate/equipped notes). Good items lose the \"Now / potential...\" explanation, the General value row, and the reason bullets; the build score, strong stats and upgrade verdict stay.",
-    "Readings I took: \"later\" = after the character's active variant in the variant order, across every saved (not archived) build of a class that can use the item. \"Better potential\" compares the item's potential for that slot with the worn item and the other stash items of that kind (value = the higher of now and potential for the current stage, potential for later stages); ties do not count as better. Charms are left to the Charm plan (no green). A later-stage item is graded without the Seal/offhand limits, since those change when the stage does.",
-    "futureStageFits, laterStages, futureStageNames in src/stash-triage.mjs; tests in tests/stage-fit.test.mjs."
    ]
   }
  ]
