@@ -99,7 +99,20 @@ export function findUpgradeMatches(scanned,items,{scope=null,min=MATCH_POSSIBLE,
     const m=upgradeConfidence(item,scanned);
     if(m.confidence>=min)out.push({item,...m,changes:describeItemChanges(item,scanned)});
   }
-  return out.sort((a,b)=>b.confidence-a.confidence).slice(0,limit);
+  // Equal confidence (two copies of one Charm, both "no value went down") ranks the unchanged copy first, then the
+  // copy whose values are closest, so a re-scan names the right copy and the cut at `limit` never drops it.
+  for(const m of out){m.exact=isSameItem(m.item,scanned);m.gap=imValueGap(m.item,scanned)}
+  return out.sort((a,b)=>b.confidence-a.confidence||(b.exact-a.exact)||a.gap-b.gap).slice(0,limit);
+}
+
+/** How far apart the paired affix values are (relative), so the closest saved copy sorts first. */
+function imValueGap(saved,scanned){
+  let gap=0;
+  for(const [o,n] of classifyAffixChanges(saved,scanned).pairs){
+    const a=imNum(o.value),b=imNum(n.value);
+    if(a!=null&&b!=null)gap+=Math.abs(a-b)/Math.max(1,Math.abs(a),Math.abs(b));
+  }
+  return gap;
 }
 
 /**

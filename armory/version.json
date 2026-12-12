@@ -1,8 +1,19 @@
 {
- "version": "0.59.0",
+ "version": "0.59.1",
  "date": "2026-12-11",
- "summary": "Done steps can be unticked",
+ "summary": "Nick (2026-12-11): will scanning a Charm recognise one I already saved (\"already there\") and match type and stats accurately? Tested with simulated saved Charms (many sharing a name, differing in base affixes and values).",
  "entries": [
+  {
+   "version": "0.59.1",
+   "date": "2026-12-11",
+   "summary": "Nick (2026-12-11): will scanning a Charm recognise one I already saved (\"already there\") and match type and stats accurately? Tested with simulated saved Charms (many sharing a name, differing in base affixes and values).",
+   "details": [
+    "Bug fixed: with four or more saved copies of one Charm, a bulk scan of an exact duplicate could miss it (only the top 3 candidates were checked, and equal scores were left in saved order) and save it a second time. Bulk scan now checks every candidate, and a re-scan ranks the unchanged copy first, then the copy with the closest values, so the right copy is named.",
+    "Unchanged by design: a same-name Charm with higher values than a saved copy (e.g. Lightning Res 1,990 vs 1,950) is not called \"already saved\" in a bulk scan, but a single scan still offers \"Update\" because a Cube reroll can raise values. Check the numbers before tapping Update.",
+    "findUpgradeMatches in src/item-match.mjs; test in tests/item-match.test.mjs.",
+    "Charm duplicate matching: exact re-scan finds its own copy"
+   ]
+  },
   {
    "version": "0.59.0",
    "date": "2026-12-11",
@@ -72,15 +83,6 @@
     "Back: ✕, Esc and Cancel inside the camera close the camera and return to the capture screen with the photos already taken kept. On the capture screen they close the scan as before. Read Items reads from the camera screen directly.",
     "Zoom: 1× / 3× / 5× buttons (real camera zoom where the phone offers it, a centre crop otherwise). Pinch still works and settles on the nearest step; an older saved 2× or 4× moves to the nearest one.",
     "Tips (one photo per item, how the camera stays open, 3× / 5× for a TV across the room) replace the \"Use the phone's Camera app\" button. That button still appears where there is no live camera (the portable file), since it is the only way to take a photo there. Choose photos is unchanged."
-   ]
-  },
-  {
-   "version": "0.55.1",
-   "date": "2026-12-10",
-   "summary": "Nick (2026-12-10): a new item with the same name and similar stats was reported \"already equipped on NerZhul. Skipped.\" when it wasn't equipped or in the stash. Cause: bulk scan reused the re-scan matcher (built to recognise a saved item after an enchant, temper or masterwork) to detect duplicates, so a different drop with the same name whose rolls were a little higher looked like a masterworked copy of the worn item. Now a bulk scan only treats it as already saved when the photo is identical or isSameItem holds: same name, slot, affixes, values, item power and Greater Affixes, nothing enchanted, tempered or raised. Re-scanning from an item (\"Re-scan after upgrading\") is unchanged.",
-   "details": [
-    "Tests: tests/item-match.test.mjs.",
-    "Bulk scan no longer calls a new drop 'already equipped' when it only looks like a saved item"
    ]
   }
  ]

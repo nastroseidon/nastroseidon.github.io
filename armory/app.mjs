@@ -2794,7 +2794,7 @@ function bulkTriage(){
   const seasonPool=merge?mergeStashItems(merge).filter(x=>!(x.location==='stash'&&x.realm==='eternal')):[];
   return rated.map((r,i)=>{
     const e=confirmed[i];
-    const dup=state.items.find(x=>e.scan.hash&&x.imageHash===e.scan.hash&&!seasonPool.includes(x))||findUpgradeMatches(r.item,state.items,{scope}).find(m=>m.confidence>=MATCH_STRONG&&isSameItem(m.item,r.item))?.item||null;
+    const dup=state.items.find(x=>e.scan.hash&&x.imageHash===e.scan.hash&&!seasonPool.includes(x))||findUpgradeMatches(r.item,state.items,{scope,limit:Infinity}).find(m=>m.confidence>=MATCH_STRONG&&isSameItem(m.item,r.item))?.item||null;
     const existing=dup?null:seasonPool.find(x=>e.scan.hash&&x.imageHash===e.scan.hash)||seasonPool.map(x=>({x,c:upgradeConfidence(x,r.item).confidence})).filter(m=>m.c>=MATCH_STRONG).sort((a,b)=>b.c-a.c)[0]?.x||null;
     // Scan Character's equipped gear: these are what the character wears right now, so every one is equipped
     const canEquip=!merge&&Boolean(c)&&(bulk.gear?true:dup?compatibleCharacters(dup,[c]).length>0||isEquippedOn(c,dup.id):compatibleCharacters({...r.item,classIds:r.item.classIds||[]},[c]).length>0);
