@@ -151,12 +151,14 @@ export function groupByType(sorted){
 // collapsed section ids is remembered on this device; unknown ids are dropped so a renamed type
 // can never hide items for good.
 const SS_TYPE_IDS=new Set([...TYPE_FAMILIES.map(f=>f[0]),SS_OTHER[0]]);
+// 0.70.1: the Charm sub-sections (Uniques, a set, a set piece) fold away too; their ids start with 'charm:'
+const ssFoldable=id=>typeof id==='string'&&(SS_TYPE_IDS.has(id)||(id.startsWith('charm:')&&id.length<=200));
 export function normalizeCollapsedTypes(raw){
-  return [...new Set((Array.isArray(raw)?raw:[]).filter(id=>typeof id==='string'&&SS_TYPE_IDS.has(id)))];
+  return [...new Set((Array.isArray(raw)?raw:[]).filter(ssFoldable))];
 }
 export function toggleCollapsedType(list,id){
   const cur=normalizeCollapsedTypes(list);
-  if(!SS_TYPE_IDS.has(id))return cur;
+  if(!ssFoldable(id))return cur;
   return cur.includes(id)?cur.filter(x=>x!==id):[...cur,id];
 }
 

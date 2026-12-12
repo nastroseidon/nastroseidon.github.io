@@ -1336,3 +1336,12 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .roletag.role-equip{color:#bff0c4;background:#2f9e4433;border-color:#2f9e4488}
 .roletag.role-craft{color:#ffd29a;background:#e08a2e33;border-color:#e08a2e80}
 .roletag.role-keep{color:#cfe6ff;background:#4a5bd033;border-color:#8fa8ff66}
+.charmtoggle.typetoggle{min-height:32px;width:auto;flex:1 1 auto;min-width:0}
+.listgroup.namegroup .typechev{margin:0;padding:0;background:none;border-radius:0;width:1em;text-align:center}
+.listgroup.namegroup.shut{opacity:.85}
+.charmtoggle .nametitle{background:none;padding:0;margin:0;border-radius:0;font-size:inherit}
+.charmtoggle .nametitle .typecount{margin-left:6px}
+.charmtoggle{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0;min-height:34px;padding:2px 2px;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
+.charmtoggle:hover,.charmtoggle:focus-visible{color:var(--gold2)}
+.charmtoggle:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:4px}
+.listgroup.namegroup .charmtoggle .typechev{font-size:.85rem;width:1em}
