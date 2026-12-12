@@ -1,8 +1,17 @@
 {
- "version": "0.65.0",
+ "version": "0.65.1",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): why does the app ask me to type low/high ranges when the game data already has them? It shouldn't, and now it doesn't.",
+ "summary": "Nick (2026-12-12): Envenomed Circle scored about 70 in ring slot 1 and 41 in slot 2, and the plan said to change everything. Ring 1 and Ring 2 are only placements, like Charms on the Talisman.",
  "entries": [
+  {
+   "version": "0.65.1",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): Envenomed Circle scored about 70 in ring slot 1 and 41 in slot 2, and the plan said to change everything. Ring 1 and Ring 2 are only placements, like Charms on the Talisman.",
+   "details": [
+    "The two ring targets in a guide are now handed to the worn rings in whichever arrangement scores best, so moving a ring between slots never changes its score, the plan, the upgrade check or the build fit. Other slots are unchanged.",
+    "limitRings in src/ring-pair.mjs; tests in tests/ring-pair.test.mjs."
+   ]
+  },
   {
    "version": "0.65.0",
    "date": "2026-12-12",
@@ -71,16 +80,6 @@
     "Unchanged by design: a same-name Charm with higher values than a saved copy (e.g. Lightning Res 1,990 vs 1,950) is not called \"already saved\" in a bulk scan, but a single scan still offers \"Update\" because a Cube reroll can raise values. Check the numbers before tapping Update.",
     "findUpgradeMatches in src/item-match.mjs; test in tests/item-match.test.mjs.",
     "Charm duplicate matching: exact re-scan finds its own copy"
-   ]
-  },
-  {
-   "version": "0.59.0",
-   "date": "2026-12-11",
-   "summary": "Done steps can be unticked",
-   "details": [
-    "Nick (2026-12-11): in \"Done so far\" I need to uncheck an item's upgrades, because affixes, aspects and tempers can be changed or improved later as better ones are found.",
-    "Each entry in an item's \"Done so far\" list now has a tap-to-untick box. Unticking takes that step back: the roll and range it recorded are cleared and the affix, aspect, temper or masterwork rank goes back to how it was before; the other done steps stay. A newer step that built on the same affix/aspect (or came after an added temper) is unticked with it, and the toast says so. \"Undo the last entry\" still works.",
-    "uncheckCraft in src/crafting-log.mjs; tests in tests/crafting-log.test.mjs. Check on iPhone: item → Improve this item → Done so far → tap a tick."
    ]
   }
  ]

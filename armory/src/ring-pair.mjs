@@ -1,0 +1,25 @@
+// Ring 1 and Ring 2 are one kind of item: only a placement, like the Charms on the Talisman. A guide lists two
+// ring targets (ring1, ring2); whichever ring sits in whichever slot, the pair is scored against the two targets
+// in the best arrangement, so moving a ring from slot 1 to slot 2 never changes its score or the plan.
+// limitRings(build, character, items) returns the build with ring1/ring2 targets handed to the worn rings.
+// Pure functions (browser + Node). Top-level names start with ring/RING: the portable edition concatenates modules.
+import {gradeItem} from './item-grade.mjs';
+
+export const RING_SLOTS=['ring1','ring2'];
+
+const ringScore=(item,target)=>{if(!item||!target)return 0;const g=gradeItem(item,target);return g?.score??0};
+
+/**
+ * Hand the build's two ring targets to the worn rings so the pair scores best. Ties and empty slots keep the
+ * guide's order. A target is moved, never changed (it keeps its affixes; fromSlot records where it was listed).
+ */
+export function limitRings(build,character,items=[]){
+  const slots=build?.slots;
+  if(!slots||!character||!slots.ring1||!slots.ring2)return build;
+  const eq=character.equipment||{},worn=RING_SLOTS.map(s=>items.find(i=>i.id===eq[s])||null);
+  if(!worn[0]&&!worn[1])return build;
+  const [t1,t2]=[slots.ring1,slots.ring2];
+  const keep=ringScore(worn[0],t1)+ringScore(worn[1],t2),swap=ringScore(worn[0],t2)+ringScore(worn[1],t1);
+  if(swap<=keep+1e-9)return build;
+  return {...build,slots:{...slots,ring1:{...t2,fromSlot:'ring2'},ring2:{...t1,fromSlot:'ring1'}}};
+}
