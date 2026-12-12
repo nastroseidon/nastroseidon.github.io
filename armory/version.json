@@ -1,8 +1,23 @@
 {
- "version": "0.73.7",
+ "version": "0.73.8",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): Charm pieces inside each stash set follow the game's order, not A-Z: Phoba, Fer, Mlor, Linta, Berú. Sets stay A-Z, Uniques stay first, and the sort inside each piece is unchanged. A piece the game list doesn't know sorts after these, A-Z. groupCharmsBySet in src/stash-sort.mjs.",
+ "summary": "Bulk scan: one 1568 px working picture per photo",
  "entries": [
+  {
+   "version": "0.73.8",
+   "date": "2026-12-12",
+   "summary": "Bulk scan: one 1568 px working picture per photo",
+   "details": []
+  },
+  {
+   "version": "0.73.8",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): after the scan audit, \"start with 4\": one working picture per photo. Before, each bulk photo was decoded three times (the camera frame, then the 2400 px copy for Claude's resize, then again for the crop) and held at four sizes (240 thumb, 2400 copy, 1568 re-encode sent to Claude, 1600 crop). Now bulkPrepare makes ONE 1568 px JPEG when the photo is added; Claude reads those bytes as they are (prepareImage asIs, no decode or re-encode), \"Read again\" re-reads the same bytes, and the review crop is cut from it at up to 960 px (was 1600; the saved picture is still 640 px). Photos that couldn't be prepared fall back to the old path.",
+   "details": [
+    "Measured in Chromium with four 3840x2160 photos and an instant fake Claude: add + read 1,134 ms before, 856 ms after (about a quarter less phone CPU time; the real gain on the phone is fewer big decodes and less memory, not tested on the iPhone). Claude receives the same size photo (about 450 KB base64 each).",
+    "Tests: tests/bulk-working-picture.test.mjs; two older tests updated for the new option."
+   ]
+  },
   {
    "version": "0.73.7",
    "date": "2026-12-12",
@@ -53,24 +68,6 @@
     "The usage save, the recovery copy and the automatic sync now wait while a photo is being read and while a bulk scan dialog is open and not yet saved; they run a few seconds after. A manual Sync tap is not held back.",
     "Not fixed here: the sync itself is still heavy (about 400 MB peak); slimming the imported builds' paragon data is the next step if sync alone still crashes the phone.",
     "heavyWorkBlocked in src/bulk-photo.mjs; tests in tests/defer-sync-while-scanning.test.mjs."
-   ]
-  },
-  {
-   "version": "0.73.2",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): the 0.73.1 picture fix did not stop the phone crash; it happened on the very first item scan. Still not reproducible in Chrome with his real data (single-scan compare screen included), and the Claude read itself finishes (the usage log shows the iPhone reads), so the crash is after the read.",
-   "details": [
-    "So the app now leaves a trail. A script error shows a red panel with the message instead of a silent frozen screen. The current step (\"bulk: reading photo 1\", \"bulk results: building cards\", \"verify form\", \"single scan: compare screen\") is kept in localStorage; if the page is dropped, the next start shows \"The app closed by itself last time. It was at: …\".",
-    "No automated test (the code lives in app.mjs, which has no unit harness); checked in Chrome with a simulated kill and a thrown error."
-   ]
-  },
-  {
-   "version": "0.73.1",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): the app crashed on the phone every time he went to review scanned items (3 times, started before 0.73.0). Not reproduced: the review screen renders without error in Chrome with his real armory-data state (poor, good and Charm items, both characters, 240 fuzzed batches), so the cause is inferred, not confirmed on an iPhone.",
-   "details": [
-    "Likely cause: every Check-list row and result card showed the full tooltip crop (about 870 x 1600 px, 440 KB as a data URL, about 5.5 MB decoded) at 58 x 72 px, ten at a time, and the Check list re-draws all of them on every progress update. That is the same kind of pile-up behind the 0.52.x iPhone crashes. Rows and cards now show a 320 px copy (about 30 KB, 0.2 MB decoded) made when the photo is read; the full crop is kept for the Verify form and for saving.",
-    "smallPictureSize in src/bulk-photo.mjs; tests in tests/bulk-small-pictures.test.mjs."
    ]
   }
  ]
