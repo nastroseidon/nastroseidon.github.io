@@ -154,7 +154,12 @@ export function gradeItem(item,target){
   const tip=parseNumber(target.itemPower),ip=parseNumber(item.itemPower);
   if(tip&&ip)comps.push({key:'power',label:'Item power',max:5,points:5*Math.min(1,ip/tip),detail:ip+' of '+tip});
   const max=comps.reduce((s,c)=>s+c.max,0),pts=comps.reduce((s,c)=>s+c.points,0);
-  return {score:max?Math.round(100*pts/max):null,raw:max?100*pts/max:null,components:comps.map(c=>({...c,points:Math.round(c.points*10)/10})),affixRows:rows,aspect,identity,extras};
+  let raw=max?100*pts/max:null;
+  // Set-count jewelry (0.67.0, src/set-count.mjs): "+N Set count to <set>" is worth what it adds to the best Charm
+  // combination, as score points on top of the item's own fit. It is a line the game gives, not a craft: the same now and as potential.
+  const perk=raw!=null&&typeof target.setCountPerk==='function'?target.setCountPerk(item):null;
+  if(perk?.points>0){raw=Math.min(100,raw+perk.points);comps.push({key:'setcount',label:'Set count +'+perk.bonus+' ('+perk.setName+')',max:0,points:perk.points,detail:perk.detail,perk:true})}
+  return {score:raw!=null?Math.round(raw):null,raw,components:comps.map(c=>({...c,points:Math.round(c.points*10)/10})),affixRows:rows,aspect,identity,extras,setCount:perk||null};
 }
 
 // ---------------------------------------------------------------- improvement plan

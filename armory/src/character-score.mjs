@@ -7,6 +7,7 @@ import {assessProgression,effectiveBuild} from './core.mjs';
 import {talismanLimits,limitTalisman,talSetProgress} from './talisman.mjs';
 import {limitHands} from './weapon-hands.mjs';
 import {limitRings} from './ring-pair.mjs';
+import {limitSetCount} from './set-count.mjs';
 
 const CHARM=/^charm\d*$/;
 // Charms are small pieces and a variant lists up to six of them; half weight keeps the Talisman from
@@ -15,10 +16,10 @@ const slotWeight=slot=>CHARM.test(slot)?0.5:1;
 const fitNum=v=>{const n=Number(v);return Number.isFinite(n)?n:null};
 
 // The variant's targets, held to the Charm slots the character's Seal opens (locked ones don't count)
-function variantBuild(build,variantId,character=null,items=[]){
+function variantBuild(build,variantId,character=null,items=[],catalog=null){
   if(!build)return null;
   const eff=!variantId||!build.variants?.some(v=>v.id===variantId)?effectiveBuild(build):effectiveBuild({...build,activeVariantId:variantId});
-  return character&&eff?limitRings(limitHands(limitTalisman(eff,talismanLimits(character,items)),character,items),character,items):eff;
+  return character&&eff?limitRings(limitSetCount(limitHands(limitTalisman(eff,talismanLimits(character,items)),character,items),character,items,catalog),character,items):eff;
 }
 function targetFor(slots,slot){return slots[slot]||(CHARM.test(slot)?slots.charms:null)||null}
 function charmSlots(slots,character){
@@ -36,7 +37,7 @@ function charmSlots(slots,character){
  *   left out and the score is scaled over the rest, so an empty skill record doesn't count as zero.
  */
 export function characterScore(build,character,items=[],variantId=null,{catalog=null}={}){
-  const b=variantBuild(build,variantId,character,items);
+  const b=variantBuild(build,variantId,character,items,catalog);
   if(!b||!character)return null;
   const slots=b.slots||{},comps=[];
   const slotNames=[...Object.keys(slots).filter(s=>s!=='charms'),...charmSlots(slots,character)];
