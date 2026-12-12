@@ -1,8 +1,14 @@
 {
- "version": "0.72.0",
+ "version": "0.72.1",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): a Charm that is the only one of its piece in its set is always kept. Set Charms are now compared per piece and set (Mlor of the Den Mother against other Mlors of the Den Mother). If it is the only one, it is kept, never greyed and never \"no value\", whatever it rolled. With two or more, the better one stays and the others get the Scrap mark; a better copy that a character *wears* counts as well as one in the stash (a weaker worn copy never makes a stash one scrap). \"Better\" is the existing general value (now, then potential, then item power). Charms the game data can't place in a set keep the old shared rule (best 7). Uniques/Mythics are still only replaced by a same-name copy.",
+ "summary": "Nick (2026-12-12): the Charm sub-sections fold away too. Uniques, each Charm set and each set piece inside a set have a heading you tap to hide or show its items; the count stays on the heading. Same behaviour and storage as the item-type sections (sanctuaryArmory.stashCollapsed, remembered), a typed search opens them all, and the tick box for the whole section hides while it is folded. Folding a set hides its pieces. Sorting is unchanged. normalizeCollapsedTypes / toggleCollapsedType in src/stash-sort.mjs accept ids starting with charm:.",
  "entries": [
+  {
+   "version": "0.72.1",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): the Charm sub-sections fold away too. Uniques, each Charm set and each set piece inside a set have a heading you tap to hide or show its items; the count stays on the heading. Same behaviour and storage as the item-type sections (sanctuaryArmory.stashCollapsed, remembered), a typed search opens them all, and the tick box for the whole section hides while it is folded. Folding a set hides its pieces. Sorting is unchanged. normalizeCollapsedTypes / toggleCollapsedType in src/stash-sort.mjs accept ids starting with charm:.",
+   "details": []
+  },
   {
    "version": "0.72.0",
    "date": "2026-12-12",
@@ -72,15 +78,6 @@
     "Their plan is now only what the game allows: Horadric Cube 3 to 1 Transmutation (three of the same Charm become one different Charm with a new name, type and affixes; three Seals become one Seal that may gain a sixth Charm slot or change its aspect, affixes and Horadric set bonus), plus, for a junk Charm, 1 Legendary item + 5 Set Charms into a Horadric item. No Occultist, Blacksmith, Jeweler or Affix Value Reroll steps, and the Horadric Reroll recipe and its Talisman-tab advice are removed.",
     "Their score reads \"general / build\", the 0-100 general value then the value in the active build (for example \"62 / 48\"), on the Gear and Talisman cards, inspector, stash rows, compare and scan results. Matching traits and everything else are unchanged. Gear keeps \"now / potential\".",
     "isTalismanItem and talismanPlan in src/item-grade.mjs; scoreLabel / outOfHtml in app.mjs; tests in tests/talisman-plan.test.mjs."
-   ]
-  },
-  {
-   "version": "0.65.1",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): Envenomed Circle scored about 70 in ring slot 1 and 41 in slot 2, and the plan said to change everything. Ring 1 and Ring 2 are only placements, like Charms on the Talisman.",
-   "details": [
-    "The two ring targets in a guide are now handed to the worn rings in whichever arrangement scores best, so moving a ring between slots never changes its score, the plan, the upgrade check or the build fit. Other slots are unchanged.",
-    "limitRings in src/ring-pair.mjs; tests in tests/ring-pair.test.mjs."
    ]
   }
  ]

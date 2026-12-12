@@ -1076,11 +1076,18 @@ function charmInfo(i){
   if(/^set$/i.test(i.rarity||'')&&parts)return {kind:'set',set:parts.set,piece:parts.piece};
   return {kind:'other'};
 }
+// A folding heading for a Charm sub-section: same look, storage (stashCollapsed) and toggle as the type sections.
+function charmHeadHtml(tag,cls,id,label,count,ids){
+  const key='charm:'+id,shut=!stashSearch.trim()&&stashCollapsed.includes(key);
+  return '<'+tag+' class="listgroup namegroup '+cls+(shut?' shut':'')+'"><button type="button" class="typetoggle charmtoggle" data-action="stash-type-toggle" data-id="'+esc(key)+'" aria-expanded="'+!shut+'" aria-label="'+esc(label)+', '+count+' item'+(count===1?'':'s')+'. Tap to '+(shut?'show':'hide')+'"><span class="typechev" aria-hidden="true">'+(shut?'▸':'▾')+'</span><span class="nametitle">'+esc(label)+' <span class="typecount">'+count+'</span></span></button>'+(shut?'':groupPickHtml(ids,count+' '+label))+'</'+tag+'>';
+}
 function charmSectionsHtml(list,uses){
-  const groups=groupCharmsBySet(list,charmInfo);
-  return groups.map(g=>g.pieces
-    ?'<h4 class="listgroup namegroup charmset"><span class="nametitle">'+esc(g.label)+' <span class="typecount">'+g.count+'</span></span>'+groupPickHtml(g.pieces.flatMap(p=>p.items.map(i=>i.id)),g.count+' '+g.label)+'</h4>'+g.pieces.map(p=>'<h5 class="listgroup namegroup charmpiece"><span class="nametitle">'+esc(p.label)+' <span class="typecount">'+p.items.length+'</span></span>'+groupPickHtml(p.items.map(i=>i.id),p.items.length+' '+p.label+' of '+g.label)+'</h5>'+stashRunHtml(p.items,uses)).join('')
-    :'<h4 class="listgroup namegroup charmset"><span class="nametitle">'+esc(g.label)+' <span class="typecount">'+g.items.length+'</span></span>'+groupPickHtml(g.items.map(i=>i.id),g.items.length+' '+g.label)+'</h4>'+stashRunHtml(g.items,uses)).join('');
+  const open=id=>stashSearch.trim()||!stashCollapsed.includes('charm:'+id);
+  return groupCharmsBySet(list,charmInfo).map(g=>{
+    if(!g.pieces)return charmHeadHtml('h4','charmset',g.id,g.label,g.items.length,g.items.map(i=>i.id))+(open(g.id)?stashRunHtml(g.items,uses):'');
+    return charmHeadHtml('h4','charmset',g.id,g.label,g.count,g.pieces.flatMap(p=>p.items.map(i=>i.id)))
+      +(open(g.id)?g.pieces.map(p=>charmHeadHtml('h5','charmpiece',p.id,p.label,p.items.length,p.items.map(i=>i.id))+(open(p.id)?stashRunHtml(p.items,uses):'')).join(''):'');
+  }).join('');
 }
 function sortedStashRowsHtml(items,uses){
   stashVisible=new Set();
