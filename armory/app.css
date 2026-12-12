@@ -1321,3 +1321,12 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .selectbar .selhead{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%}
 .selectbar .selhead .danger{padding:8px 16px;font-size:.9rem}
 @media(max-width:1100px){.selectbar{padding:8px 10px;gap:8px}.selbtns{gap:6px}.selbtns select{flex:1.4}}
+
+/* 0.69.0 stash items to scrap: grey, with a tag, and an "only items to scrap" filter */
+.row.rowscrap{filter:grayscale(1);opacity:.55;box-shadow:inset 3px 0 0 #8a8a8a}
+.row.rowscrap:hover,.row.rowscrap.picked{opacity:.8}
+.scraptag{display:block;width:fit-content;font-size:.68rem;font-weight:600;padding:0 6px;border-radius:3px;margin-top:3px;color:#c9c9c9;background:#ffffff14;border:1px solid #ffffff40}
+.stashscraprow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:6px 0}
+.stashscraprow small{flex:1 1 220px}
+.listgroup.namegroup.charmset{margin:14px 0 4px;font-size:.9rem}
+.listgroup.namegroup.charmpiece{margin:6px 0 2px 14px;border-left-color:#ffffff40;font-size:.78rem;color:#d8cfc2}

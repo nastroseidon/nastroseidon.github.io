@@ -13,10 +13,10 @@ import {codexFor,setCodexUnlocked,aspectLedgerStatus,recordAspectSalvage,codexRe
 import {farmingGuide} from './src/farming.mjs';
 import {stashScan,bestUses,ownedCandidates} from './src/stash-scan.mjs';
 import {tidyStash} from './src/stash-tidy.mjs';
-import {STASH_SORTS,normalizeStashSort,normalizeStashGroup,groupByName,sortStashItems,groupByType,groupByFavorite,isFavorite,sortByTypeThenGrade,typeFamily,normalizeCollapsedTypes,toggleCollapsedType} from './src/stash-sort.mjs';
+import {STASH_SORTS,normalizeStashSort,normalizeStashGroup,groupByName,sortStashItems,groupByType,groupByFavorite,isFavorite,sortByTypeThenGrade,groupCharmsBySet,charmNameParts,typeFamily,normalizeCollapsedTypes,toggleCollapsedType} from './src/stash-sort.mjs';
 import {kcActive,kcSlotKept,kcFilterUpgrades,kcRecord,kcAdd,kcRemove} from './src/kept-choices.mjs';
 import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDecision,retryRead,RECOVERY_KEY,WRITE_ATTEMPTS} from './src/storage-guard.mjs';
-import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,generalValue,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
+import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,generalValue,GENERAL_KEEP_AT,GENERAL_POTENTIAL_AT,GOOD_AT,POTENTIAL_AT,WORTH_SWAP_AT,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
 import {recordCraft,undoLastCraft,uncheckCraft,markEnchanted,mergeEditedAffixes,manualConflicts,keepManualEntries,enchantedAffix,enchantable,craftLogLines,craftValueText,CRAFT_KINDS,MAX_TEMPERS} from './src/crafting-log.mjs';
 import {findUpgradeMatches,isSameItem,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG,noteFormerName,formerNameList} from './src/item-match.mjs';
 import {assignEquipSlots,isEquippedOn,sameTypeItems,equipTargets} from './src/equip-plan.mjs';
@@ -24,7 +24,7 @@ import {uniqueCharmRoutes,setCharmRerolls} from './src/charm-cube.mjs';
 import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES,setAspectStatus,TAL_HORADRIC_RULES,talSetHoradricRule,talGetHoradricRule,talIdentityText,talLabel,talAssignCopyNumbers,talSameName,talIsTalismanSlot,talCharmPlan,talScanAdvice,talPlanSlots,talSameNameWorn,talCharmValue,talSetOf} from './src/talisman.mjs';
 import {limitRings} from './src/ring-pair.mjs';
 import {limitSetCount,setCountSuggestions,setCountOf} from './src/set-count.mjs';
-import {weaponHands,limitHands,handsSummary,HAND_CHOICES,HAND_SLOT_ART} from './src/weapon-hands.mjs';
+import {handsOf,weaponHands,limitHands,handsSummary,HAND_CHOICES,HAND_SLOT_ART} from './src/weapon-hands.mjs';
 import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
 import {compareVersions,updateInfo} from './src/updates.mjs';
 import {importSavedGuide} from './src/importers/guide-pages.mjs';
@@ -317,9 +317,10 @@ function stashUpRowHtml(u,c){
   return '<div class="stashuprow"><button type="button" class="stashup" data-action="stash-compare" data-id="'+esc(u.item.id+'|'+u.slot)+'"><span class="su-delta">+'+u.delta+'<small>'+(u.by==='potential'?'pot.':'now')+'</small></span><span class="su-body"><strong>'+esc(tname(u.item))+'</strong>'+tid(u.item)+'<small>'+esc(slotNames[u.slot]||u.slot)+' · '+scoreLabel(u.item,u.score,u.potential)+' vs '+(u.current?esc(tname(u.current))+' '+scoreLabel(u.current,u.currentScore,u.currentPotential):'an empty slot')+'</small><small>'+esc(stashFrom(u,c))+'</small></span><span class="su-go">Compare ›</span></button>'
     +(u.current?'<button type="button" class="keepmini" data-action="keep-swap" data-id="'+esc(u.item.id+'|'+u.slot)+'" title="Stop suggesting '+esc(u.item.name)+' while you wear '+esc(u.current.name)+'">Keep mine</button>':'')+'</div>';
 }
-function bestUseHtml(u){
+function bestUseHtml(u,item=null){
   if(!u||u.delta==null)return '';
-  return '<small class="bestuse'+(u.upgrade?' up':'')+'">'+(u.upgrade?'▲ Upgrade for ':'Best fit: ')+esc(u.character.name)+' · '+esc(slotNames[u.slot]||u.slot)+' · <span title="'+esc(outOfTitle(u.score,u.potential))+'">'+scoreLabel(u.item,u.score,u.potential)+'</span>'+(u.upgrade?' (+'+u.delta+')':'')+'</small>';
+  const it=item||u.item,tal=isTal(it)&&u.score!=null;
+  return '<small class="bestuse'+(u.upgrade?' up':'')+'">'+(u.upgrade?'▲ Upgrade for ':'Best fit: ')+esc(u.character.name)+' · '+esc(slotNames[u.slot]||u.slot)+' · <span title="'+esc(tal?talScoreTitle(it,u.score):outOfTitle(u.score,u.potential))+'">'+scoreLabel(it,u.score,u.potential)+'</span>'+(u.upgrade?' (+'+u.delta+')':'')+'</small>';
 }
 function stashScanSummary(uses,items){
   if(!items.length)return '';
@@ -935,21 +936,39 @@ function tileStatsHtml(i,u){
 }
 function favButton(i,where=''){const on=isFavorite(i);return '<button type="button" class="favbtn'+(where?' '+where:'')+(on?' on':'')+'" data-action="toggle-favorite" data-id="'+esc(i.id)+'" aria-pressed="'+on+'" aria-label="'+(on?'Remove '+esc(tname(i))+' from favorites':'Mark '+esc(tname(i))+' as a favorite')+'" title="'+(on?'Favorite (tap to remove)':'Mark as favorite')+'"><span aria-hidden="true">'+(on?'★':'☆')+'</span></button>'}
 function toggleFavorite(id){const it=state.items.find(x=>x.id===id);if(!it)return;if(it.favorite)delete it.favorite;else it.favorite=true;save();render()}
+// 0.69.0 (Nick, 2026-12-12): stash items to scrap (a better one of the kind is kept, or no value) are drawn grey and
+// can be the only ones shown. Same rule as Tidy stash (scrapRows), over the whole shared stash so tabs don't matter.
+let stashScrap=new Map();
+let stashScrapOnly=(()=>{try{return localStorage.getItem('sanctuaryArmory.stashScrapOnly')==='1'}catch{return false}})();
+function scrapWhy(r){return r.reason==='novalue'?'No value for any class or build: scrap it in game and here':'Scrap: '+r.better.length+' better '+(r.family==='unique'?'cop'+(r.better.length===1?'y':'ies'):'item'+(r.better.length===1?'':'s'))+' of this kind already kept'}
 function stashRowHtml(i,uses,opts={}){
+  const scrap=stashScrap.get(i.id);
   const tab=Number(i.stashTab)||null,tri=i.triage?.tier;
-  const info='<div><strong title="'+esc(tname(i))+'">'+esc(tname(i))+'</strong>'+tid(i)+formerHtml(i)+'<small>'+esc(/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(tab?'Tab '+tab:'No tab')+(generalOf(i)!=null?' · General '+generalOf(i):'')+'</small>'+(tri?'<span class="rowtier tier-'+tri+'" title="'+esc(TIER_TAG[tri]+' · '+triageScoreText(i.triage,i))+'">'+esc(TIER_TAG[tri])+' · '+triageScoreText(i.triage,i)+'</span>':'')+bestUseHtml(uses.get(i.id))+tileStatsHtml(i,uses.get(i.id))+'</div>';
+  const info='<div><strong title="'+esc(tname(i))+'">'+esc(tname(i))+'</strong>'+tid(i)+formerHtml(i)+'<small>'+esc(/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(tab?'Tab '+tab:'No tab')+(generalOf(i)!=null?' · General '+generalOf(i):'')+'</small>'+(tri?'<span class="rowtier tier-'+tri+'" title="'+esc(TIER_TAG[tri]+' · '+triageScoreText(i.triage,i))+'">'+esc(TIER_TAG[tri])+' · '+triageScoreText(i.triage,i)+'</span>':'')+(scrap?'<span class="scraptag" title="'+esc(scrapWhy(scrap))+'">Scrap · '+esc(scrap.reason==='novalue'?'no value':'better kept')+'</span>':'')+bestUseHtml(uses.get(i.id),i)+tileStatsHtml(i,uses.get(i.id))+'</div>';
   stashVisible.add(i.id);
   const on=stashSelect.has(i.id);
-  return '<div class="row'+(tri?' rowtier-'+tri:'')+(opts.grouped?' ingroup':'')+(on?' picked':'')+'"><button type="button" class="rowopen" data-action="item-detail" data-id="'+esc(i.id)+'" aria-label="Open '+esc(tname(i))+'" title="Open item details"></button><label class="rowpick" title="Select this item"><input type="checkbox" data-stash-pick="'+esc(i.id)+'"'+(on?' checked':'')+' aria-label="Select '+esc(tname(i))+'"></label>'+info.replace('<div>','<div class="rowinfo">')+favButton(i,'corner')+'<div class="rowactions">'+button('Equip','equip-pick',i.id,'primary')+button('Compare','compare-item',i.id,'secondary')+flameButton(i.id,{name:i.name})+'</div></div>';
+  return '<div class="row'+(scrap?' rowscrap':'')+(tri?' rowtier-'+tri:'')+(opts.grouped?' ingroup':'')+(on?' picked':'')+'"><button type="button" class="rowopen" data-action="item-detail" data-id="'+esc(i.id)+'" aria-label="Open '+esc(tname(i))+'" title="Open item details"></button><label class="rowpick" title="Select this item"><input type="checkbox" data-stash-pick="'+esc(i.id)+'"'+(on?' checked':'')+' aria-label="Select '+esc(tname(i))+'"></label>'+info.replace('<div>','<div class="rowinfo">')+favButton(i,'corner')+'<div class="rowactions">'+button('Equip','equip-pick',i.id,'primary')+button('Compare','compare-item',i.id,'secondary')+flameButton(i.id,{name:i.name})+'</div></div>';
 }
 // ----- 0.54.0 Tidy stash (src/stash-tidy.mjs): items better copies already cover, listed in Game order so they
 // can be cleared from the in-game vault. Favorites and upgrades for a character never appear.
 let tidyPick=null;
+/** 0.69.0: which stash items to scrap, and why: a better copy of the same kind already kept ('covered'), or no value
+ *  to any class or build ('novalue': weak for every class, and no character's build can use it now or after crafting). */
+function scrapRows(items,uses){
+  const gv=i=>{const g=generalValue(i);return {score:g.score,potential:g.potential}};
+  const noValue=i=>{
+    const g=generalValue(i),u=uses.get(i.id);
+    if(g.score==null||g.score>=GENERAL_KEEP_AT||(!isTal(i)&&(g.potential??0)>=GENERAL_POTENTIAL_AT))return false;
+    if(!u)return true;
+    return !(u.upgrade||u.score>=GOOD_AT||(!isTal(i)&&u.score>=WORTH_SWAP_AT&&u.potential>=POTENTIAL_AT));
+  };
+  return tidyStash(items,{valueOf:gv,isProtected:i=>Boolean(uses.get(i.id)?.upgrade),noValue,hands:i=>handsOf(i,itemCatalog)});
+}
 function tidyCandidates(){
   const scope=selectedStash(),key=stashKey(scope),items=sharedStashItems(state.items,scope);
   const people=state.characters.filter(c=>stashKey(c)===key);
   const uses=bestUses({items:state.items,characters:people,resolveBuild:c=>build(c),ctxFor:planCtx});
-  const found=tidyStash(items,{valueOf:i=>{const g=generalValue(i);return {score:g.score,potential:g.potential}},isProtected:i=>Boolean(uses.get(i.id)?.upgrade)});
+  const found=scrapRows(items,uses);
   const by=new Map(found.map(f=>[f.item.id,f]));
   return {scope,total:items.length,rows:sortStashItems(found.map(f=>f.item),{key:'game'}).map(i=>by.get(i.id))};
 }
@@ -957,7 +976,7 @@ function tidyDialog(){
   const {scope,total,rows}=tidyCandidates();
   const ids=new Set(rows.map(r=>r.item.id));
   tidyPick=new Set([...(tidyPick||ids)].filter(id=>ids.has(id)));
-  const body=rows.length?'<p class="muted">These '+rows.length+' of '+total+' items in the '+esc(poolLabel(scope))+' stash have better items of the same kind already kept (best 3 rings, 7 charms and 2 of anything else; a Unique only counts against copies of itself). Listed in Game order so you can find them in your in-game vault. Tap ★ to keep one.</p><div class="list tidylist">'+rows.map(r=>{const i=r.item,top=r.better[0],tg=generalOf(top);return '<label class="row tidyrow"><input type="checkbox" data-tidy-pick="'+esc(i.id)+'"'+(tidyPick.has(i.id)?' checked':'')+' aria-label="Remove '+esc(tname(i))+'"><div class="rowinfo"><strong>'+esc(tname(i))+'</strong>'+tid(i)+'<small>'+esc((/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(i.itemPower?i.itemPower+' IP · ':'')+(Number(i.stashTab)?'Tab '+i.stashTab:'No tab')+(generalOf(i)!=null?' · General '+generalOf(i):''))+'</small><small class="tidywhy">'+esc(r.better.length+' better'+(r.family==='unique'?' cop'+(r.better.length===1?'y':'ies'):'')+' already kept'+(r.family==='unique'?'':'. Best: '+tname(top)+(tg!=null?' (General '+tg+')':'')))+'</small></div>'+favButton(i,'corner').replace('toggle-favorite','tidy-keep')+'</label>';}).join('')+'</div><div class="toolbar">'+button(tidyPick.size===rows.length?'Clear all':'Select all','tidy-all','','quiet')+'<button type="button" class="danger" data-action="tidy-remove" id="tidyRemove"'+(tidyPick.size?'':' disabled')+'>Remove '+tidyPick.size+'</button>'+button('Close','close-modal','','secondary')+'</div>':'<p class="muted">Nothing to tidy: no item in this stash is covered by better ones. Favorites and upgrades for your characters are never listed.</p><div class="toolbar">'+button('Close','close-modal','','secondary')+'</div>';
+  const body=rows.length?'<p class="muted">These '+rows.length+' of '+total+' items in the '+esc(poolLabel(scope))+' stash can go: a better one of the same kind is already kept (best 3 rings, 7 charms and 2 of anything else; two-handed weapons, one-handed weapons and offhands each compete among themselves; a Unique only counts against copies of itself), or the item is no use to any class or build. Listed in Game order so you can find them in your in-game vault. Tap ★ to keep one.</p><div class="list tidylist">'+rows.map(r=>{const i=r.item,top=r.better[0],tg=generalOf(top);return '<label class="row tidyrow"><input type="checkbox" data-tidy-pick="'+esc(i.id)+'"'+(tidyPick.has(i.id)?' checked':'')+' aria-label="Remove '+esc(tname(i))+'"><div class="rowinfo"><strong>'+esc(tname(i))+'</strong>'+tid(i)+'<small>'+esc((/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(i.itemPower?i.itemPower+' IP · ':'')+(Number(i.stashTab)?'Tab '+i.stashTab:'No tab')+(generalOf(i)!=null?' · General '+generalOf(i):''))+'</small><small class="tidywhy">'+esc(r.reason==='novalue'?'No value for any class or build':r.better.length+' better'+(r.family==='unique'?' cop'+(r.better.length===1?'y':'ies'):'')+' already kept'+(r.family==='unique'?'':'. Best: '+tname(top)+(tg!=null?' (General '+tg+')':'')))+'</small></div>'+favButton(i,'corner').replace('toggle-favorite','tidy-keep')+'</label>';}).join('')+'</div><div class="toolbar">'+button(tidyPick.size===rows.length?'Clear all':'Select all','tidy-all','','quiet')+'<button type="button" class="danger" data-action="tidy-remove" id="tidyRemove"'+(tidyPick.size?'':' disabled')+'>Remove '+tidyPick.size+'</button>'+button('Close','close-modal','','secondary')+'</div>':'<p class="muted">Nothing to tidy: no item in this stash is covered by better ones. Favorites and upgrades for your characters are never listed.</p><div class="toolbar">'+button('Close','close-modal','','secondary')+'</div>';
   openModal('Tidy stash','STASH',body);
 }
 function selectBarHtml(){
@@ -1009,7 +1028,9 @@ let stashGroup=(()=>{try{return normalizeStashGroup(JSON.parse(localStorage.getI
 function setStashGroup(next){stashGroup=normalizeStashGroup({...stashGroup,...next});try{localStorage.setItem(STASH_GROUP_KEY,JSON.stringify(stashGroup))}catch{}render()}
 function stashValue(i,uses){
   const u=uses.get(i.id),t=i.triage?.basis==='this build'?i.triage:null;
-  return {current:u?.score??t?.current??null,potential:u?.potential??t?.potential??null,general:generalOf(i),upgrade:Boolean(u?.upgrade)};
+  const current=u?.score??t?.current??null;
+  // Charms and Seals can't be upgraded in place (0.66.0): no potential, so it sorts as the score now
+  return {current,potential:isTal(i)?current:(u?.potential??t?.potential??null),general:generalOf(i),upgrade:Boolean(u?.upgrade)};
 }
 function stashSortHtml(){
   const {key,dir}=stashSort,meta=STASH_SORTS.find(s=>s.id===key);
@@ -1031,6 +1052,23 @@ function stashRunHtml(list,uses){
       +g.items.map(i=>stashRowHtml(i,uses,{grouped:true})).join('');
   }).join('');
 }
+// Charm sub-sections: Uniques, then each set (A-Z) with a section per piece (A-Z). Set names come from the game data.
+function charmInfo(i){
+  if(/^(unique|mythic)$/i.test(i.rarity||''))return {kind:'unique'};
+  const n=String(i.name||'').toLowerCase().replace(/\s+/g,' ').trim(),entry=itemCatalog?.items?.find(x=>x.typeName==='Charm'&&x.name.toLowerCase()===n);
+  const parts=charmNameParts(i.name);
+  if(entry?.rarity==='Unique'||entry?.rarity==='Mythic')return {kind:'unique'};
+  const set=entry?.setKey&&itemCatalog.sets?.[entry.setKey];
+  if(set&&parts)return {kind:'set',set:set.name||set.short||parts.set,piece:parts.piece};
+  if(/^set$/i.test(i.rarity||'')&&parts)return {kind:'set',set:parts.set,piece:parts.piece};
+  return {kind:'other'};
+}
+function charmSectionsHtml(list,uses){
+  const groups=groupCharmsBySet(list,charmInfo);
+  return groups.map(g=>g.pieces
+    ?'<h4 class="listgroup namegroup charmset"><span class="nametitle">'+esc(g.label)+' <span class="typecount">'+g.count+'</span></span>'+groupPickHtml(g.pieces.flatMap(p=>p.items.map(i=>i.id)),g.count+' '+g.label)+'</h4>'+g.pieces.map(p=>'<h5 class="listgroup namegroup charmpiece"><span class="nametitle">'+esc(p.label)+' <span class="typecount">'+p.items.length+'</span></span>'+groupPickHtml(p.items.map(i=>i.id),p.items.length+' '+p.label+' of '+g.label)+'</h5>'+stashRunHtml(p.items,uses)).join('')
+    :'<h4 class="listgroup namegroup charmset"><span class="nametitle">'+esc(g.label)+' <span class="typecount">'+g.items.length+'</span></span>'+groupPickHtml(g.items.map(i=>i.id),g.items.length+' '+g.label)+'</h4>'+stashRunHtml(g.items,uses)).join('');
+}
 function sortedStashRowsHtml(items,uses){
   stashVisible=new Set();
   const sorted=sortStashItems(items,stashSort,i=>stashValue(i,uses),{byType:stashGroup.type});
@@ -1044,7 +1082,7 @@ function sortedStashRowsHtml(items,uses){
   return groupByType(sorted).map(g=>{
     const shut=!searching&&stashCollapsed.includes(g.id);
     return '<h3 class="listgroup stashtype'+(shut?' shut':'')+'"><button type="button" class="typetoggle" data-action="stash-type-toggle" data-id="'+esc(g.id)+'" aria-expanded="'+!shut+'" aria-label="'+esc(g.label)+', '+g.items.length+' item'+(g.items.length===1?'':'s')+'. Tap to '+(shut?'show':'hide')+'"><span class="typechev" aria-hidden="true">'+(shut?'▸':'▾')+'</span>'+esc(g.label)+' <span class="typecount">'+g.items.length+'</span></button>'+(shut?'':groupPickHtml(g.items.map(i=>i.id),g.items.length+' '+g.label))+'</h3>'
-      +(shut?'':stashRunHtml(g.items,uses));
+      +(shut?'':g.id==='charm'?charmSectionsHtml(g.items,uses):stashRunHtml(g.items,uses));
   }).join('');
 }
 const STASH_COLLAPSE_KEY='sanctuaryArmory.stashCollapsed';
@@ -1092,13 +1130,16 @@ function renderInventory(){
   const people=state.characters.filter(c=>stashKey(c)===key);
   const unassigned=state.items.filter(i=>i.location==='stash'&&!stashKey(i));
   const uses=bestUses({items:state.items,characters:people,resolveBuild:c=>build(c),ctxFor:planCtx});
-  const query=stashSearch.trim().toLocaleLowerCase(),shown=query?tabItems.filter(i=>stashSearchText(i,uses).includes(query)):tabItems;
+  stashScrap=new Map(scrapRows(items,uses).map(r=>[r.item.id,r]));
+  const query=stashSearch.trim().toLocaleLowerCase(),found=query?tabItems.filter(i=>stashSearchText(i,uses).includes(query)):tabItems;
+  const scrapInTab=tabItems.filter(i=>stashScrap.has(i.id)).length;
+  const shown=stashScrapOnly?found.filter(i=>stashScrap.has(i.id)):found;
   // Draw the rows first: it notes which items are on screen, and only those can stay ticked.
   const rowsHtml=shown.length?sortedStashRowsHtml(shown,uses):'';
   if(!shown.length)stashVisible=new Set();
   for(const id of [...stashSelect])if(!stashVisible.has(id))stashSelect.delete(id);
   const options=[...pools].sort(([a],[b])=>a.localeCompare(b)).map(([k,r])=>'<option value="'+esc(k)+'" '+(k===key?'selected':'')+'>'+esc(poolLabel(r))+'</option>').join('');
-  return '<div class="page"><div class="heading"><div><div class="eyebrow">SHARED STORAGE</div><h1>'+esc(poolLabel(scope))+' Stash</h1><p class="lead">Characters share storage by Seasonal or Eternal status. Seasonal storage is kept separate for each season.</p></div><div class="headbtns">'+button('Bulk scan','bulk-scan','','secondary')+button('Scan or Add Item','scan-item','','primary')+'</div></div><div class="headingcontrols"><label class="field"><span class="fieldlabel">Shared stash</span><select id="stashPool">'+options+'</select></label></div><div class="uselabel">Character:</div><div class="personlist">'+(alpha(people).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div>No saved characters in this stash</div>')+'</div><p class="muted">'+items.length+' stored items. All classes can share this stash; equipping still checks class restrictions.</p>'+(unassigned.length?'<div class="notice">'+unassigned.length+' stored items have unassigned character type or season. Set these fields in their item records before they can enter a shared stash.</div>':'')+'<div class="toolbar">'+button('Tidy stash','tidy-stash','','secondary')+button('Season Rollover & Withdrawals','open-seasons','','secondary')+button('Season-end merge review','merge-review',scope.realm==='seasonal'?scope.season:'','secondary')+'</div>'+capacityHtml(items)+stashScanSummary(uses,items)+'<div class="stashbrowse stashtabsbar">'+capacityTabsHtml(items)+selectBarHtml()+'</div><div class="stashbrowse stashfilters"><div class="stashfilterrow"><label class="stashsearch"><span class="fieldlabel">Find items</span><input id="stashSearch" class="search" type="search" placeholder="Name, affix, rarity, score" value="'+esc(stashSearch)+'" aria-label="Search stash item names, affixes, rarity, and scores" autocomplete="off"></label>'+(tabItems.length>1?stashSortHtml():'')+'</div><div class="stashcountrow">'+(stashGroup.type&&tabItems.length>1&&!stashSearch.trim()?stashFoldAllHtml(shown):'')+'<small class="stashmatchcount" aria-live="polite">'+shown.length+' of '+tabItems.length+' items shown</small></div></div><div class="list stashlist">'+(rowsHtml||'<div class="empty">'+(query?'No items match this search in the selected tab.':items.length?'No items recorded in this tab.':'No items in this stash. Scan an item and choose Store to add it here, or use Bulk scan for several at once.')+'</div>')+'</div>'+(unassigned.length?'<section class="sectionbox"><h2>Unassigned storage</h2>'+alpha(unassigned).map(i=>'<div class="row"><strong>'+esc(i.name)+'</strong><div class="rowactions">'+button('Inspect / Assign','item-detail',i.id,'quiet')+flameButton(i.id,{name:i.name})+'</div></div>').join('')+'</section>':'')+removedHtml()+'</div>';
+  return '<div class="page"><div class="heading"><div><div class="eyebrow">SHARED STORAGE</div><h1>'+esc(poolLabel(scope))+' Stash</h1><p class="lead">Characters share storage by Seasonal or Eternal status. Seasonal storage is kept separate for each season.</p></div><div class="headbtns">'+button('Bulk scan','bulk-scan','','secondary')+button('Scan or Add Item','scan-item','','primary')+'</div></div><div class="headingcontrols"><label class="field"><span class="fieldlabel">Shared stash</span><select id="stashPool">'+options+'</select></label></div><div class="uselabel">Character:</div><div class="personlist">'+(alpha(people).map(c=>'<div>'+esc(c.name)+'</div>').join('')||'<div>No saved characters in this stash</div>')+'</div><p class="muted">'+items.length+' stored items. All classes can share this stash; equipping still checks class restrictions.</p>'+(unassigned.length?'<div class="notice">'+unassigned.length+' stored items have unassigned character type or season. Set these fields in their item records before they can enter a shared stash.</div>':'')+'<div class="toolbar">'+button('Tidy stash','tidy-stash','','secondary')+button('Season Rollover & Withdrawals','open-seasons','','secondary')+button('Season-end merge review','merge-review',scope.realm==='seasonal'?scope.season:'','secondary')+'</div>'+capacityHtml(items)+stashScanSummary(uses,items)+'<div class="stashbrowse stashtabsbar">'+capacityTabsHtml(items)+selectBarHtml()+'</div><div class="stashbrowse stashfilters"><div class="stashfilterrow"><label class="stashsearch"><span class="fieldlabel">Find items</span><input id="stashSearch" class="search" type="search" placeholder="Name, affix, rarity, score" value="'+esc(stashSearch)+'" aria-label="Search stash item names, affixes, rarity, and scores" autocomplete="off"></label>'+(tabItems.length>1?stashSortHtml():'')+'</div><div class="stashscraprow"><label class="stashcheck scrapcheck"><input type="checkbox" id="stashScrapOnly"'+(stashScrapOnly?' checked':'')+'><span>Only items to scrap ('+scrapInTab+')</span></label><small class="muted">Grey rows: a better one of the kind is already kept, or no use to any class or build.</small></div><div class="stashcountrow">'+(stashGroup.type&&tabItems.length>1&&!stashSearch.trim()?stashFoldAllHtml(shown):'')+'<small class="stashmatchcount" aria-live="polite">'+shown.length+' of '+tabItems.length+' items shown</small></div></div><div class="list stashlist">'+(rowsHtml||'<div class="empty">'+(stashScrapOnly&&found.length?'Nothing to scrap here: every item in this view is worth keeping.':query?'No items match this search in the selected tab.':items.length?'No items recorded in this tab.':'No items in this stash. Scan an item and choose Store to add it here, or use Bulk scan for several at once.')+'</div>')+'</div>'+(unassigned.length?'<section class="sectionbox"><h2>Unassigned storage</h2>'+alpha(unassigned).map(i=>'<div class="row"><strong>'+esc(i.name)+'</strong><div class="rowactions">'+button('Inspect / Assign','item-detail',i.id,'quiet')+flameButton(i.id,{name:i.name})+'</div></div>').join('')+'</section>':'')+removedHtml()+'</div>';
 }
 const setupLabels={gear:'Equipment & Talisman',skills:'Skills',paragon:'Paragon',mercenaries:'Mercenaries',warplans:'War Plans',primeEvilPowers:'Prime Evil Powers'};
 let progressionBuildId=null,progressionVariantId=null;
@@ -3454,6 +3495,7 @@ document.addEventListener('change',event=>{
   if(pick){if(event.target.checked)stashSelect.add(pick);else stashSelect.delete(pick);updateSelectBar();return}
   const gp=event.target.dataset?.stashPickGroup;
   if(gp){for(const id of gp.split(' ').filter(Boolean)){if(event.target.checked)stashSelect.add(id);else stashSelect.delete(id)}updateSelectBar();return}
+  if(event.target.id==='stashScrapOnly'){stashScrapOnly=event.target.checked;try{localStorage.setItem('sanctuaryArmory.stashScrapOnly',stashScrapOnly?'1':'0')}catch{}render();return}
   if(event.target.id==='stashByType'){setStashGroup({type:event.target.checked});return}
   if(event.target.id==='stashByName'){setStashGroup({name:event.target.checked});return}if(event.target.dataset.codex){state.codex=setCodexUnlocked(state.codex||[],{name:event.target.dataset.codex,characterId:char()?.id,unlocked:event.target.checked,realm:codexRealm(char()),characters:state.characters});save();render()}if(event.target.id==='stashPool'){stashPool=event.target.value;render()}if(event.target.id==='stashSort'){const k=event.target.value;setStashSort({key:k,dir:'desc'})}if(event.target.id==='homeFilter'){homeFilter=event.target.value;render()}if(event.target.id==='homeSort'){homeSort=event.target.value;render()}if(event.target.id==='showArchived'){showArchived=event.target.checked;render()}});
 // Version shown bottom-left. The server reports its own version; a mismatch means an old server is still

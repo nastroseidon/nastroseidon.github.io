@@ -1,8 +1,20 @@
 {
- "version": "0.69.0",
+ "version": "0.70.0",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): Charm recommendations follow a strict order. (1) Set bonuses come first, the guide's set above any other. (2) Charms the guide names (Fer, Mlor, Beru…) come next: of copies with the same name, the one with the best affixes for the build is worn, and a better copy replaces the worn one (two same-name Charms are never worn together, as before). (3) Everything else is filled by affix value; among the pieces of a set you own, the ones with the best matching affixes are chosen.",
+ "summary": "Nick (2026-12-12): show which stash items I should scrap, in the app and so in game. Stash rows that can go are drawn grey with a \"Scrap · better kept\" or \"Scrap · no value\" tag, and a new \"Only items to scrap (N)\" checkbox hides everything worth keeping. It uses the same rule as Tidy stash (scrapRows in app.mjs, tidyStash in src/stash-tidy.mjs), over the whole shared stash, so tab filters don't change which rows are grey.",
  "entries": [
+  {
+   "version": "0.70.0",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): show which stash items I should scrap, in the app and so in game. Stash rows that can go are drawn grey with a \"Scrap · better kept\" or \"Scrap · no value\" tag, and a new \"Only items to scrap (N)\" checkbox hides everything worth keeping. It uses the same rule as Tidy stash (scrapRows in app.mjs, tidyStash in src/stash-tidy.mjs), over the whole shared stash, so tab filters don't change which rows are grey.",
+   "details": [
+    "Readings I took: (1) a row is grey when better items of its kind are already kept (best 2 of a kind, 3 rings, 7 charms, a Unique only vs same-name copies), or when it has no value: general value under 70 and potential under 80, and no character's build can use it now or after crafting (not a good fit, not an upgrade). Favorites, upgrades, Uniques and Mythics are never grey for \"no value\". (2) Grey is a stronger look than the old Salvage tier (muted bulk-scan rows) and does not replace it.",
+    "Comparison groups changed: two-handed weapons are graded against each other (a 2H Mace and a 2H Axe are one group), one-handed weapons against each other, offhands (Shield, Focus, Totem) against each other. Class-specific items stay in their class: a Totem (Druid only) or an offhand limited to one class only competes with that class's offhands. A weapon whose hands can't be told stays in a group of its own.",
+    "Nick (2026-12-12): Charms in the stash are split into sub-sections. Under Charms (Item type on): Uniques (Mythics too) first, then one section per Charm set (A-Z, set name from the game data), and inside each set one section per piece (Berú, Fer, Linta, Mlor, Phoba, A-Z), each with its count and a tick box for the whole section. Items keep the chosen sort inside every section; \"Same name together\" still works inside a piece. Charms the game data can't place go under \"Other charms\" last. groupCharmsBySet / charmNameParts in src/stash-sort.mjs.",
+    "Nick (2026-12-12): Charms have no potential in the stash. Charm and Seal rows read \"general / build\" (for example 62 / 48) on the Best fit / Upgrade line; before, the stash row passed no item to the score label so a Charm showed a now / potential pair. Sorting by Potential treats a Charm's potential as its score now, and the \"no value\" scrap rule ignores potential for Charms.",
+    "Tidy stash now also lists no-value items, with the reason on each row; tests in tests/stash-tidy.test.mjs."
+   ]
+  },
   {
    "version": "0.69.0",
    "date": "2026-12-12",
@@ -73,14 +85,6 @@
     "Edit item remembers the old name when you rename an item by hand.",
     "Matching (\"already saved\", re-scan) treats a former name as the same item, so a renamed item is never saved twice.",
     "noteFormerName / formerNameList in src/item-match.mjs; tests in tests/item-match.test.mjs."
-   ]
-  },
-  {
-   "version": "0.63.0",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): tapping outside a popup now closes it, the same as the ✕ button. Applies to every popup (they share one dialog, so ✕ behaviour is kept: nothing extra is asked). Taps and scrolling inside, the frame, and a text selection dragged out do not close it. The bulk-scan camera keeps ✕ / Esc only, so a stray tap can't end a capture. src/modal-dismiss.mjs; tests in tests/modal-dismiss.test.mjs.",
-   "details": [
-    "Nick (2026-12-12): equip a stash item directly on a character, and pick another stash item of the same type to compare or equip. Stash rows and item details have an Equip button that lists every character who can wear the item with class, level, Paragon, season, build, the slot it would take, what it replaces and the build score; tapping Equip equips it (replaced item goes to the stash, Undo in the toast). The Armory slot inspector and the Compare screen list other stash items of the same type (other Boots for Boots; any ring or Charm) with fit scores, each with Compare and Equip. sameItemType, sameTypeItems, equipTargets in src/equip-plan.mjs; tests in tests/equip-plan.test.mjs."
    ]
   }
  ]
