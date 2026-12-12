@@ -23,6 +23,7 @@ import {assignEquipSlots,isEquippedOn,sameTypeItems,equipTargets} from './src/eq
 import {uniqueCharmRoutes,setCharmRerolls} from './src/charm-cube.mjs';
 import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES,setAspectStatus,TAL_HORADRIC_RULES,talSetHoradricRule,talGetHoradricRule,talIdentityText,talLabel,talAssignCopyNumbers,talSameName,talIsTalismanSlot,talCharmPlan,talScanAdvice,talPlanSlots,talSameNameWorn,talCharmValue,talSetOf} from './src/talisman.mjs';
 import {limitRings} from './src/ring-pair.mjs';
+import {limitSetCount,setCountSuggestions,setCountOf} from './src/set-count.mjs';
 import {weaponHands,limitHands,handsSummary,HAND_CHOICES,HAND_SLOT_ART} from './src/weapon-hands.mjs';
 import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
 import {compareVersions,updateInfo} from './src/updates.mjs';
@@ -184,7 +185,7 @@ function learnAspect(item,{at=new Date().toISOString(),realm=codexRealm(char())}
   const r=recordAspectSalvage(state.codex,{name,item,icon:item.power?.codexIcon||null,characterId:char()?.id||null,at,realm,characters:state.characters});
   return r.learned?{name,status:r.status}:null;
 }
-function build(c=char()){const b=effectiveBuild(savedBuild(c));return b&&c?limitRings(limitHands(limitTalisman(b,talLimits(c)),c,state.items,itemCatalog),c,state.items):b}
+function build(c=char()){const b=effectiveBuild(savedBuild(c));return b&&c?limitRings(limitSetCount(limitHands(limitTalisman(b,talLimits(c)),c,state.items,itemCatalog),c,state.items,itemCatalog,{characters:state.characters}),c,state.items):b}
 function poolLabel(record){return record?.realm==='eternal'?'Eternal':record?.realm==='seasonal'?'Seasonal · Season '+(record.season||'unassigned'):'Character type unassigned'}
 function selectedStash(){
   const key=stashPool||stashKey(char())||'eternal';
@@ -550,12 +551,19 @@ function setTiersHtml(p){
   if(!sets.length)return '';
   return '<details class="settiers"><summary>Set bonuses ('+sets.length+')</summary>'+sets.map(x=>'<div class="settier"><strong>'+esc(x.set.name)+'</strong> <small>'+x.count+' in this plan · '+(p.owned?.[x.set.key]||0)+' owned'+(x.set.unverified?' · effect text unverified':'')+'</small><ul>'+x.tiers.map(t=>'<li class="'+(t.active?'on':'off')+'"><b>'+t.need+'</b> '+esc(t.text||'')+'</li>').join('')+'</ul></div>').join('')+'</details>';
 }
+// ----- Set-count jewelry (0.67.0, src/set-count.mjs): a ring or amulet with "+1 Set count to <set>" is a free set point
+function setCountJewelryHtml(c,b){
+  if(!c||!b||!itemCatalog?.sets)return '';
+  const list=setCountSuggestions({character:c,build:b,items:state.items,catalog:itemCatalog,characters:state.characters,owned:ownedCandidates(c,state.characters,state.items).filter(x=>x.from.kind!=='worn').map(x=>x.item)}).slice(0,3);
+  if(!list.length)return '';
+  return '<div class="setcountjewelry"><div class="eyebrow">SET COUNT JEWELRY</div><ul class="planlist">'+list.map(x=>'<li>Wear '+esc(tname(x.item))+(x.replaces?' instead of '+esc(tname(x.replaces)):' in the empty '+esc(x.slot))+': +'+x.perk.bonus+' Set count to '+esc(x.perk.setName)+' is worth +'+x.perk.gain+' points in your Charm plan (+'+x.perk.points+' on its build score).</li>').join('')+'</ul></div>';
+}
 function charmPlanHtml(c,b,{compact=false}={}){
   const p=charmPlan(c,b);if(!p||(!p.plan.length&&!p.current.length))return '';
   const head=p.changed?'A better Charm combination is in your stash':'Your Charms are the best combination you own';
   const steps=compact?p.steps.slice(0,3):p.steps;
   return '<section class="charmplan'+(p.changed?' better':'')+'"><div class="eyebrow">BEST CHARMS RIGHT NOW</div><strong class="cphead">'+esc(head)+'</strong><small class="cpsub">'+(p.changed?'+'+p.gain+' points · ':'')+esc(charmPlanSummary(p))+'</small>'+setChipsHtml(p)
-    +'<ol class="planlist">'+steps.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol>'+(compact&&p.steps.length>3?'<p class="muted small">'+(p.steps.length-3)+' more in the Talisman tab.</p>':'')
+    +'<ol class="planlist">'+steps.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol>'+setCountJewelryHtml(c,b)+(compact&&p.steps.length>3?'<p class="muted small">'+(p.steps.length-3)+' more in the Talisman tab.</p>':'')
     +(p.changed?'<div class="toolbar">'+button('Equip these Charms','apply-charm-plan',c.id,'primary')+'</div>':'')
     +(compact?'':setTiersHtml(p)+'<p class="muted small">Set tiers from the game data ('+esc(itemCatalog.gameDataVersion||'')+'). Points only compare Charm choices; they aren’t damage. Two Charms with the same name are never picked together.</p>')+'</section>';
 }
@@ -2490,7 +2498,7 @@ function scanGrade(){
   const matches=rescan?[{item:rescan,...upgradeConfidence(rescan,it),changes:describeItemChanges(rescan,it)}]:findUpgradeMatches(it,state.items,{scope});
   const strongMatch=Boolean(rescan)||matches[0]?.confidence>=MATCH_STRONG;
   const matchHtml=matches.length?upgradeMatchHtml(matches,{rescan,strong:strongMatch}):'';
-  const compRows=(g?.components||[]).map(k=>{const o=gc?.components?.find(x=>x.key===k.key);return '<tr><td>'+esc(k.label)+'</td><td>'+k.points+' / '+k.max+'<small>'+esc(k.detail)+'</small></td><td>'+(o?o.points+' / '+o.max+'<small>'+esc(o.detail)+'</small>':'—')+'</td></tr>'}).join('');
+  const compRows=(g?.components||[]).map(k=>{const o=gc?.components?.find(x=>x.key===k.key);return '<tr><td>'+esc(k.label)+'</td><td>'+(k.max?k.points+' / '+k.max:'+'+k.points)+'<small>'+esc(k.detail)+'</small></td><td>'+(o?(o.max?o.points+' / '+o.max:'+'+o.points)+'<small>'+esc(o.detail)+'</small>':'—')+'</td></tr>'}).join('');
   const affixRows=(target?.affixes||[]).map(t=>{
     const n=g?.affixRows?.find(r=>r.target===t),o=gc?.affixRows?.find(r=>r.target===t);
     const cell=r=>r?.item?esc(r.item.name)+' '+esc(r.item.value??'?')+esc(r.item.unit&&r.item.unit!=='flat'?r.item.unit:'')+(r.quality?'<small>'+esc(r.quality.basis)+'</small>':''):r?.substitute?'<small>alternative '+esc(r.substitute.name)+'</small>':'<span class="a0">missing</span>';
@@ -2899,7 +2907,7 @@ function bulkTriage(){
   const items=confirmed.map(e=>({...structuredClone(e.scan.item),id:'bulk:'+e.id,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null}));
   const ctx={codex:merge?codexInRealm(state.codex||[],'eternal',state.characters):codexOf(c),craftingRules:state.craftingRules||[]};
   const builds=state.builds.filter(b=>!b.archived),characters=state.characters.filter(x=>!x.archived);
-  const rated=triageItems({items,character:c,builds,characters,stashItems:merge?mergeStashItems(merge):sharedStashItems(state.items,scope),allItems:state.items,ctx,slotNames});
+  const rated=triageItems({items,character:c,builds,characters,catalog:itemCatalog,stashItems:merge?mergeStashItems(merge):sharedStashItems(state.items,scope),allItems:state.items,ctx,slotNames});
   // Merge: a scan of an item already recorded in the season's stash (or withdrawal storage) moves or
   // salvages that record instead of adding a second one
   const uc=char(),upCtx={codex:codexOf(uc),craftingRules:state.craftingRules||[]};

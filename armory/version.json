@@ -1,8 +1,19 @@
 {
- "version": "0.66.0",
+ "version": "0.67.0",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): Charms and Seals can't be enchanted or upgraded in place, so the enchant options and the \"potential\" number don't belong on them.",
+ "summary": "Nick (2026-12-12): some rings and amulets carry a Horadric line \"+1 Set count to <Talisman set>\". That is a free set point (fill the build's set with four Charms and the ring makes five, or free a slot for a Charm of another set), but the app didn't treat it as a perk, so a ring tuned for the build's set graded like any ring.",
  "entries": [
+  {
+   "version": "0.67.0",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): some rings and amulets carry a Horadric line \"+1 Set count to <Talisman set>\". That is a free set point (fill the build's set with four Charms and the ring makes five, or free a slot for a Charm of another set), but the app didn't treat it as a perk, so a ring tuned for the build's set graded like any ring.",
+   "details": [
+    "Reading I took: a \"+N Set count to <set>\" item counts as N pieces of that set while worn (the game data and the season rules already say Horadric jewelry counts as a piece). It is worth what the best Charm combination gains from it, measured with the existing Charm plan points and added to the item's build score as up to 20 points, the same now and as potential (a line the game gives can't be crafted). The base is the other set-count jewelry you wear: an amulet replaces the worn amulet, a ring that isn't worn replaces a ring, a worn item is measured without itself.",
+    "Where it counts: the Gear and Talisman cards, inspector, stash rows, compare, Upgrades and upgrade check (so a stash ring tuned for your set shows as an Upgrade over an otherwise equal worn ring), bulk-scan results, and the character build fit. The score breakdown has a \"Set count +N (set)\" row. Items without the line are scored as before.",
+    "The Charm plan reads the line from the item (value N, or \"+N Set count to\" in its text), counts it for the worn jewelry, and says \"Keep <ring>: +1 Set count to <set>, so it counts as 1 <set> Charm\". The line no longer also earns the Horadric \"switches on\" points. The Talisman tab has a \"Set count jewelry\" list of unworn rings and amulets in the stash that would raise the plan, with the piece each would replace.",
+    "src/set-count.mjs (setCountOf, setCountPerk, limitSetCount, setCountSuggestions); gradeItem reads target.setCountPerk; tests in tests/set-count.test.mjs."
+   ]
+  },
   {
    "version": "0.66.0",
    "date": "2026-12-12",
@@ -69,16 +80,6 @@
    "details": [
     "Gap fixed: the General value potential ignored the one-enchanted-affix rule and always assumed the weakest affix could be enchanted. An item that already has an enchanted affix (scanned or ticked done) now re-rolls that affix, at the roll it has now, so a low recorded enchant lifts the potential and an item can't count a second enchant.",
     "generalValue in src/stash-triage.mjs; tests in tests/potential-hold.test.mjs."
-   ]
-  },
-  {
-   "version": "0.60.0",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): an item I'm upgrading (not equipped) stopped being recommended after I ticked a step and recorded a lower roll (goal 1000 life, rolled 750, out of materials). Potential now stays at the goal until the goal is reached.",
-   "details": [
-    "Cause: an enchanted affix typed without a range had no roll percentage, so the plan dropped its \"enchant again\" step and the item's potential fell to what it scored now. An imprinted aspect that rolled low likewise had no step to raise it.",
-    "Fix: the enchant step stays (judged by value against the goal when there is no range), and a low imprinted aspect gets a re-imprint step; both count at their best roll in the potential. A Horadric reroll result is not held up (it can't be rerolled for free), so it lowers potential as before.",
-    "improvementPlan in src/item-grade.mjs; tests in tests/potential-hold.test.mjs."
    ]
   }
  ]

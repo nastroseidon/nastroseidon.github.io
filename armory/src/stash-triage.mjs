@@ -11,6 +11,7 @@ import {gradeItem,improvementPlan,affixQuality,affixKey,aspectMatch,upgradeCheck
 import {effectiveBuild} from './core.mjs';
 import {talismanLimits,limitTalisman} from './talisman.mjs';
 import {limitRings} from './ring-pair.mjs';
+import {limitSetCount} from './set-count.mjs';
 import {weaponHands,limitOffhand} from './weapon-hands.mjs';
 import {outclassInfo} from './stash-tidy.mjs';
 
@@ -211,7 +212,9 @@ export function buildFits(item,builds=[],ctx={}){
     for(const st of buildStages(b)){
       // ctx.talismanLimits: hold the stage to the character's Seal (a locked Unique Charm isn't a fit yet)
       // ctx.weaponHands: no offhand under a two-handed weapon
-      const eff=(e=>ctx.weaponHands?limitOffhand(e,ctx.weaponHands):e)(ctx.talismanLimits?limitTalisman(st.eff,ctx.talismanLimits):st.eff);
+      const held=(e=>ctx.weaponHands?limitOffhand(e,ctx.weaponHands):e)(ctx.talismanLimits?limitTalisman(st.eff,ctx.talismanLimits):st.eff);
+      // ctx.setCount: set-count rings and amulets are worth what their +N adds to the Charm plan (src/set-count.mjs)
+      const eff=ctx.setCount?limitSetCount(held,ctx.setCount.character,ctx.setCount.items,ctx.setCount.catalog,{characters:ctx.setCount.characters}):held;
       for(const slot of slotsFor(item.slot)){
         const t=triTarget(eff,slot);if(!t)continue;
         const g=gradeItem(item,t);if(g?.score==null)continue;
@@ -256,7 +259,7 @@ const goodFit=f=>!f.redundant&&fitsWell(f);
  *            strongStats, aspect:{name,codex:'missing'|'better'|'have',roll}|null,
  *            equipped:{slot,name,score,delta}|null, upgrade (item-grade upgradeCheck)|null, reasons[]}] in the input order
  */
-export function triageItems({items=[],character=null,builds=[],stashItems=[],allItems=[],ctx={},codex=null,slotNames={}}={}){
+export function triageItems({items=[],character=null,builds=[],stashItems=[],allItems=[],ctx={},codex=null,slotNames={},catalog=null,characters=[]}={}){
   const thisBuildId=character?.activeBuildId||null;
   const talLimitsFor=character?talismanLimits(character,allItems):null,charmCap=talLimitsFor?talLimitsFor.charms:CHARMS.length;
   const active=thisBuildId?builds.find(b=>b.id===thisBuildId)||null:null;
@@ -264,7 +267,7 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
   const handsFor=character?weaponHands(character,allItems,active?effectiveBuild(active):null):null;
   const codexList=codex||ctx.codex||[];
   const fitCache=new Map();
-  const fitOf=it=>{const k=it.id||it;if(!fitCache.has(k))fitCache.set(k,buildFits(it,mine,character?{...ctx,talismanLimits:talLimitsFor,weaponHands:handsFor}:ctx)[0]||null);return fitCache.get(k)};
+  const fitOf=it=>{const k=it.id||it;if(!fitCache.has(k))fitCache.set(k,buildFits(it,mine,character?{...ctx,talismanLimits:talLimitsFor,weaponHands:handsFor,setCount:catalog?{character,items:allItems,catalog,characters}:null}:ctx)[0]||null);return fitCache.get(k)};
   const batchIds=new Set(items.map(i=>i.id).filter(Boolean));
   // What this character wears, plus what is kept in the stash, compete with the batch for this build
   const worn=Object.values(character?.equipment||{}).map(id=>allItems.find(i=>i.id===id)).filter(Boolean);
@@ -285,7 +288,7 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
     }
     f.better=better;f.redundant=better>=keepCount(f.family,charmCap);
   }
-  const activeEff=active?(character?limitRings(limitOffhand(limitTalisman(effectiveBuild(active),talLimitsFor),handsFor),character,allItems):effectiveBuild(active)):null;
+  const activeEff=active?(character?limitRings(limitSetCount(limitOffhand(limitTalisman(effectiveBuild(active),talLimitsFor),handsFor),character,allItems,catalog,{characters}),character,allItems):effectiveBuild(active)):null;
   return rated.map(({item,fit:thisBuild,general})=>{
     // Upgrade over what the character wears right now, on potential for the active build
     const upgrade=activeEff&&character?upgradeCheck({item,character,build:activeEff,items:allItems,ctx,slotNames}):null;
