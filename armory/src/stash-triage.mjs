@@ -228,6 +228,52 @@ export function buildFits(item,builds=[],ctx={}){
   return out;
 }
 
+// ---------------------------------------------------------------- later progression stages
+// 0.73.0 (Nick, 2026-12-12): a build's variants are its progression (Midgame, Endgame, Pushing, in order). The
+// stage a character is on is build.activeVariantId; every stage after it is a "later stage". Moving up needs
+// several items collected and upgraded first (skills, paragon and gear all change), so an item that fits a later
+// stage is never scrap, and it is shown with a gold banner naming the stage.
+/** The stages after the build's active one, in order (a build without variants has none). */
+export function laterStages(build){
+  const st=buildStages(build);if(st.length<2)return [];
+  const at=st.findIndex(s=>s.variantId===build.activeVariantId);
+  return st.slice(at<0?1:at+1);
+}
+const sfSlots=family=>family==='ring'?2:1;
+/**
+ * Which later progression stages each item fits. An item fits a stage when it is a usable item there (the same
+ * "good fit" rule as triage: 60+ now, or 40+ now and 75+ with crafting). `better` marks an item whose potential
+ * beats what the characters on that build wear and every other item in the stash for that slot (two for rings).
+ * @param items       the items to look up (stash rows or a scan batch)
+ * @param stashItems  the stash they compete with (default: `items`)
+ * @returns Map(item object -> [{buildId,buildName,variantId,variantName,slot,score,potential,better}])
+ */
+export function futureStageFits({items=[],builds=[],characters=[],allItems=[],stashItems=null,ctx={}}={}){
+  const out=new Map(),byId=new Map((allItems||[]).map(i=>[i.id,i]));
+  const pool0=stashItems||items,mineSet=new Set(items);
+  for(const b of builds||[]){
+    if(b.archived)continue;
+    const later=laterStages(b);if(!later.length)continue;
+    const worn=[...new Set((characters||[]).filter(c=>c.activeBuildId===b.id).flatMap(c=>Object.values(c.equipment||{})))].map(id=>byId.get(id)).filter(Boolean);
+    const field=[...new Map([...pool0,...worn].filter(i=>!mineSet.has(i)).map(i=>[i,i])).keys()];   // what they compete with
+    for(const st of later){
+      const one={...b,variants:b.variants.filter(v=>v.id===st.variantId),activeVariantId:st.variantId};
+      const cache=new Map(),fitOf=i=>{if(!cache.has(i))cache.set(i,buildFits(i,[one],ctx)[0]||null);return cache.get(i)};
+      const rank=[...field,...items].map((i,n)=>({i,n,f:fitOf(i)})).filter(x=>x.f);
+      items.forEach(item=>{
+        const f=fitOf(item);if(!f||!fitsWell(f))return;
+        const me=rank.find(x=>x.i===item);
+        const ahead=rank.filter(o=>o.i!==item&&(o.f.family===f.family)&&(o.f.potential>f.potential||o.f.potential===f.potential&&(o.f.score>f.score||o.f.score===f.score&&o.n<me.n))).length;
+        if(!out.has(item))out.set(item,[]);
+        out.get(item).push({buildId:b.id,buildName:b.name,variantId:st.variantId,variantName:st.variantName,slot:f.slot,score:f.score,potential:f.potential,better:ahead<sfSlots(f.family)});
+      });
+    }
+  }
+  return out;
+}
+/** "Endgame · Pushing": the stage names of a futureStageFits entry, in the order found, without repeats. */
+export const futureStageNames=list=>[...new Set((list||[]).map(f=>f.variantName).filter(Boolean))];
+
 // ---------------------------------------------------------------- triage
 export const GOOD_AT=60;          // a current score this high is a usable item for that build
 export const POTENTIAL_AT=75;     // …or crafting can take it this high (from at least WORTH_SWAP_AT now)
@@ -241,7 +287,7 @@ export const BATCH_SIZE=10;
 
 const value=f=>Math.max(f.score??0,f.potential??0);
 // Good on its own merits (before counting better copies): usable now, or close enough that crafting gets it there
-const fitsWell=f=>f.score>=GOOD_AT||f.score>=WORTH_SWAP_AT&&f.potential>=POTENTIAL_AT;
+export const fitsWell=f=>f.score>=GOOD_AT||f.score>=WORTH_SWAP_AT&&f.potential>=POTENTIAL_AT;
 const goodFit=f=>!f.redundant&&fitsWell(f);
 
 /**
@@ -274,6 +320,8 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
   const competitors=[...new Map([...stashItems,...worn].filter(i=>!batchIds.has(i.id)).map(i=>[i.id,i])).values()];
   const genCache=new Map(),generalOf=i=>{if(!genCache.has(i))genCache.set(i,generalValue(i));return genCache.get(i)},outCache=new Map();
   const rated=items.map(item=>({item,fit:fitOf(item),general:generalOf(item)}));
+  // Later progression stages (Nick, 2026-12-12): such an item is never salvage
+  const futureMap=futureStageFits({items,builds,characters,allItems,stashItems:[...stashItems.filter(i=>!batchIds.has(i.id)),...competitors.filter(i=>!batchIds.has(i.id))],ctx});
   // Redundant for this build: enough better items of the same kind already kept or worn (or earlier in the batch)
   for(const r of rated){
     const f=r.fit;if(!f)continue;
@@ -310,12 +358,13 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
     if(!generalHigh&&thisBuild?.redundant&&fitsWell(thisBuild))reasons.push(thisBuild.better+' better '+familyLabel(thisBuild.family)+' already kept or worn for this build');
     // 0.54.0 (Nick, 2026-12-10): good general gear is only worth keeping if the stash doesn't already hold
     // enough better items of that kind. Mythics and anything good for this build stay.
+    const future=futureMap.get(item)||[];
     let outclassed=null;
-    if(generalHigh&&!mythic&&!thisGood){
+    if(generalHigh&&!mythic&&!thisGood&&!future.length){
       const pool=[...stashItems.filter(i=>!batchIds.has(i.id)),...rated.map(r=>r.item).filter(i=>i!==item)];
       outclassed=outclassInfo(item,pool,{valueOf:i=>{const g=i===item?general:generalOf(i);return {score:g.score,potential:g.potential}},cache:outCache});
     }
-    const tier=outclassed?'salvage':generalHigh?'any':thisGood?'build':'salvage';
+    const tier=outclassed?'salvage':generalHigh?'any':thisGood||future.length?'build':'salvage';
     if(outclassed){const top=outclassed.better[0],tg=generalOf(top);reasons.length=0;reasons.push('Already covered: '+outclassed.better.length+' better '+(outclassed.family==='unique'?'cop'+(outclassed.better.length===1?'y':'ies')+' of '+item.name:familyLabel(outclassed.family))+' in your stash'+(outclassed.family==='unique'?'':' (best: '+top.name+', general '+tg.score+' vs '+general.score+')'))}
     // The legendary aspect: worth extracting when the Codex doesn't have it, or has a lower roll
     let aspect=null;
@@ -332,7 +381,10 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
     if(tier==='salvage'&&!outclassed&&!(thisBuild?.redundant&&fitsWell(thisBuild)))reasons.push('Not strong enough to keep: general value '+general.score+(general.potential>general.score?' → '+general.potential+' after crafting':'')+(standouts.length?', one strong stat':', no strong stats'));
     // The headline scores: this build when it is kept for this build, else the general value
     const head=!generalHigh&&thisGood?thisBuild:null;
-    return {item,tier,suggestion:tier==='salvage'?'salvage':'keep',current:head?head.score:general.score,potential:head?head.potential:general.potential,basis:head?'this build':'general value',thisBuild,general,strongStats,aspect,equipped,upgrade,reasons};
+    // Better potential than what is worn or already kept for this build's slot (rings: top two). Charms are the Charm plan's.
+    const betterNow=Boolean(thisBuild&&thisBuild.family!=='charm'&&fitsWell(thisBuild)&&thisBuild.better<sfSlots(thisBuild.family));
+    const futureBetter=future.some(f=>f.better);
+    return {item,tier,suggestion:tier==='salvage'?'salvage':'keep',current:head?head.score:general.score,potential:head?head.potential:general.potential,basis:head?'this build':'general value',thisBuild,general,strongStats,aspect,equipped,upgrade,reasons,future,betterNow,futureBetter,highlight:betterNow||futureBetter};
   });
 }
 const familyLabel=f=>f==='ring'?'rings':f==='charm'?'charms':({helm:'helms',chest:'chest armors',gloves:'gloves',pants:'pants',boots:'boots',amulet:'amulets',weapon:'weapons',offhand:'off-hands'}[f]||f+' items');
