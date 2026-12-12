@@ -18,7 +18,7 @@ import {kcActive,kcSlotKept,kcFilterUpgrades,kcRecord,kcAdd,kcRemove} from './sr
 import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDecision,retryRead,RECOVERY_KEY,WRITE_ATTEMPTS} from './src/storage-guard.mjs';
 import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,generalValue,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
 import {recordCraft,undoLastCraft,uncheckCraft,markEnchanted,mergeEditedAffixes,manualConflicts,keepManualEntries,enchantedAffix,enchantable,craftLogLines,craftValueText,CRAFT_KINDS,MAX_TEMPERS} from './src/crafting-log.mjs';
-import {findUpgradeMatches,isSameItem,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
+import {findUpgradeMatches,isSameItem,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG,noteFormerName,formerNameList} from './src/item-match.mjs';
 import {assignEquipSlots,isEquippedOn,sameTypeItems,equipTargets} from './src/equip-plan.mjs';
 import {uniqueCharmRoutes,setCharmRerolls,charmRerollAdvice} from './src/charm-cube.mjs';
 import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES,setAspectStatus,TAL_HORADRIC_RULES,talSetHoradricRule,talGetHoradricRule,talIdentityText,talLabel,talAssignCopyNumbers,talSameName,talIsTalismanSlot,talCharmPlan,talScanAdvice,talPlanSlots,talSameNameWorn,talCharmValue,talSetOf} from './src/talisman.mjs';
@@ -41,6 +41,7 @@ const ON_SERVER=EDITION==='server',ON_WEB=EDITION==='web';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Charms and Seals: "Fervor of Survival #2" plus its base affixes, so copies with the same name can be told apart (0.40.0)
 const tname=i=>i?talLabel(i,state?.items||[]):'';
+const formerHtml=i=>{const f=formerNameList(i);return f.length?'<small class="formername">Formerly '+esc(f.slice(0,2).join(', '))+(f.length>2?' +'+(f.length-2)+' more':'')+'</small>':''};
 const tid=(i,cls='itemid')=>{const t=talIdentityText(i);return t?'<small class="'+cls+'">'+esc(t)+'</small>':''};
 const tfull=i=>{const t=talIdentityText(i);return tname(i)+(t?' ('+t+')':'')};
 const fmt=value=>value===null||value===undefined||value===''?'Not captured':typeof value==='number'?value.toLocaleString():String(value);
@@ -924,7 +925,7 @@ function favButton(i,where=''){const on=isFavorite(i);return '<button type="butt
 function toggleFavorite(id){const it=state.items.find(x=>x.id===id);if(!it)return;if(it.favorite)delete it.favorite;else it.favorite=true;save();render()}
 function stashRowHtml(i,uses){
   const tab=Number(i.stashTab)||null,tri=i.triage?.tier;
-  const info='<div><strong title="'+esc(tname(i))+'">'+esc(tname(i))+'</strong>'+tid(i)+'<small>'+esc(/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(tab?'Tab '+tab:'No tab')+(generalOf(i)!=null?' · General '+generalOf(i):'')+'</small>'+(tri?'<span class="rowtier tier-'+tri+'" title="'+esc(TIER_TAG[tri]+' · '+triageScoreText(i.triage))+'">'+esc(TIER_TAG[tri])+' · '+triageScoreText(i.triage)+'</span>':'')+bestUseHtml(uses.get(i.id))+tileStatsHtml(i,uses.get(i.id))+'</div>';
+  const info='<div><strong title="'+esc(tname(i))+'">'+esc(tname(i))+'</strong>'+tid(i)+formerHtml(i)+'<small>'+esc(/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(tab?'Tab '+tab:'No tab')+(generalOf(i)!=null?' · General '+generalOf(i):'')+'</small>'+(tri?'<span class="rowtier tier-'+tri+'" title="'+esc(TIER_TAG[tri]+' · '+triageScoreText(i.triage))+'">'+esc(TIER_TAG[tri])+' · '+triageScoreText(i.triage)+'</span>':'')+bestUseHtml(uses.get(i.id))+tileStatsHtml(i,uses.get(i.id))+'</div>';
   if(stashSelect)return '<label class="row selrow'+(stashSelect.has(i.id)?' on':'')+'"><input type="checkbox" data-stash-pick="'+esc(i.id)+'"'+(stashSelect.has(i.id)?' checked':'')+' aria-label="Select '+esc(tname(i))+'">'+info+'</label>';
   return '<div class="row'+(tri?' rowtier-'+tri:'')+'"><button type="button" class="rowopen" data-action="item-detail" data-id="'+esc(i.id)+'" aria-label="Open '+esc(tname(i))+'" title="Open item details"></button>'+info.replace('<div>','<div class="rowinfo">')+favButton(i,'corner')+'<div class="rowactions">'+button('Equip','equip-pick',i.id,'primary')+button('Compare','compare-item',i.id,'secondary')+flameButton(i.id,{name:i.name})+'</div></div>';
 }
@@ -1036,7 +1037,7 @@ function capacityHtml(items){
 }
 function stashSearchText(item,uses){
   const use=uses.get(item.id),tri=item.triage||{};
-  return [item.id,tname(item),item.slot,slotNames[item.slot],item.rarity,item.itemPower,item.power?.name,item.power?.value,
+  return [item.id,tname(item),...formerNameList(item),item.slot,slotNames[item.slot],item.rarity,item.itemPower,item.power?.name,item.power?.value,
     ...(item.affixes||[]).flatMap(a=>[a.name,a.value,a.unit]),tri.tier,TIER_TAG[tri.tier],tri.score,tri.current,tri.potential,
     generalOf(item),use?.character?.name,use?.slot,slotNames[use?.slot],use?.score,use?.potential]
     .filter(value=>value!==null&&value!==undefined&&value!=='').join(' ').toLocaleLowerCase();
@@ -1334,7 +1335,8 @@ function craftRecordDialog(itemId,index){
   }else if(kind==='imprint'){
     const codex=codexOf(c).map(a=>a.name);
     body='<label class="field"><span class="fieldlabel">Aspect you imprinted</span><input name="aspect" list="craftAspects" value="'+esc(st.aspect||'')+'" autocomplete="off" required></label>'+craftDatalist('craftAspects',[...new Set([st.aspect,...codex].filter(Boolean))])
-      +'<div class="craftnums">'+craftNum('aspValue','Value you got','',st.ideal!=null?'ideal '+st.ideal:'')+craftNum('aspMin','Range min','','low')+craftNum('aspMax','Range max','','high')+'</div>';
+      +'<div class="craftnums">'+craftNum('aspValue','Value you got','',st.ideal!=null?'ideal '+st.ideal:'')+craftNum('aspMin','Range min','','low')+craftNum('aspMax','Range max','','high')+'</div>'
+      +'<label class="field"><span class="fieldlabel">Item name in game now</span><input name="newName" value="'+esc(item.name||'')+'" autocomplete="off"></label><p class="muted small">A new Aspect renames the item in game. Type the name it shows now so the stash matches; the old name stays on the item as “Formerly”.</p>';
   }else if(kind==='masterwork'){
     const rank=item.crafted?.masterwork?.rank??item.masterwork??'';
     body='<label class="field"><span class="fieldlabel">Masterwork rank now</span><select name="rank">'+Array.from({length:13},(_,n)=>'<option'+(String(n)===String(rank===''?12:rank)?' selected':'')+'>'+n+'</option>').join('')+'</select></label>'
@@ -1351,7 +1353,7 @@ function craftRecordDialog(itemId,index){
     const entry={kind,stepKey:kind+':'+(st.to||st.aspect||''),label:st.action};
     if(kind==='enchant'){entry.from=e?e.i:Number(f.get('from'));entry.to={name:f.get('toName'),value:f.get('toValue'),min:f.get('toMin'),max:f.get('toMax'),unit:unitFor(f.get('toName'),item)}}
     else if(kind==='temper'){entry.to={name:f.get('toName'),value:f.get('toValue'),min:f.get('toMin'),max:f.get('toMax'),unit:unitFor(f.get('toName'),item)};entry.replace=f.get('replace')??''}
-    else if(kind==='imprint'){entry.aspect={name:f.get('aspect'),value:f.get('aspValue'),min:f.get('aspMin'),max:f.get('aspMax')}}
+    else if(kind==='imprint'){entry.aspect={name:f.get('aspect'),value:f.get('aspValue'),min:f.get('aspMin'),max:f.get('aspMax')};entry.newName=f.get('newName')}
     else if(kind==='masterwork')entry.rank=f.get('rank');
     if(kind!=='enchant'&&kind!=='temper'&&kind!=='imprint'&&kind!=='socket')entry.affixes=f.getAll('idx').map(i=>({index:Number(i),value:f.get('val'+i),min:f.get('min'+i),max:f.get('max'+i)}));
     try{
@@ -1389,7 +1391,7 @@ function itemDetail(id,slot){
   const plan=fit?.score!=null?improvementPlan(item,target,fit,planCtx(c)):null;
   const wornBy=item?state.characters.find(x=>Object.values(x.equipment||{}).includes(item.id)):null;
   const where=!item?'Not recorded':wornBy?'Equipped on '+wornBy.name:item.location==='stash'?'In the '+poolLabel(item)+' stash':item.location==='withdrawal'?'Season withdrawal':item.location||'Saved';
-  const ctxLine=(item?.rarity?'<span class="rar">'+esc(item.rarity)+'</span> · ':'')+esc(where)+(talIdentityText(item)?' · '+esc(talIdentityText(item)):'')+(b?' · '+esc(b.name)+(b.stage?' / '+esc(b.stage):''):'');
+  const ctxLine=(item?.rarity?'<span class="rar">'+esc(item.rarity)+'</span> · ':'')+esc(where)+(talIdentityText(item)?' · '+esc(talIdentityText(item)):'')+(formerNameList(item).length?' · Formerly '+esc(formerNameList(item).join(', ')):'')+(b?' · '+esc(b.name)+(b.stage?' / '+esc(b.stage):''):'');
   const actions=(item?.location==='withdrawal'?button('Review / Transfer','review-withdrawal',item.id,'primary'):'')
     +(item?favButton(item)+(item.location==='stash'?button('Equip','equip-pick',item.id,'primary'):'')+button('Compare','compare-item',item.id,'secondary')+'<button type="button" class="oxbtn" data-action="rescan-item" data-id="'+esc(item.id)+'">Re-scan item</button>'+flameButton(item.id,{name:item.name}):'');
   // Crafting plan
@@ -1666,7 +1668,7 @@ function itemEditor(id){
     const fields=new FormData(form),before=structuredClone(item),draft=readAffixDraft();
     const numbers=raw=>String(raw??'').trim()===''?null:Number(String(raw).trim().replace(/,/g,''));
     const lines=draft.map(affix=>({...affix,name:affix.name.trim(),value:numbers(affix.value),min:numbers(affix.min),max:numbers(affix.max)})).filter(affix=>affix.name);
-    item.name=name.value.trim();item.seasonalOnly=fields.has('seasonalOnly');if(item.seasonalOnly)item.transferEligibility='blocked';
+    item.name=name.value.trim();noteFormerName(item,before.name,new Date().toISOString());item.seasonalOnly=fields.has('seasonalOnly');if(item.seasonalOnly)item.transferEligibility='blocked';
     if(item.location!=='equipped'){item.realm=String(fields.get('realm'))||null;item.season=item.realm==='eternal'?null:String(fields.get('season')).trim()||null}
     if(item.slot==='seal'){const n=numbers(String(fields.get('slotsUnlocked')??''));if(n==null)delete item.slotsUnlocked;else item.slotsUnlocked=n}
     item.itemPower=numbers(String(fields.get('itemPower')??''));item.power={...(item.power||{}),name:String(fields.get('powerName')||''),value:numbers(String(fields.get('powerValue')??'')),min:numbers(String(fields.get('powerMin')??'')),max:numbers(String(fields.get('powerMax')??''))};

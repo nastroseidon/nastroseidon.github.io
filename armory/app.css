@@ -1296,3 +1296,4 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .sametype .rowactions,.equipchoice .rowactions{flex-wrap:wrap;gap:6px}
 .equipchoice .rowinfo small{display:block}
 .equipchoice button[disabled]{opacity:.45}
+.formername,.row small.formername{display:block;color:var(--muted);font-style:italic;font-size:.72rem;text-transform:none;letter-spacing:0;overflow-wrap:anywhere}
