@@ -2,11 +2,10 @@
 //   Craft Unique Charm: an Ancestral Unique item (item power 900) is converted into a Unique Charm; the charm's power is
 //     that item's Unique power. It is not a Codex aspect you pick.
 //   Reroll Charm Set: a Set Charm becomes a different Charm of the same set (Ancestral stays Ancestral).
-//   Horadric Reroll: rerolls which base affixes a Charm has. Affix Value Reroll: rerolls the values of the base affixes.
+//   (0.66.0: Charms and Seals have no enchant or reroll; only 3 to 1 transmutation and Horadric-item fodder, see item-grade talismanPlan.)
 // Costs come from the season's crafting.cube (src/season-rules.mjs; Maxroll Horadric Cube page, checked 2026-12-11).
 // Pure functions (browser + Node). Top-level names start with cc/CC because the portable edition concatenates modules.
-import {gradeItem,isNamedItem,rerollOdds,REROLL_WORTH} from './item-grade.mjs';
-import {talCharmTargets} from './talisman.mjs';
+import {isNamedItem} from './item-grade.mjs';
 
 const ccRecipe=(season,key)=>(season?.crafting?.cube||[]).find(r=>r.key===key)||null;
 const ccCharmItem=i=>Boolean(i)&&/^charms?\d*$/i.test(String(i.slot||''));
@@ -80,32 +79,4 @@ export function setCharmRerolls({plan,owned=[],catalog=null,season=null}={}){
       needs:plan.next?.find(n=>n.set.key===set.key)||null});
   }
   return out;
-}
-
-/**
- * Cube options for one Charm the build wears: reroll the values when they're low (Affix Value Reroll, with the odds),
- * or reroll which affixes it has when none of them are wanted (Horadric Reroll). Set bonuses and Unique powers
- * never change, so only the base affixes are in play.
- * @returns {item, options:[{key,name,cost,text,odds?}]} or null
- */
-export function charmRerollAdvice(item,build,season=null){
-  if(!ccCharmItem(item)||!build)return null;
-  const targets=talCharmTargets(build);
-  let best=null;
-  for(const t of targets){const g=gradeItem({...item,slot:'charm1'},t);if(g?.score!=null&&(!best||g.score>best.grade.score))best={target:t,grade:g}}
-  const base=(item.affixes||[]).filter(a=>a&&(a.kind==='base'||a.kind==null));
-  if(!best||!base.length)return null;
-  const options=[];
-  const wanted=best.grade.affixRows.filter(r=>r.status==='present'&&r.item&&r.target&&r.item.kind!=='implicit');
-  const avr=ccRecipe(season,'affix-value-reroll');
-  if(avr&&wanted.length){
-    const odds=rerollOdds({...item,slot:'charm1'},best.target,best.grade);
-    if(odds&&odds.chanceBetter>=REROLL_WORTH.chance&&odds.averageGain>=REROLL_WORTH.gain)
-      options.push({key:'affix-value-reroll',name:avr.name,cost:avr.cost,scarce:avr.scarce||null,odds:{chanceBetter:odds.chanceBetter,averageGain:odds.averageGain},
-        text:'Rerolls the values of its base affixes, about '+Math.round(odds.chanceBetter*100)+'% to beat the current rolls (average +'+odds.averageGain+'). Set bonus and Unique power stay.'});
-  }
-  const hr=ccRecipe(season,'horadric-reroll');
-  if(hr&&!wanted.length)
-    options.push({key:'horadric-reroll',name:hr.name,cost:hr.cost,text:'None of its base affixes are ones the guide wants. This rerolls which affixes it has (a gamble, keep it only if you need this Charm’s set bonus or power). Set bonus and Unique power stay.'});
-  return options.length?{item,options}:null;
 }
