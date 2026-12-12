@@ -1,5 +1,6 @@
 import {talismanLimits,limitTalisman} from './talisman.mjs';
 import {limitHands} from './weapon-hands.mjs';
+import {limitRings} from './ring-pair.mjs';
 import {buildStub} from './history-trim.mjs';
 const now = () => new Date().toISOString();
 const id = () => globalThis.crypto?.randomUUID?.() || 'id-'+Date.now()+'-'+Math.random().toString(36).slice(2);
@@ -314,7 +315,7 @@ export function assessProgression(build,character,items=[]){
       const expected=variant[section]||{},recorded=actual[section]||{};
       if(section==='gear'){
         // Charm targets past the Seal's slots, and the offhand under a two-handed weapon, are locked, not missing
-        const slots=limitHands(limitTalisman({slots:variant.slots||{}},talismanLimits(character,items)),character,items).slots;
+        const slots=limitRings(limitHands(limitTalisman({slots:variant.slots||{}},talismanLimits(character,items)),character,items),character,items).slots;
         if(!Object.keys(slots).length){add(section,'Import or enter equipment targets','unknown');continue}
         for(const [slot,target] of Object.entries(slots)){
           if(slot==='charms'){

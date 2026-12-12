@@ -22,6 +22,7 @@ import {findUpgradeMatches,isSameItem,upgradeConfidence,describeItemChanges,appl
 import {assignEquipSlots,isEquippedOn,sameTypeItems,equipTargets} from './src/equip-plan.mjs';
 import {uniqueCharmRoutes,setCharmRerolls,charmRerollAdvice} from './src/charm-cube.mjs';
 import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES,setAspectStatus,TAL_HORADRIC_RULES,talSetHoradricRule,talGetHoradricRule,talIdentityText,talLabel,talAssignCopyNumbers,talSameName,talIsTalismanSlot,talCharmPlan,talScanAdvice,talPlanSlots,talSameNameWorn,talCharmValue,talSetOf} from './src/talisman.mjs';
+import {limitRings} from './src/ring-pair.mjs';
 import {weaponHands,limitHands,handsSummary,HAND_CHOICES,HAND_SLOT_ART} from './src/weapon-hands.mjs';
 import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
 import {compareVersions,updateInfo} from './src/updates.mjs';
@@ -183,7 +184,7 @@ function learnAspect(item,{at=new Date().toISOString(),realm=codexRealm(char())}
   const r=recordAspectSalvage(state.codex,{name,item,icon:item.power?.codexIcon||null,characterId:char()?.id||null,at,realm,characters:state.characters});
   return r.learned?{name,status:r.status}:null;
 }
-function build(c=char()){const b=effectiveBuild(savedBuild(c));return b&&c?limitHands(limitTalisman(b,talLimits(c)),c,state.items,itemCatalog):b}
+function build(c=char()){const b=effectiveBuild(savedBuild(c));return b&&c?limitRings(limitHands(limitTalisman(b,talLimits(c)),c,state.items,itemCatalog),c,state.items):b}
 function poolLabel(record){return record?.realm==='eternal'?'Eternal':record?.realm==='seasonal'?'Seasonal · Season '+(record.season||'unassigned'):'Character type unassigned'}
 function selectedStash(){
   const key=stashPool||stashKey(char())||'eternal';

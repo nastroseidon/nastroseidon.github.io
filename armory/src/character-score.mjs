@@ -6,6 +6,7 @@ import {gradeItem} from './item-grade.mjs';
 import {assessProgression,effectiveBuild} from './core.mjs';
 import {talismanLimits,limitTalisman,talSetProgress} from './talisman.mjs';
 import {limitHands} from './weapon-hands.mjs';
+import {limitRings} from './ring-pair.mjs';
 
 const CHARM=/^charm\d*$/;
 // Charms are small pieces and a variant lists up to six of them; half weight keeps the Talisman from
@@ -17,7 +18,7 @@ const fitNum=v=>{const n=Number(v);return Number.isFinite(n)?n:null};
 function variantBuild(build,variantId,character=null,items=[]){
   if(!build)return null;
   const eff=!variantId||!build.variants?.some(v=>v.id===variantId)?effectiveBuild(build):effectiveBuild({...build,activeVariantId:variantId});
-  return character&&eff?limitHands(limitTalisman(eff,talismanLimits(character,items)),character,items):eff;
+  return character&&eff?limitRings(limitHands(limitTalisman(eff,talismanLimits(character,items)),character,items),character,items):eff;
 }
 function targetFor(slots,slot){return slots[slot]||(CHARM.test(slot)?slots.charms:null)||null}
 function charmSlots(slots,character){

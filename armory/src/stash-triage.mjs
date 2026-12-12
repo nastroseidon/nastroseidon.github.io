@@ -10,6 +10,7 @@
 import {gradeItem,improvementPlan,affixQuality,affixKey,aspectMatch,upgradeCheck} from './item-grade.mjs';
 import {effectiveBuild} from './core.mjs';
 import {talismanLimits,limitTalisman} from './talisman.mjs';
+import {limitRings} from './ring-pair.mjs';
 import {weaponHands,limitOffhand} from './weapon-hands.mjs';
 import {outclassInfo} from './stash-tidy.mjs';
 
@@ -284,7 +285,7 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
     }
     f.better=better;f.redundant=better>=keepCount(f.family,charmCap);
   }
-  const activeEff=active?(character?limitOffhand(limitTalisman(effectiveBuild(active),talLimitsFor),handsFor):effectiveBuild(active)):null;
+  const activeEff=active?(character?limitRings(limitOffhand(limitTalisman(effectiveBuild(active),talLimitsFor),handsFor),character,allItems):effectiveBuild(active)):null;
   return rated.map(({item,fit:thisBuild,general})=>{
     // Upgrade over what the character wears right now, on potential for the active build
     const upgrade=activeEff&&character?upgradeCheck({item,character,build:activeEff,items:allItems,ctx,slotNames}):null;
