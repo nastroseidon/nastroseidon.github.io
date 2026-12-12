@@ -1,8 +1,20 @@
 {
- "version": "0.72.2",
+ "version": "0.73.0",
  "date": "2026-12-12",
- "summary": "Set-count jewelry swaps never drop a required aspect (Blood Howl) or lower build fit",
+ "summary": "Nick (2026-12-12): items for the next steps of a build's progression are never scrap. A build's variants are its progression (Lacerate Druid: Midgame, Endgame, Pushing). The stage a character is on is the build's active variant; every stage after it is a later stage, and an item that fits one (same \"good fit\" rule as triage: 60+ now, or 40+ now and 75+ with crafting) is protected: it is never greyed as Scrap in the stash or Tidy stash, and a scan never rates it Salvage (it gets the \"Keep · this build\" tier). Moving up a stage needs several items collected and upgraded first, so this holds even when the item is poor on its own or better copies are already kept.",
  "entries": [
+  {
+   "version": "0.73.0",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): items for the next steps of a build's progression are never scrap. A build's variants are its progression (Lacerate Druid: Midgame, Endgame, Pushing). The stage a character is on is the build's active variant; every stage after it is a later stage, and an item that fits one (same \"good fit\" rule as triage: 60+ now, or 40+ now and 75+ with crafting) is protected: it is never greyed as Scrap in the stash or Tidy stash, and a scan never rates it Salvage (it gets the \"Keep · this build\" tier). Moving up a stage needs several items collected and upgraded first, so this holds even when the item is poor on its own or better copies are already kept.",
+   "details": [
+    "Gold banner. A solid gold banner across the top of the item, \"★ Fits Endgame · Pushing\", on stash rows, bulk-scan review cards and the single-scan comparison. Several stages are listed in order.",
+    "Green border. Bright green when the item has better potential than what is worn or already kept for that slot (rings: the top two): for the current stage on scan cards, Equip/Craft rows in the stash, and for a later stage when it beats what is worn/stashed for that stage. Green plus gold when that better potential is for a later stage.",
+    "Simpler scan review. A poor item (Salvage) now shows only its name, General score and the buttons (plus the Codex/extract line when that matters, duplicate/equipped notes). Good items lose the \"Now / potential...\" explanation, the General value row, and the reason bullets; the build score, strong stats and upgrade verdict stay.",
+    "Readings I took: \"later\" = after the character's active variant in the variant order, across every saved (not archived) build of a class that can use the item. \"Better potential\" compares the item's potential for that slot with the worn item and the other stash items of that kind (value = the higher of now and potential for the current stage, potential for later stages); ties do not count as better. Charms are left to the Charm plan (no green). A later-stage item is graded without the Seal/offhand limits, since those change when the stage does.",
+    "futureStageFits, laterStages, futureStageNames in src/stash-triage.mjs; tests in tests/stage-fit.test.mjs."
+   ]
+  },
   {
    "version": "0.72.2",
    "date": "2026-12-12",
@@ -63,17 +75,6 @@
     "Stash: \"Same name together\" checkbox. Items that share a name sit under one heading (for example every Fer of the Red Wolf Moon), best to worst inside the group by the chosen sort, placed where the group's best item would be. Names that occur once stay plain rows. It works under the collapsible Charms and Seals sections (and everywhere else).",
     "Stash: \"Item type\" is a checkbox, \"Grade\" replaces \"Item type, then grade\". Item type (on by default, remembered) packs the list into type sections in character-screen order; the sort orders items inside each section. Grade sorts by score now for the build, then potential, then general value, so gear with no build score still sorts. Upgrades first, Current, Potential, General and Game order are unchanged. An old saved \"Item type\" sort becomes Grade.",
     "groupByName, stashNameKey, normalizeStashGroup and the byType option in src/stash-sort.mjs; talismanPlan returns no steps in src/item-grade.mjs; tests in tests/stash-sort.test.mjs and tests/talisman-plan.test.mjs."
-   ]
-  },
-  {
-   "version": "0.67.0",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): some rings and amulets carry a Horadric line \"+1 Set count to <Talisman set>\". That is a free set point (fill the build's set with four Charms and the ring makes five, or free a slot for a Charm of another set), but the app didn't treat it as a perk, so a ring tuned for the build's set graded like any ring.",
-   "details": [
-    "Reading I took: a \"+N Set count to <set>\" item counts as N pieces of that set while worn (the game data and the season rules already say Horadric jewelry counts as a piece). It is worth what the best Charm combination gains from it, measured with the existing Charm plan points and added to the item's build score as up to 20 points, the same now and as potential (a line the game gives can't be crafted). The base is the other set-count jewelry you wear: an amulet replaces the worn amulet, a ring that isn't worn replaces a ring, a worn item is measured without itself.",
-    "Where it counts: the Gear and Talisman cards, inspector, stash rows, compare, Upgrades and upgrade check (so a stash ring tuned for your set shows as an Upgrade over an otherwise equal worn ring), bulk-scan results, and the character build fit. The score breakdown has a \"Set count +N (set)\" row. Items without the line are scored as before.",
-    "The Charm plan reads the line from the item (value N, or \"+N Set count to\" in its text), counts it for the worn jewelry, and says \"Keep <ring>: +1 Set count to <set>, so it counts as 1 <set> Charm\". The line no longer also earns the Horadric \"switches on\" points. The Talisman tab has a \"Set count jewelry\" list of unworn rings and amulets in the stash that would raise the plan, with the piece each would replace.",
-    "src/set-count.mjs (setCountOf, setCountPerk, limitSetCount, setCountSuggestions); gradeItem reads target.setCountPerk; tests in tests/set-count.test.mjs."
    ]
   }
  ]

@@ -1345,3 +1345,12 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .charmtoggle:hover,.charmtoggle:focus-visible{color:var(--gold2)}
 .charmtoggle:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:4px}
 .listgroup.namegroup .charmtoggle .typechev{font-size:.85rem;width:1em}
+
+/* 0.73.0 later progression stage: solid gold banner across the top; bright green border for better potential */
+.futurebanner{position:absolute;top:0;left:0;right:0;z-index:2;padding:3px 10px;background:#e8b923;color:#1a1204;font-weight:800;font-size:.76rem;letter-spacing:.02em;line-height:1.35;text-align:center;border-radius:6px 6px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tcard.tfuture{padding-top:34px;overflow:hidden}.tcard.tfuture .futurebanner{top:0;border-radius:0}
+.row.rowfuture{padding-top:28px!important;position:relative;overflow:hidden}
+.tcard.tbetter,.row.rowbetter{border-color:#39ff6a!important;box-shadow:0 0 0 1px #39ff6a,0 0 12px #39ff6a66}
+.row.rowbetter{outline:2px solid #39ff6a;outline-offset:-2px}
+.tcard.tbetter.tfuture{border-color:#39ff6a}
+.futurebanner.inline{position:static;border-radius:6px;margin:0 0 8px}

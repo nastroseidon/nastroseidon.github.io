@@ -17,7 +17,7 @@ import {craftTargets,stashRoles,roleCounts,ROLE_LABEL} from './src/stash-roles.m
 import {STASH_SORTS,normalizeStashSort,normalizeStashGroup,groupByName,sortStashItems,groupByType,groupByFavorite,isFavorite,sortByTypeThenGrade,groupCharmsBySet,charmNameParts,typeFamily,normalizeCollapsedTypes,toggleCollapsedType} from './src/stash-sort.mjs';
 import {kcActive,kcSlotKept,kcFilterUpgrades,kcRecord,kcAdd,kcRemove} from './src/kept-choices.mjs';
 import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDecision,retryRead,RECOVERY_KEY,WRITE_ATTEMPTS} from './src/storage-guard.mjs';
-import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,generalValue,GENERAL_KEEP_AT,GENERAL_POTENTIAL_AT,GOOD_AT,POTENTIAL_AT,WORTH_SWAP_AT,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
+import {stashCapacity,openTab,futureStageFits,futureStageNames,triageItems,sortTriage,triageSummary,describeStat,generalValue,GENERAL_KEEP_AT,GENERAL_POTENTIAL_AT,GOOD_AT,POTENTIAL_AT,WORTH_SWAP_AT,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
 import {recordCraft,undoLastCraft,uncheckCraft,markEnchanted,mergeEditedAffixes,manualConflicts,keepManualEntries,enchantedAffix,enchantable,craftLogLines,craftValueText,CRAFT_KINDS,MAX_TEMPERS} from './src/crafting-log.mjs';
 import {findUpgradeMatches,isSameItem,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG,noteFormerName,formerNameList} from './src/item-match.mjs';
 import {assignEquipSlots,isEquippedOn,sameTypeItems,equipTargets} from './src/equip-plan.mjs';
@@ -939,7 +939,7 @@ function favButton(i,where=''){const on=isFavorite(i);return '<button type="butt
 function toggleFavorite(id){const it=state.items.find(x=>x.id===id);if(!it)return;if(it.favorite)delete it.favorite;else it.favorite=true;save();render()}
 // 0.69.0 (Nick, 2026-12-12): stash items to scrap (a better one of the kind is kept, or no value) are drawn grey and
 // can be the only ones shown. Same rule as Tidy stash (scrapRows), over the whole shared stash so tabs don't matter.
-let stashScrap=new Map(),stashRole=new Map();
+let stashScrap=new Map(),stashRole=new Map(),stashFuture=new Map();
 let stashScrapOnly=(()=>{try{return localStorage.getItem('sanctuaryArmory.stashScrapOnly')==='1'}catch{return false}})();
 function scrapWhy(r){return r.reason==='novalue'?'No value for any class or build: scrap it in game and here':'Scrap: '+r.better.length+' better '+(r.family==='unique'?'cop'+(r.better.length===1?'y':'ies'):'item'+(r.better.length===1?'':'s'))+' of this kind already kept'}
 function roleTagHtml(id){
@@ -948,13 +948,16 @@ function roleTagHtml(id){
   const why=r.role==='equip'?'Best for '+who+' right now: wear it':r.role==='craft'?'Best potential for '+who+' ('+u.potential+' vs '+(u.currentPotential??'—')+' worn): craft it until it is the best now':'Kept for other builds by general value';
   return '<span class="roletag role-'+r.role+'" title="'+esc(why)+'">'+ROLE_LABEL[r.role]+(u?' · '+esc(u.character.name):'')+'</span>';
 }
+/** The solid gold banner across the top of an item that fits a later progression stage. */
+function futureBannerHtml(names,inline=false){return names?.length?'<div class="futurebanner'+(inline?' inline':'')+'" title="Fits a later stage of the build: keep it for the next step">★ Fits '+esc(names.join(' · '))+'</div>':''}
 function stashRowHtml(i,uses,opts={}){
   const scrap=stashScrap.get(i.id);
+  const fut=stashFuture.get(i)||[],futNames=futureStageNames(fut),role=stashRole.get(i.id)?.role,better=!scrap&&(role==='equip'||role==='craft'||fut.some(f=>f.better));
   const tab=Number(i.stashTab)||null,tri=i.triage?.tier;
   const info='<div><strong title="'+esc(tname(i))+'">'+esc(tname(i))+'</strong>'+tid(i)+formerHtml(i)+'<small>'+esc(/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(tab?'Tab '+tab:'No tab')+(generalOf(i)!=null?' · General '+generalOf(i):'')+'</small>'+(tri?'<span class="rowtier tier-'+tri+'" title="'+esc(TIER_TAG[tri]+' · '+triageScoreText(i.triage,i))+'">'+esc(TIER_TAG[tri])+' · '+triageScoreText(i.triage,i)+'</span>':'')+roleTagHtml(i.id)+(scrap?'<span class="scraptag" title="'+esc(scrapWhy(scrap))+'">Scrap · '+esc(scrap.reason==='novalue'?'no value':'better kept')+'</span>':'')+bestUseHtml(uses.get(i.id),i)+tileStatsHtml(i,uses.get(i.id))+'</div>';
   stashVisible.add(i.id);
   const on=stashSelect.has(i.id);
-  return '<div class="row'+(scrap?' rowscrap':'')+(tri?' rowtier-'+tri:'')+(opts.grouped?' ingroup':'')+(on?' picked':'')+'"><button type="button" class="rowopen" data-action="item-detail" data-id="'+esc(i.id)+'" aria-label="Open '+esc(tname(i))+'" title="Open item details"></button><label class="rowpick" title="Select this item"><input type="checkbox" data-stash-pick="'+esc(i.id)+'"'+(on?' checked':'')+' aria-label="Select '+esc(tname(i))+'"></label>'+info.replace('<div>','<div class="rowinfo">')+favButton(i,'corner')+'<div class="rowactions">'+button('Equip','equip-pick',i.id,'primary')+button('Compare','compare-item',i.id,'secondary')+flameButton(i.id,{name:i.name})+'</div></div>';
+  return '<div class="row'+(scrap?' rowscrap':'')+(better?' rowbetter':'')+(futNames.length?' rowfuture':'')+(tri?' rowtier-'+tri:'')+(opts.grouped?' ingroup':'')+(on?' picked':'')+'">'+futureBannerHtml(futNames)+'<button type="button" class="rowopen" data-action="item-detail" data-id="'+esc(i.id)+'" aria-label="Open '+esc(tname(i))+'" title="Open item details"></button><label class="rowpick" title="Select this item"><input type="checkbox" data-stash-pick="'+esc(i.id)+'"'+(on?' checked':'')+' aria-label="Select '+esc(tname(i))+'"></label>'+info.replace('<div>','<div class="rowinfo">')+favButton(i,'corner')+'<div class="rowactions">'+button('Equip','equip-pick',i.id,'primary')+button('Compare','compare-item',i.id,'secondary')+flameButton(i.id,{name:i.name})+'</div></div>';
 }
 // ----- 0.54.0 Tidy stash (src/stash-tidy.mjs): items better copies already cover, listed in Game order so they
 // can be cleared from the in-game vault. Favorites and upgrades for a character never appear.
@@ -971,11 +974,13 @@ function scrapRows(items,uses){
   };
   // 0.71.0: a craft target (best potential for a character's build) is never scrap
   const craft=craftTargets(items,uses);
+  // 0.73.0 (Nick, 2026-12-12): an item that fits a LATER stage of a build's progression (Endgame, Pushing) is never scrap
+  stashFuture=futureStageFits({items,builds:state.builds.filter(b=>!b.archived),characters:state.characters,allItems:state.items,ctx:{craftingRules:state.craftingRules||[]}});
   // 0.72.0: Charms are compared per set piece (Mlor of the Den Mother), worn copies included; the only one is always kept
   const key=stashKey(selectedStash()),wornIds=new Set(state.characters.filter(c=>stashKey(c)===key).flatMap(c=>Object.values(c.equipment||{})).filter(Boolean));
   const worn=state.items.filter(i=>wornIds.has(i.id)&&/^charms?\d*$/.test(i.slot||''));
   const charmKey=i=>{const c=charmInfo(i);return c.kind==='set'?String(c.set).toLowerCase()+'|'+String(c.piece).toLowerCase():null};
-  return tidyStash(items,{valueOf:gv,charmKey,worn,isProtected:i=>Boolean(uses.get(i.id)?.upgrade)||craft.has(i.id),noValue,hands:i=>handsOf(i,itemCatalog)});
+  return tidyStash(items,{valueOf:gv,charmKey,worn,isProtected:i=>Boolean(uses.get(i.id)?.upgrade)||craft.has(i.id)||stashFuture.has(i),noValue,hands:i=>handsOf(i,itemCatalog)});
 }
 function tidyCandidates(){
   const scope=selectedStash(),key=stashKey(scope),items=sharedStashItems(state.items,scope);
@@ -2619,7 +2624,7 @@ function scanGrade(){
     +(target?'<details class="dcard dmore"><summary>Full rolls and ranges</summary><div class="dcardbody"><p class="muted small">Graded for <strong>'+esc(b?.name||'no build')+(b?.variantName?' · '+esc(b.variantName):'')+'</strong> · '+esc(slotNames[slot]||slot)+' · guide item: <strong>'+esc(target.name||'any')+'</strong>'+(target.aspect?' with '+esc(target.aspect):'')+'</p><div class="tablewrap"><table class="gradetable"><thead><tr><th></th><th>This item</th><th>Equipped</th></tr></thead><tbody>'+compRows+'</tbody></table></div><div class="tablewrap"><table class="gradetable"><thead><tr><th>Guide affix</th><th>Guide value</th><th>This item<small>'+esc(it.name||'')+'</small></th><th>Equipped<small>'+esc(current?.name||'nothing equipped')+'</small></th></tr></thead><tbody>'+affixRows+'</tbody></table></div>'+(extras?'<p class="muted">Not used by the guide:</p><ul class="compactlist">'+extras+'</ul>':'')+'</div></details>':'')
     +(target?'<details class="dcard dmore"><summary>'+(equippedMatches(it,target)?'This is the guide’s item · next steps':'How to get the guide’s item')+'</summary><div class="dcardbody">'+acquisitionHtml(c,b,slot,equippedMatches(it,target)?it:current)+'</div></details>':'')
     +'<details class="dcard dmore"><summary>Other uses before salvage</summary><div class="dcardbody">'+usesHtml(it)+'</div></details>';
-  scanStep(3,'Compare '+(slotNames[slot]||'item').toLowerCase(),steps+decisionHtml({cand:it,current,target,slot,b,upg:verdictOf,g,gc,origin:(rescan?'Re-scan of a saved item':strongMatch?'Possible duplicate of a saved item':'Scanned drop')+(it.rarity?' · '+it.rarity:''),candLabel:'Scanned',actions,consequence,gaps,picker:ringPicker,before:aspectLedgerHtml(it)+charmAdviceHtml(it,c,b)+(strongMatch?'':sameNameHtml(it,{exclude:rescan?.id}))+matchHtml,side,after:more}));
+  scanStep(3,'Compare '+(slotNames[slot]||'item').toLowerCase(),steps+decisionHtml({cand:it,current,target,slot,b,upg:verdictOf,g,gc,origin:(rescan?'Re-scan of a saved item':strongMatch?'Possible duplicate of a saved item':'Scanned drop')+(it.rarity?' · '+it.rarity:''),candLabel:'Scanned',actions,consequence,gaps,picker:ringPicker,before:futureBannerHtml(futureStageNames(futureStageFits({items:[it],builds:state.builds.filter(x=>!x.archived),characters:state.characters,allItems:state.items,stashItems:sharedStashItems(state.items,scope),ctx}).get(it)),true)+aspectLedgerHtml(it)+charmAdviceHtml(it,c,b)+(strongMatch?'':sameNameHtml(it,{exclude:rescan?.id}))+matchHtml,side,after:more}));
   document.querySelectorAll('[data-scan-edit]').forEach(b=>b.onclick=scanVerify);
   document.querySelectorAll('[data-scan-prevto]').forEach(sel=>sel.onchange=()=>{scanPrevTo=sel.value;document.querySelectorAll('[data-scan-prevto]').forEach(o=>{o.value=sel.value})});
   document.querySelectorAll('[data-ring-pick]').forEach(btn=>btn.onclick=()=>{if(btn.dataset.ringPick===slot)return;const m=$('modal'),top=m.scrollTop;scan.ringLocked=true;it.slot=btn.dataset.ringPick;scanGrade();$('modal').scrollTop=top});
@@ -3034,17 +3039,18 @@ function triageCardHtml(r){
   const line=(label,f)=>'<li><span>'+esc(label)+'</span><b title="'+esc(outOfTitle(f.score,f.potential))+'">'+scoreLabel(r.item,f.score,f.potential)+'</b>'+(f.redundant?'<em>better kept</em>':'')+'</li>';
   const merge=Boolean(bulk?.merge);
   // General value first; the build score only for the character this scan is for (never other characters)
-  const fits='<li><span>General value</span><b>'+r.general.score+' / 100'+(r.general.potential>r.general.score?' <small>(→ '+r.general.potential+' after an enchant)</small>':'')+'</b></li>'
-    +(merge?'':r.thisBuild?line('This build · '+(slotNames[r.thisBuild.slot]||r.thisBuild.slot),r.thisBuild):'<li><span>This build</span><b class="muted">no target for this slot</b></li>');
-  return '<article class="tcard '+TIER_CLASS[r.tier]+'"><div class="tcardtop">'+(img?'<img src="'+esc(img)+'" alt="">':'')+'<div class="tcardname"><span class="ttag">'+esc(r.entry.decision==='equip'?'Equip':(bulk?.merge?MERGE_TAG:TIER_TAG)[r.tier])+'</span><strong>'+esc(it.name)+'</strong>'+tid(it)+'<small>Photo '+r.photo+' · '+esc(it.rarity&&it.rarity!=='Unknown'?it.rarity+' · ':'')+esc(slotNames[it.slot]||it.slot)+'</small></div><div class="tscores">'+(r.basis==='this build'?'<div class="tscore wide"><small>Now / potential</small>'+outOfHtml(r.current,r.potential,{general:r.general.score})+'</div>':'')+sc(r.general.score,'General','/ 100')+'</div></div>'
-    +'<p class="tbasis muted small">'+(r.basis==='this build'?'Now / potential for this build (the most crafting can reach). General is out of 100 for any build.':'General value out of 100: stats, rolls, Greater Affixes, item power')+'</p>'
+  // 0.73.0 (Nick, 2026-12-12): less text. A poor item (Salvage) gets its name, scores and the buttons, nothing else.
+  const poor=r.tier==='salvage',later=futureStageNames(r.future);
+  const fits=merge||!r.thisBuild?'':line('This build · '+(slotNames[r.thisBuild.slot]||r.thisBuild.slot),r.thisBuild);
+  const aspectNotes=r.reasons.filter(x=>/Codex|extract/i.test(x));
+  return '<article class="tcard '+TIER_CLASS[r.tier]+(r.highlight?' tbetter':'')+(later.length?' tfuture':'')+'">'+futureBannerHtml(later)+'<div class="tcardtop">'+(img?'<img src="'+esc(img)+'" alt="">':'')+'<div class="tcardname"><span class="ttag">'+esc(r.entry.decision==='equip'?'Equip':(bulk?.merge?MERGE_TAG:TIER_TAG)[r.tier])+'</span><strong>'+esc(it.name)+'</strong>'+tid(it)+'<small>Photo '+r.photo+' · '+esc(it.rarity&&it.rarity!=='Unknown'?it.rarity+' · ':'')+esc(slotNames[it.slot]||it.slot)+'</small></div><div class="tscores">'+(!poor&&r.basis==='this build'?'<div class="tscore wide"><small>Now / potential</small>'+outOfHtml(r.current,r.potential,{general:r.general.score})+'</div>':'')+sc(r.general.score,'General','/ 100')+'</div></div>'
     +(r.worn?'<p class="matchnote small">Already equipped on '+esc(char()?.name||'this character')+'. Skipped.</p>':r.duplicate?'<p class="matchwarn">Already saved as '+esc(tfull(r.duplicate))+' ('+esc(itemWhere(r.duplicate))+'). '+(r.canEquip?'Equip uses that saved item; nothing is saved twice.':'Skipped so it isn’t saved twice.')+'</p>':'')
     +(r.existing?'<p class="matchnote small">Recorded as '+esc(tname(r.existing))+' ('+esc(r.existing.location==='withdrawal'?'withdrawal storage':'Season '+(r.existing.season||r.existing.originSeason||'?')+' stash')+'). Keep moves that record to Eternal; Salvage marks it salvaged.</p>':'')
-    +(r.general.standouts?.length?'<div class="tstats" aria-label="Standout stats">'+(r.strongStats?'<span class="tstatlabel">Strong stats</span>':'')+r.general.standouts.map(st=>'<span class="tstat'+(st.greaterAffix?' ga':'')+(st.played?.length?' main':'')+'">'+esc(describeStat(st))+'</span>').join('')+'</div>':'')
-    +(it.setAspect?setAspectHtml(it,bulk?.merge?null:char(),{compact:true}):'')
+    +(!poor&&r.general.standouts?.length?'<div class="tstats" aria-label="Standout stats">'+(r.strongStats?'<span class="tstatlabel">Strong stats</span>':'')+r.general.standouts.map(st=>'<span class="tstat'+(st.greaterAffix?' ga':'')+(st.played?.length?' main':'')+'">'+esc(describeStat(st))+'</span>').join('')+'</div>':'')
+    +(poor?'':(it.setAspect?setAspectHtml(it,bulk?.merge?null:char(),{compact:true}):'')
     +(bulk?.merge?'':aspectLedgerHtml(it))
     +sameNameHtml(it,{exclude:r.duplicate?.id||r.existing?.id})
-    +'<ul class="tfits">'+fits+'</ul>'+(r.worn||bulk?.gear?'':upgradeHtml(r.upgrade,{compact:true,who:char()?.name||''})+(merge?'':charmAdviceHtml(r.item,char(),char()?build(char()):null)))+(!bulk?.gear&&r.reasons.filter(x=>!/^Strong stats:/.test(x)).length?'<ul class="treasons">'+r.reasons.filter(x=>!/^Strong stats:/.test(x)).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')
+    +(fits?'<ul class="tfits">'+fits+'</ul>':'')+(r.worn||bulk?.gear?'':upgradeHtml(r.upgrade,{compact:true,who:char()?.name||''})+(merge?'':charmAdviceHtml(r.item,char(),char()?build(char()):null))))+(!bulk?.gear&&aspectNotes.length?'<ul class="treasons">'+aspectNotes.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')
     +equipNoteHtml(r)
     +(bulk?.gear?'</article>':'<div class="tdecide'+(r.canEquip?' four':'')+'" role="group" aria-label="Decision for '+esc(it.name+(talIdentityText(it)?', '+talIdentityText(it):''))+'">'+[['keep','Keep'],...(r.canEquip?[['equip','Equip']]:[]),['salvage','Salvage'],['skip','Skip']].map(([k,l])=>'<button type="button" class="'+(d===k?'on ':'')+'td-'+k+'" data-bulk-decide="'+esc(r.entry.id)+'|'+k+'" aria-pressed="'+(d===k)+'">'+l+'</button>').join('')+'</div></article>');
 }
@@ -3083,12 +3089,12 @@ function bulkResults({keepScroll=false}={}){
     const order=list;
     bulkStep(BULK_STEP.results,'Equip on '+(c?.name||'character'),equipBox+'<p class="muted">These are what '+esc(c?.name||'this character')+' wears right now, so each item is equipped in its slot. Scores are for '+esc(b?.name||'any build')+' and any class.</p><div class="tcards">'+order.map(triageCardHtml).join('')+'</div>'
       +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkBack">Back to items</button><button type="button" class="primary" id="bulkSave">'+esc('Save · equip '+equipN+(keep?' · keep '+keep:'')+(salv?' · salvage '+salv:''))+'</button></div>',{keepScroll});
-  }else bulkStep(BULK_STEP.results,'Keep or salvage',equipBox+(merge?'<p class="muted">'+sum.total+' items rated as <strong>gear in general</strong>: main stat, crit chance, crit damage and other widely wanted stats, how well they rolled, Greater Affixes, item power and rarity. <strong>Now</strong> is the item as it is; <strong>Potential</strong> is the best it can reach with crafting.</p>'
+  }else bulkStep(BULK_STEP.results,'Keep or salvage',equipBox+(merge?'<p class="muted small">'+sum.total+' items rated as gear in general. Green border: better potential than what you have. Gold banner: fits a later stage of a build.</p>'
       +'<div class="tsummary two"><div class="tier-any"><b>'+sum.keep+'</b><small>Keep</small></div><div class="tier-salvage"><b>'+sum.salvage+'</b><small>Salvage</small></div></div>'
-    :'<p class="muted">'+sum.total+' items rated as <strong>gear in general</strong> (stats, rolls, Greater Affixes, item power) and for <strong>'+esc(b?.name||'no build')+(b?.variantName?' · '+esc(b.variantName):'')+'</strong>. <strong>Now</strong> is the score as the item is; <strong>Potential</strong> is the best it can reach with crafting (enchant, imprint, tempers).</p>'
+    :'<p class="muted small">'+sum.total+' items rated for <strong>'+esc(b?.name||'no build')+(b?.variantName?' · '+esc(b.variantName):'')+'</strong>. Green border: better potential than what you have. Gold banner: fits a later stage of a build.</p>'
     +'<div class="tsummary"><div class="tier-any"><b>'+sum.any+'</b><small>Keep · good gear</small></div><div class="tier-build"><b>'+sum.build+'</b><small>Keep · this build</small></div><div class="tier-salvage"><b>'+sum.salvage+'</b><small>Salvage</small></div></div>')
     +'<p class="small '+(after>=STASH_CAPACITY?'a0':after>=NEAR_FULL_AT?'a1':'muted')+'">Stash after saving: '+after+' of '+STASH_CAPACITY+(bulk.tab?' · tab '+bulk.tab+': '+(cap.tabs[bulk.tab-1].count+keep)+' of '+TAB_SIZE:'')+'.</p>'
-    +(list.length?'<section class="tgroup"><h3>In the order you scanned them <span>'+list.length+'</span></h3><p class="muted small">Each card says whether to keep or salvage it and why; the photo number matches the order of your list.</p><div class="tcards">'+list.map(triageCardHtml).join('')+'</div></section>':'')
+    +(list.length?'<section class="tgroup"><h3>In the order you scanned them <span>'+list.length+'</span></h3><p class="muted small">Photo numbers match the order of your list.</p><div class="tcards">'+list.map(triageCardHtml).join('')+'</div></section>':'')
     +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkBack">Back to items</button><button type="button" class="primary" id="bulkSave">'+esc('Save · '+(equipN?'equip '+equipN+' · ':'')+'keep '+keep+' · salvage '+salv)+'</button></div>',{keepScroll});
   document.querySelectorAll('[data-bulk-decide]').forEach(btn=>btn.onclick=()=>{
     const [id,k]=btn.dataset.bulkDecide.split('|'),e=bulk.entries.find(x=>x.id===id);if(!e)return;
