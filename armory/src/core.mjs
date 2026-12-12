@@ -17,7 +17,25 @@ export function cloneState(value){
   if(proto!==Object.prototype&&proto!==null)return structuredClone(value);
   const out={};for(const key of Object.keys(value))out[key]=cloneState(value[key]);return out;
 }
-const copy = state => cloneState(state);
+/**
+ * Copy of the armory for an edit. The builds are ~90% of a synced armory (Nick's: 9 of 10 MB) and almost no edit
+ * touches them, so the copy shares the build objects with the original (a new array, the same builds); the rest
+ * (items, characters, history...) is cloned as before. Whoever changes a build in place must first take its own
+ * copy of that build: see ownBuild. Before 0.73.4 every addItem cloned all 10 MB, so saving 10 scanned items made
+ * ten full copies at once, which iPhone Safari did not survive.
+ */
+export function cloneStateSharingBuilds(state){
+  if(state===null||typeof state!=='object'||Array.isArray(state)||Object.getPrototypeOf(state)!==Object.prototype)return cloneState(state);
+  const out={};
+  for(const key of Object.keys(state))out[key]=key==='builds'&&Array.isArray(state.builds)?state.builds.slice():cloneState(state[key]);
+  return out;
+}
+/** Give `next` its own deep copy of a build (it may be shared with the state it was copied from), and return it. */
+export function ownBuild(next,buildId){
+  const at=next.builds.findIndex(b=>b.id===buildId);if(at<0)return null;
+  next.builds[at]=cloneState(next.builds[at]);return next.builds[at];
+}
+const copy = state => cloneStateSharingBuilds(state);
 const updateCharacter = (state, characterId, update) => {
   const next=copy(state), c=next.characters.find(x=>x.id===characterId);
   if(!c) throw new Error('Character not found');
@@ -284,7 +302,7 @@ export function effectiveBuild(build){
 }
 export function saveVariant(state,buildId,variant){
   if(!variant?.name?.trim())throw new Error('Variant name required');
-  const next=copy(state),build=next.builds.find(b=>b.id===buildId);
+  const next=copy(state),build=ownBuild(next,buildId);
   if(!build)throw new Error('Build not found');
   build.variants||=[];
   const previous=build.variants.find(v=>v.id===variant.id),saved={...copy(variant),id:variant.id||id(),updatedAt:now()};
@@ -295,7 +313,7 @@ export function saveVariant(state,buildId,variant){
 }
 export function activateVariant(state,characterId,buildId,variantId){
   let next=switchBuild(state,characterId,buildId);
-  const build=next.builds.find(b=>b.id===buildId),variant=build.variants?.find(v=>v.id===variantId);
+  const build=ownBuild(next,buildId),variant=build.variants?.find(v=>v.id===variantId);
   if(!variant)throw new Error('Variant not found');
   const oldVariantId=build.activeVariantId;build.activeVariantId=variantId;
   next.history.push({id:id(),at:now(),type:'variant_switched',characterId,buildId,oldVariantId,variantId});return next;
