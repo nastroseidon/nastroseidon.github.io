@@ -12,6 +12,7 @@
 // gradeItem reads target.setCountPerk(item) (a function limitSetCount puts on the ring and amulet targets).
 // Pure functions (browser + Node). Top-level names start with setCount/SETCOUNT: the portable edition concatenates modules.
 import {talCharmPlan,talHoradricLink,talismanLimits} from './talisman.mjs';
+import {gradeItem} from './item-grade.mjs';
 
 export const SETCOUNT_MAX=20;                       // item-score points a full perk can add (a 0-100 score)
 export const SETCOUNT_SLOTS=['ring1','ring2','amulet'];
@@ -86,6 +87,20 @@ export function limitSetCount(build,character,items=[],catalog=null,{characters=
 }
 
 /**
+ * Is wearing `item` in place of `worn` safe for the build? False when the build's target needs an aspect (or a named unique)
+ * that the worn piece has and `item` lacks (Blood Howl on the amulet), or when `item` fits the target worse than the worn piece
+ * on its own, set count left out. An empty slot is always safe.
+ */
+export function setCountSwapSafe(item,worn,target){
+  if(!worn||!target)return true;
+  const bare={...target};delete bare.setCountPerk;
+  const a=gradeItem(item,bare),b=gradeItem(worn,bare);
+  if(b?.aspect?.matched&&!a?.aspect?.matched)return false;
+  if(b?.identity?.matched&&!a?.identity?.matched)return false;
+  return (a?.raw??0)>=(b?.raw??0)-0.001;
+}
+
+/**
  * Set-count jewelry the character doesn't wear that would raise the Charm plan: [{item, slot, perk, replaces}], best first.
  * `replaces` is the worn piece it would take the place of (null for an empty slot).
  */
@@ -100,8 +115,11 @@ export function setCountSuggestions({character,build,items=[],catalog=null,chara
     const amulet=/^amulet$/.test(String(item.slot));
     const slots=amulet?['amulet']:['ring1','ring2'];
     const cands=slots.map(s=>({slot:s,cur:items.find(i=>i.id===eq[s])||null}));
+    // Nick (2026-12-12): the set count never overrides the build. Only slots where the swap keeps what the build needs are offered
+    const safe=cands.filter(c=>setCountSwapSafe(item,c.cur,build.slots?.[c.slot]));
+    if(!safe.length)continue;
     // Replace the empty slot first, else the worn piece without a set count, else the first
-    const pick=cands.find(c=>!c.cur)||cands.find(c=>!setCountOf(c.cur,catalog))||cands[0];
+    const pick=safe.find(c=>!c.cur)||safe.find(c=>!setCountOf(c.cur,catalog))||safe[0];
     out.push({item,slot:pick.slot,perk,replaces:pick.cur});
   }
   return out.sort((a,b)=>b.perk.gain-a.perk.gain||String(a.item.name).localeCompare(String(b.item.name)));
