@@ -1,8 +1,14 @@
 {
- "version": "0.62.0",
+ "version": "0.63.0",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): with \"Better potential\" on, stash boots at 39 / 98 weren't recommended over worn boots at 85 / 96.",
+ "summary": "Nick (2026-12-12): equip a stash item directly on a character, and pick another stash item of the same type to compare or equip. Stash rows and item details have an Equip button that lists every character who can wear the item with class, level, Paragon, season, build, the slot it would take, what it replaces and the build score; tapping Equip equips it (replaced item goes to the stash, Undo in the toast). The Armory slot inspector and the Compare screen list other stash items of the same type (other Boots for Boots; any ring or Charm) with fit scores, each with Compare and Equip. sameItemType, sameTypeItems, equipTargets in src/equip-plan.mjs; tests in tests/equip-plan.test.mjs.",
  "entries": [
+  {
+   "version": "0.63.0",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): equip a stash item directly on a character, and pick another stash item of the same type to compare or equip. Stash rows and item details have an Equip button that lists every character who can wear the item with class, level, Paragon, season, build, the slot it would take, what it replaces and the build score; tapping Equip equips it (replaced item goes to the stash, Undo in the toast). The Armory slot inspector and the Compare screen list other stash items of the same type (other Boots for Boots; any ring or Charm) with fit scores, each with Compare and Equip. sameItemType, sameTypeItems, equipTargets in src/equip-plan.mjs; tests in tests/equip-plan.test.mjs.",
+   "details": []
+  },
   {
    "version": "0.62.0",
    "date": "2026-12-12",
@@ -71,17 +77,6 @@
    "summary": "Bulk results: Back to items and Save sit side by side",
    "details": [
     "Nick (2026-12-11): the bottom buttons on the bulk results screen should be side by side, not stacked. The painted Save button doesn't wrap, so with a long label (\"Save · keep 0 · salvage 10\") it was pushed below Back to items. The bar is now one row on phone width: Back to items keeps its size and Save takes the rest at a slightly smaller size. Checked at 390 px wide with 4 and 10 items (no truncation)."
-   ]
-  },
-  {
-   "version": "0.57.0",
-   "date": "2026-12-11",
-   "summary": "Bulk scan skips the Check step when every photo reads cleanly",
-   "details": [
-    "Nick (2026-12-11): when the AI read finds no issues or discrepancies, jump straight to See Results; and if checking one item while others are still reading slows them down, remove the per-item check button.",
-    "When the last photo finishes and every one read cleanly, the items are confirmed as read and the scan opens the results. Clean means the Verify form would have nothing to flag: read by Claude (not the on-device fallback), name, slot and rarity read, Unique/Mythic/Set matched to a game item, every affix name valid for the item type and not corrected or marked \"check\", numbers sensible. If any one photo fails or is flagged, the Check list shows as before (Back from results returns to it). Only fires from the check list, not while an item is open or photos are being added.",
-    "Per-item Check while others read: kept. Tested in the browser with a slow fake reader (3 s per photo, 4 photos): with an item's Verify form open the whole time, the reads finished at the same pace as without (5.4 / 8.5 / 11.6 / 14.6 s vs 5.6 / 8.7 / 11.8 / 14.9 s). Reading runs on its own loop and the open form only touches that one item. Not checked on a real iPhone.",
-    "Tests: tests/bulk-clean.test.mjs."
    ]
   }
  ]

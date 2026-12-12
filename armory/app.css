@@ -1288,3 +1288,11 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .toolbar.sticky:has(#bulkSave){flex-wrap:nowrap;align-items:stretch}
 .toolbar.sticky:has(#bulkSave) #bulkBack{flex:0 0 auto;padding:9px 10px;font-size:.78rem}
 .toolbar.sticky:has(#bulkSave) #bulkSave{flex:1 1 0;min-width:0;padding-left:6px;padding-right:6px;font-size:.68rem;letter-spacing:0}
+
+/* 0.63.0 same-type stash list and the Equip character picker */
+.sametypebox{margin-top:12px}
+.sametypebox>summary{cursor:pointer;font-weight:600}
+.sametypebox>summary span{opacity:.7;margin-left:6px;font-weight:400}
+.sametype .rowactions,.equipchoice .rowactions{flex-wrap:wrap;gap:6px}
+.equipchoice .rowinfo small{display:block}
+.equipchoice button[disabled]{opacity:.45}
