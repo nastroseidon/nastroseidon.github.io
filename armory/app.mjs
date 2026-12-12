@@ -19,7 +19,7 @@ import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDeci
 import {stashCapacity,openTab,triageItems,sortTriage,triageSummary,describeStat,generalValue,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
 import {recordCraft,undoLastCraft,uncheckCraft,markEnchanted,mergeEditedAffixes,manualConflicts,keepManualEntries,enchantedAffix,enchantable,craftLogLines,craftValueText,CRAFT_KINDS,MAX_TEMPERS} from './src/crafting-log.mjs';
 import {findUpgradeMatches,isSameItem,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG} from './src/item-match.mjs';
-import {assignEquipSlots,isEquippedOn} from './src/equip-plan.mjs';
+import {assignEquipSlots,isEquippedOn,sameTypeItems,equipTargets} from './src/equip-plan.mjs';
 import {uniqueCharmRoutes,setCharmRerolls,charmRerollAdvice} from './src/charm-cube.mjs';
 import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES,setAspectStatus,TAL_HORADRIC_RULES,talSetHoradricRule,talGetHoradricRule,talIdentityText,talLabel,talAssignCopyNumbers,talSameName,talIsTalismanSlot,talCharmPlan,talScanAdvice,talPlanSlots,talSameNameWorn,talCharmValue,talSetOf} from './src/talisman.mjs';
 import {weaponHands,limitHands,handsSummary,HAND_CHOICES,HAND_SLOT_ART} from './src/weapon-hands.mjs';
@@ -836,6 +836,7 @@ function inspectorHtml(c,b,sel){
   return '<div class="insmeta">'+esc(slotShort(slot).toUpperCase())+' · '+esc(where.toUpperCase())+'</div><h2 class="institle">'+esc(item?.name||target?.name||slotShort(slot))+'</h2>'+(sub?'<p class="inssub">'+sub+'</p>':'')+(slot==='weapon'||slot==='offhand'?handsBoxHtml(c,b):'')
     +(score!=null?'<div class="insfit"><div class="insfitrow"><span>Fit to '+bname+' <small class="nowpot">now / potential</small></span>'+outOfHtml(score,cap,{general:gen})+'</div>'+fitBarHtml(score,cap)+(gen!=null?'<div class="insgen"><span>General value</span><b title="How good the item is for any build: stats, rolls, Greater Affixes, item power">'+gen+' / 100</b></div>':'')+'</div>':'')
     +'<div class="insaction"><div class="eyebrow">Recommended action</div><strong>'+esc(action[0])+'</strong><p>'+esc(action[1])+'</p>'+action[2]+keepControlHtml(c,slot,t,own)+'</div>'
+    +sameTypeStashHtml(c,b,slot,{excludeId:item?.id,currentId:own?itemFor(c,slot)?.id:item?.id})
     +targetTableHtml(item,target,fit)
     +(item&&!own?'<div class="insdelete"><span>Gone from your gear in game?</span>'+flameButton(item.id,{name:item.name})+'</div>':'')
     +'<div class="inslinks">'+(own?'<button type="button" class="linkish" data-action="item-detail" data-id="'+esc(itemFor(c,slot)?.id||slot)+'" data-slot="'+esc(slot)+'">Equipped item details →</button>':'')+'<button type="button" class="linkish" data-action="open-stash" data-id="">Open shared stash →</button><button type="button" class="linkish" data-action="item-detail" data-id="'+esc(item&&!own?item.id:slot)+'" data-slot="'+esc(slot)+'">Acquisition, other builds &amp; history →</button></div>';
@@ -924,7 +925,7 @@ function stashRowHtml(i,uses){
   const tab=Number(i.stashTab)||null,tri=i.triage?.tier;
   const info='<div><strong title="'+esc(tname(i))+'">'+esc(tname(i))+'</strong>'+tid(i)+'<small>'+esc(/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(tab?'Tab '+tab:'No tab')+(generalOf(i)!=null?' · General '+generalOf(i):'')+'</small>'+(tri?'<span class="rowtier tier-'+tri+'" title="'+esc(TIER_TAG[tri]+' · '+triageScoreText(i.triage))+'">'+esc(TIER_TAG[tri])+' · '+triageScoreText(i.triage)+'</span>':'')+bestUseHtml(uses.get(i.id))+tileStatsHtml(i,uses.get(i.id))+'</div>';
   if(stashSelect)return '<label class="row selrow'+(stashSelect.has(i.id)?' on':'')+'"><input type="checkbox" data-stash-pick="'+esc(i.id)+'"'+(stashSelect.has(i.id)?' checked':'')+' aria-label="Select '+esc(tname(i))+'">'+info+'</label>';
-  return '<div class="row'+(tri?' rowtier-'+tri:'')+'"><button type="button" class="rowopen" data-action="item-detail" data-id="'+esc(i.id)+'" aria-label="Open '+esc(tname(i))+'" title="Open item details"></button>'+info.replace('<div>','<div class="rowinfo">')+favButton(i,'corner')+'<div class="rowactions">'+button('Compare','compare-item',i.id,'secondary')+flameButton(i.id,{name:i.name})+'</div></div>';
+  return '<div class="row'+(tri?' rowtier-'+tri:'')+'"><button type="button" class="rowopen" data-action="item-detail" data-id="'+esc(i.id)+'" aria-label="Open '+esc(tname(i))+'" title="Open item details"></button>'+info.replace('<div>','<div class="rowinfo">')+favButton(i,'corner')+'<div class="rowactions">'+button('Equip','equip-pick',i.id,'primary')+button('Compare','compare-item',i.id,'secondary')+flameButton(i.id,{name:i.name})+'</div></div>';
 }
 // ----- 0.54.0 Tidy stash (src/stash-tidy.mjs): items better copies already cover, listed in Game order so they
 // can be cleared from the in-game vault. Favorites and upgrades for a character never appear.
@@ -1389,7 +1390,7 @@ function itemDetail(id,slot){
   const where=!item?'Not recorded':wornBy?'Equipped on '+wornBy.name:item.location==='stash'?'In the '+poolLabel(item)+' stash':item.location==='withdrawal'?'Season withdrawal':item.location||'Saved';
   const ctxLine=(item?.rarity?'<span class="rar">'+esc(item.rarity)+'</span> · ':'')+esc(where)+(talIdentityText(item)?' · '+esc(talIdentityText(item)):'')+(b?' · '+esc(b.name)+(b.stage?' / '+esc(b.stage):''):'');
   const actions=(item?.location==='withdrawal'?button('Review / Transfer','review-withdrawal',item.id,'primary'):'')
-    +(item?favButton(item)+button('Compare','compare-item',item.id,'secondary')+'<button type="button" class="oxbtn" data-action="rescan-item" data-id="'+esc(item.id)+'">Re-scan item</button>'+flameButton(item.id,{name:item.name}):'');
+    +(item?favButton(item)+(item.location==='stash'?button('Equip','equip-pick',item.id,'primary'):'')+button('Compare','compare-item',item.id,'secondary')+'<button type="button" class="oxbtn" data-action="rescan-item" data-id="'+esc(item.id)+'">Re-scan item</button>'+flameButton(item.id,{name:item.name}):'');
   // Crafting plan
   const v=plan?.verdict,vt={keep:['good','✓ Keep and improve'],done:['match','✓ Finished'],rework:['craft','Rework or replace'],replace:['bad','Replace this item']}[v?.kind]||null;
   const steps=plan?.steps||[];
@@ -1796,6 +1797,56 @@ function decisionHtml(o){
     +(reasons.length?'<section class="dcard"><header class="dcardhead"><h3>'+whyTitle+'</h3></header><div class="dcardbody"><ul class="whylist">'+reasons.join('')+'</ul></div></section>':'')
     +'</aside></div>';
 }
+
+// ----- 0.63.0 Same-type stash items: pick another item of the same kind (other Boots for Boots) from the stash to
+// compare against what is worn, or equip it straight away. Shown in the slot inspector, Compare and item details.
+function sameTypeStashHtml(c,b,slot,{excludeId=null,currentId=null,open=false}={}){
+  if(!c||!slot||slot==='goal')return '';
+  const stash=sharedStashItems(state.items,c);
+  const probe={slot,id:excludeId};
+  const list=sameTypeItems(probe,stash).filter(i=>i.id!==excludeId&&compatibleCharacters(i,[c]).length);
+  if(!list.length)return '';
+  const target=b?.slots?.[targetSlot(b,slot)],ctx=planCtx(c);
+  const cur=currentId&&currentId!==excludeId?state.items.find(i=>i.id===currentId):itemFor(c,slot);
+  const rows=list.map(i=>{
+    const fit=target?gradeItem(i,target):null,pot=fit?.score!=null?itemPotential(i,target,fit,ctx):null;
+    return {i,score:fit?.score??null,pot};
+  }).sort((x,y)=>(y.score??-1)-(x.score??-1)||String(x.i.name).localeCompare(String(y.i.name)));
+  const label=slotGroup(slot)?(isRing(slot)?'rings':'Charms'):(slotNames[slot]||slot).toLowerCase();
+  const body=rows.map(({i,score,pot})=>{
+    const sid=i.id+'|'+slot;
+    return '<div class="row sametype"><div class="rowinfo"><strong>'+esc(tname(i))+'</strong>'+tid(i)+'<small>'+esc([i.rarity&&i.rarity!=='Unknown'?i.rarity:'',i.itemPower?i.itemPower+' IP':'',score!=null?'Fit '+outOfLabel(score,pot):'No build target'].filter(Boolean).join(' · '))+'</small></div><div class="rowactions">'+button('Compare','stash-compare',sid,'secondary')+button('Equip','equip-saved',sid,'primary')+'</div></div>';
+  }).join('');
+  return '<details class="dcard sametypebox"'+(open?' open':'')+'><summary>Other '+esc(label)+' in your stash <span>'+rows.length+'</span></summary><div class="dcardbody"><p class="muted small">Pick one to compare against '+(cur?esc(tfull(cur)):'an empty slot')+', or equip it directly. '+(cur?esc(tfull(cur))+' goes to the stash.':'')+'</p><div class="list">'+body+'</div></div></details>';
+}
+// ----- 0.63.0 Equip a stash item on a character: every compatible character with class, level, build and what the slot holds
+function equipPickDialog(itemId){
+  const item=state.items.find(i=>i.id===itemId);if(!item)return;
+  const targets=equipTargets(item,state.characters,state.items,{charmSlotsOf:c=>build(c)?.talismanLimits?.slots||charmSlotsFor(talLimits(c))});
+  const ctxFor=planCtx;
+  const rows=targets.map(({character:c,slot,current,worn})=>{
+    const b=build(c),target=slot?b?.slots?.[targetSlot(b,slot)]:null;
+    const fit=target?gradeItem(item,target):null,pot=fit?.score!=null?itemPotential(item,target,fit,ctxFor(c)):null;
+    const cg=current&&target?gradeItem(current,target):null,cpot=cg?.score!=null?itemPotential(current,target,cg,ctxFor(c)):null;
+    const locked=slot==='offhand'&&b?.offhandLock;
+    const detail=[classLabel(c.classId),c.level!=null&&c.level!==''?'Level '+c.level:'',c.paragon?'Paragon '+c.paragon:'',poolLabel(c)].filter(Boolean).join(' · ');
+    const slotLine=!slot?'No free slot for this item.':worn?'Already wears this item.':'Takes the '+(slotNames[slot]||slot)+' slot · '+(current?'wearing '+tfull(current)+(cg?.score!=null?' ('+outOfLabel(cg.score,cpot)+')':'')+', which moves to the stash':'empty');
+    const fitLine=fit?.score!=null?'This item for '+(b?.name||'the build')+': '+outOfLabel(fit.score,pot)+(cg?.score!=null?' ('+(fit.score-cg.score>0?'+':'')+(fit.score-cg.score)+' now)':''):b?'No target for this slot in '+b.name+'.':'No active build.';
+    const can=slot&&!worn&&!locked;
+    return '<div class="row equipchoice"><div class="rowinfo"><strong>'+esc(c.name)+'</strong><small>'+esc(detail)+'</small><small>Build: '+esc(b?.name||'none')+'</small><small>'+esc(locked?'A two-handed weapon locks the offhand.':slotLine)+'</small><small>'+esc(fitLine)+'</small></div><div class="rowactions"><button type="button" class="primary" data-action="equip-on" data-id="'+esc(item.id+'|'+c.id+'|'+(slot||''))+'"'+(can?'':' disabled')+'>Equip</button></div></div>';
+  }).join('');
+  openModal('Equip '+tname(item),'EQUIP ON WHICH CHARACTER?','<p class="muted">'+esc(slotNames[item.slot]||item.slot)+' · '+esc(item.rarity&&item.rarity!=='Unknown'?item.rarity:'')+'. Only characters that can wear it are listed.</p>'+(rows?'<div class="list">'+rows+'</div>':'<div class="empty">No character can wear this item (class, season or Eternal/Seasonal doesn’t match).</div>')+'<div class="toolbar">'+button('Close','close-modal','','secondary')+'</div>');
+}
+async function equipOn(spec){
+  const [itemId,characterId,slot]=spec.split('|');
+  const c=state.characters.find(x=>x.id===characterId),item=state.items.find(i=>i.id===itemId);
+  if(!c||!item||!slot)throw new Error('Pick a character and slot first');
+  const before=cloneState(state),replaced=state.items.find(i=>i.id===c.equipment?.[slot]);
+  state=equipItem(state,c.id,itemId,slot,{stashTab:openTab(sharedStashItems(state.items,c))});
+  const moved=state.items.find(i=>i.id===itemId);if(moved&&slotGroup(slot))moved.slot=slot;
+  await save();closeModal();render();
+  toast(item.name+' equipped on '+c.name+' ('+(slotNames[slot]||slot)+')'+(replaced?'; '+replaced.name+' moved to the stash':'')+'.',{label:'Undo',run:async()=>{state=before;await save();render()}});
+}
 function compareSavedItem(id,ringSlot){
   const item=state.items.find(i=>i.id===id);if(!item)return;
   const c=char(),b=build(c);let slot=item.slot,picker='';
@@ -1814,7 +1865,7 @@ function compareSavedItem(id,ringSlot){
   const consequence=(equipOK?'<p><strong>Equip:</strong> '+(current&&current.id!==item.id?esc(tfull(current))+' moves into the shared stash.':'the '+esc(slotNames[slot]||slot)+' slot is empty, so nothing moves.')+(wornBy&&wornBy.id!==c.id?' '+esc(wornBy.name)+' stops wearing it.':'')+'</p>':'')
     +'<p><strong>'+(wornBy&&wornBy.id!==c?.id?'Leave it':item.location==='stash'?'Keep in stash':'Leave as is')+':</strong> nothing changes'+(current?'; '+esc(c.name)+' keeps '+esc(tfull(current))+'.':'.')+'</p>';
   openModal('Compare '+(slotNames[slot]||'item').toLowerCase(),(c?c.name+' · '+(b?.name||'no build'):'SAVED ITEM').toUpperCase(),decisionHtml({cand:item,current:current?.id===item.id?null:current,target,slot,b,upg,g,gc,origin:where+(item.rarity?' · '+item.rarity:''),candLabel:wornBy?'Worn by '+wornBy.name:'This item',actions,consequence,gaps:evidenceGaps(item,target),picker,
-    after:'<details class="dcard dmore"><summary>Other uses before salvage</summary><div class="dcardbody">'+usesHtml(item)+'</div></details>'}));
+    after:sameTypeStashHtml(c,b,slot,{excludeId:item.id,currentId:current?.id,open:true})+'<details class="dcard dmore"><summary>Other uses before salvage</summary><div class="dcardbody">'+usesHtml(item)+'</div></details>'}));
   $('modal').classList.add('wide');
 }
 // ----- Scan Item: 1 upload → 2 verify (item image left, editable fields right) → 3 grade against the build
@@ -3241,6 +3292,8 @@ document.addEventListener('click',async event=>{
     else if(action==='restore-removed'){const entry=(state.removedItems||[]).find(r=>r.item.id===id);if(entry){state=restoreItems(state,[entry]);await save();render();toast(entry.item.name+' restored.')}}
     else if(action==='purge-removed'){if(confirm('Forget the recently removed items? They can’t be restored after this.')){state=purgeRemoved(state);await save();render()}}
     else if(action==='compare-item')compareSavedItem(id);
+    else if(action==='equip-pick')equipPickDialog(id);
+    else if(action==='equip-on')await equipOn(id);
     else if(action==='keep-as-is'){closeModal();toast('Nothing changed.')}
     else if(action==='compare-ring'){const [itemId,slot]=id.split('|');const m=$('modal'),top=m?.scrollTop;compareSavedItem(itemId,slot);if(m)m.scrollTop=top}
     else if(action==='equip-saved'){const [itemId,slotPick]=id.split('|');const item=state.items.find(i=>i.id===itemId),slot=slotPick||item.slot;if(!char())throw new Error('Select a character first');state=equipItem(state,char().id,itemId,slot);const moved=state.items.find(i=>i.id===itemId);if(moved&&slotGroup(slot))moved.slot=slot;await save();closeModal();view='dashboard';render()}

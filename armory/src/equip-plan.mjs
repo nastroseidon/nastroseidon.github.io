@@ -1,6 +1,8 @@
 // Which equipment slot each scanned item goes into when the person chooses to equip it instead of keeping
 // it in the stash (single scan, bulk scan and the character gear scan). Pure: no state is changed here.
 
+import {compatibleCharacters} from './core.mjs';
+
 export const RING_FAMILY=['ring1','ring2'];
 export const CHARM_FAMILY=['charm1','charm2','charm3','charm4','charm5','charm6'];
 
@@ -44,4 +46,35 @@ export function assignEquipSlots(character,picks,{charmSlots=null,items=null}={}
 /** True when the character already wears this saved item (in any slot). */
 export function isEquippedOn(character,itemId){
   return Boolean(itemId)&&Object.values(character?.equipment||{}).includes(itemId);
+}
+
+/** True when two item slots are the same kind of item: ring1 and ring2, any two Charms, or the same single slot. */
+export function sameItemType(slotA,slotB){
+  const a=equipFamily(slotA),b=equipFamily(slotB);
+  return a.length>0&&a.join()===b.join();
+}
+
+/**
+ * 0.63.0 Other stash items of the same type as `item` (a Boots item lists the other Boots): never the item
+ * itself, anything awaiting withdrawal, or anything marked ignored. candidates: the items to look through
+ * (the shared stash). Rings and Charms match each other regardless of ring1/ring2 or charm number.
+ */
+export function sameTypeItems(item,candidates){
+  return (candidates||[]).filter(i=>i.id!==item?.id&&i.location==='stash'&&!i.ignored&&sameItemType(i.slot,item?.slot));
+}
+
+/**
+ * 0.63.0 Who can wear a saved item, with what tells them apart: for each compatible character the slot it
+ * would take (a ring takes an empty ring slot first), what it replaces, and whether it is already worn there.
+ * charmSlotsOf(character): the Charm slots that character's Seal opens (optional).
+ * Returns [{character, slot, current, worn}] sorted by name.
+ */
+export function equipTargets(item,characters,items,{charmSlotsOf=null}={}){
+  const people=(characters||[]).filter(c=>!c.archived);
+  return compatibleCharacters(item,people).map(character=>{
+    const slot=assignEquipSlots(character,[{key:'x',slot:item.slot,itemId:item.id,name:item.name}],{items,charmSlots:charmSlotsOf?.(character)||null})[0].slot;
+    const currentId=slot?character.equipment?.[slot]||null:null;
+    const worn=isEquippedOn(character,item.id);
+    return {character,slot,current:currentId&&currentId!==item.id?(items||[]).find(i=>i.id===currentId)||null:null,worn};
+  }).sort((a,b)=>String(a.character.name).localeCompare(String(b.character.name)));
 }
