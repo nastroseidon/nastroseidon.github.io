@@ -1,8 +1,17 @@
 {
- "version": "0.73.0",
+ "version": "0.73.1",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): items for the next steps of a build's progression are never scrap. A build's variants are its progression (Lacerate Druid: Midgame, Endgame, Pushing). The stage a character is on is the build's active variant; every stage after it is a later stage, and an item that fits one (same \"good fit\" rule as triage: 60+ now, or 40+ now and 75+ with crafting) is protected: it is never greyed as Scrap in the stash or Tidy stash, and a scan never rates it Salvage (it gets the \"Keep · this build\" tier). Moving up a stage needs several items collected and upgraded first, so this holds even when the item is poor on its own or better copies are already kept.",
+ "summary": "Nick (2026-12-12): the app crashed on the phone every time he went to review scanned items (3 times, started before 0.73.0). Not reproduced: the review screen renders without error in Chrome with his real armory-data state (poor, good and Charm items, both characters, 240 fuzzed batches), so the cause is inferred, not confirmed on an iPhone.",
  "entries": [
+  {
+   "version": "0.73.1",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): the app crashed on the phone every time he went to review scanned items (3 times, started before 0.73.0). Not reproduced: the review screen renders without error in Chrome with his real armory-data state (poor, good and Charm items, both characters, 240 fuzzed batches), so the cause is inferred, not confirmed on an iPhone.",
+   "details": [
+    "Likely cause: every Check-list row and result card showed the full tooltip crop (about 870 x 1600 px, 440 KB as a data URL, about 5.5 MB decoded) at 58 x 72 px, ten at a time, and the Check list re-draws all of them on every progress update. That is the same kind of pile-up behind the 0.52.x iPhone crashes. Rows and cards now show a 320 px copy (about 30 KB, 0.2 MB decoded) made when the photo is read; the full crop is kept for the Verify form and for saving.",
+    "smallPictureSize in src/bulk-photo.mjs; tests in tests/bulk-small-pictures.test.mjs."
+   ]
+  },
   {
    "version": "0.73.0",
    "date": "2026-12-12",
@@ -64,17 +73,6 @@
    "details": [
     "Already true before: set tiers were counted and the best-affix copy of each name was picked, but a lone Charm with great affixes could outscore a set's bonus points. Now the search compares guide-set points, then other set points, then named-Charm value, then the rest. Same-name affix comparison reuses the existing build match score (0-10) per Charm; ties keep the worn one. A guide-named Charm ranks below any active set bonus (the 0.44.0 rule that another set's 2-piece beats one lone Charm still holds).",
     "talEvaluate/talSearch in src/talisman.mjs; tests in tests/charm-plan.test.mjs."
-   ]
-  },
-  {
-   "version": "0.68.0",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): Charms and Seals no longer show crafting-plan steps. The 3 to 1 Transmutation, the Horadric-item step and the \"Rework or replace\" block are gone from the Charm/Seal item view (the whole Crafting plan card is hidden for them); nothing to tick off. The score (\"general / build\") and general value stay.",
-   "details": [
-    "Stash: pick several items to delete. Every stash row has its own tick box (no select mode any more). Ticks stay while you scroll, search or sort. A bar appears while anything is ticked: Delete N (with Undo), Select all, Clear, Move to tab. Each type section and each same-name group has a tick box to pick the whole group. Only items on screen can stay ticked, so nothing hidden by a search, tab or collapsed section is deleted by accident.",
-    "Stash: \"Same name together\" checkbox. Items that share a name sit under one heading (for example every Fer of the Red Wolf Moon), best to worst inside the group by the chosen sort, placed where the group's best item would be. Names that occur once stay plain rows. It works under the collapsible Charms and Seals sections (and everywhere else).",
-    "Stash: \"Item type\" is a checkbox, \"Grade\" replaces \"Item type, then grade\". Item type (on by default, remembered) packs the list into type sections in character-screen order; the sort orders items inside each section. Grade sorts by score now for the build, then potential, then general value, so gear with no build score still sorts. Upgrades first, Current, Potential, General and Game order are unchanged. An old saved \"Item type\" sort becomes Grade.",
-    "groupByName, stashNameKey, normalizeStashGroup and the byType option in src/stash-sort.mjs; talismanPlan returns no steps in src/item-grade.mjs; tests in tests/stash-sort.test.mjs and tests/talisman-plan.test.mjs."
    ]
   }
  ]
