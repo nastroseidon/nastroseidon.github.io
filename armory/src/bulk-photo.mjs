@@ -42,3 +42,20 @@ export function smallPictureSize(width,height,max=320){
 export function heavyWorkBlocked({photoReads=0,bulk=null,modalOpen=false}={}){
   return photoReads>0||Boolean(bulk&&(bulk.reading||(!bulk.saved&&modalOpen)));
 }
+
+/** 0.73.9: keep up to `limit()` jobs running at once. `pick()` returns the next job or null (it must mark the job taken),
+ *  `work(job)` is async. The limit is asked again before every start, so it can drop to 1 while a rate limit is waited out.
+ *  Resolves when nothing is left to pick and every running job has finished; a job that throws never stops the others. */
+export async function runPool({pick,work,limit=()=>1,keepGoing=()=>true}){
+  const active=new Set();
+  while(keepGoing()){
+    while(active.size<Math.max(1,limit())){
+      const job=pick();if(job==null)break;
+      const task=Promise.resolve().then(()=>work(job)).catch(()=>{}).finally(()=>active.delete(task));
+      active.add(task);
+    }
+    if(!active.size)break;
+    await Promise.race(active);
+  }
+  await Promise.allSettled([...active]);
+}

@@ -32,7 +32,7 @@ import {importSavedGuide} from './src/importers/guide-pages.mjs';
 import {isExtensionExport,readExtensionExport} from './src/importers/extension-export.mjs';
 import {usageRecord} from './src/api-usage.mjs';
 import {trimHistory,trimHistoryEntry} from './src/history-trim.mjs';
-import {keepPhoto,photoFile,isPhotoReadError,smallPictureSize,heavyWorkBlocked,LOST_PHOTO_MESSAGE} from './src/bulk-photo.mjs';
+import {keepPhoto,photoFile,isPhotoReadError,smallPictureSize,heavyWorkBlocked,runPool,LOST_PHOTO_MESSAGE} from './src/bulk-photo.mjs';
 import {bulkSplitClean} from './src/bulk-clean.mjs';
 import {affixRangeFor,powerRangeFor,fillBlankRanges,searchItems,legendaryNameHint,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect,codexAspectName} from './src/catalog-match.mjs';
 import {shouldCloseOnBackdrop} from './src/modal-dismiss.mjs';
@@ -2971,41 +2971,47 @@ function bulkSkipCheckIfClean(run){
   toast(n===1?'Read cleanly, so there was nothing to check.':'All '+n+' read cleanly, so there was nothing to check.');
   bulkResults();
 }
+// 0.73.9: up to BULK_PARALLEL photos are with Claude at once (about 8 s each, almost all of it Claude writing its answer),
+// so 10 photos take about 4 rounds instead of 10. Results land in photo order on screen whichever finishes first. A busy
+// answer from Claude (429/529) drops the rest of the batch back to one at a time while the retry waits it out.
+const BULK_PARALLEL=3;
 async function bulkReadQueued(run){
   try{await loadCatalog()}catch{}
-  // One photo at a time, in order; photos queued again ("Read again") while this runs are picked up too
-  for(let e;bulk===run&&(e=run.entries.find(x=>x.status==='queued'));){
-    e.status='reading';e.error=null;e.note=null;trail('bulk: reading photo '+(run.entries.indexOf(e)+1));bulkCheckRefresh();
-    // The photo is kept whatever happens below, so an item that can't be read can still be entered from it
-    // A new File from the kept bytes for every read, so Read again never reuses a Blob that has gone unreadable
-    const file=photoFile(e.photo,e.file);
-    // 0.52.1: the scan no longer holds its own copy of the photo (a File and a full-size data URL per photo, on top of the
-    // kept bytes). Only the thumbnail is held while reading; the full image is made from the kept bytes when it is shown or saved.
-    e.scan={file:e.photo?null:file,imageData:e.thumb||null,hash:e.hash||null,bulkId:e.id};
-    try{
-      if(!e.scan.hash)e.scan.hash=await sha256(file).catch(()=>null);
-      bulkReadingNow=true;
-      const result=await recognizeFile(file,p=>{if(/busy/.test(p?.status||'')){e.note=p.status;bulkCheckRefresh()}},{bulk:true,asIs:Boolean(e.workJpeg)});
-      e.scan.ocr=result;e.scan.item=withCatalog(result.item||parseTooltip(result.text));
-      bulkReadingNow=false;
-      trail('bulk: photo '+(run.entries.indexOf(e)+1)+' read, cropping');
-      e.scan.cropData=await cropToItem(file,result.tooltip?.bbox,e.scan);
-      e.status=e.scan.item?.name?'ready':'failed';
-      if(e.status==='failed')e.error=lostPhotoError(e,result.claudeError)||result.claudeError||'No item name found in the photo';
-    }catch(error){
-      bulkReadingNow=false;
-      e.scan={...e.scan,item:{name:'',slot:scanDefaultSlot(),rarity:'Unknown',affixes:[]},manual:true,error:error.message};
-      e.status='failed';e.error=lostPhotoError(e,error.message)||error.message;
-    }
-    e.note=null;
-    // Let go of this read's decoded pixels and strings before the next photo (iPhone drops the page when they pile up)
-    await new Promise(r=>setTimeout(r,60));
-    // Safari let go of this read's File part way through: read once more from a fresh copy, without a tap
-    if(e.status==='failed'&&e.photo&&isPhotoReadError(e.error)&&!e.photoRetried){e.photoRetried=true;e.status='queued';continue}
-    e.photoRetried=false;
-    if(e.status==='failed'&&!e.scan.item?.affixes)e.scan.item={name:'',slot:scanDefaultSlot(),rarity:'Unknown',affixes:[]};
-    bulkCheckRefresh();
+  run.parallel=BULK_PARALLEL;
+  // Photos queued again ("Read again") while this runs are picked up too
+  await runPool({keepGoing:()=>bulk===run,limit:()=>run.parallel,
+    pick:()=>{const e=run.entries.find(x=>x.status==='queued');if(e)e.status='reading';return e||null},
+    work:e=>bulkReadOne(run,e)});
+}
+async function bulkReadOne(run,e){
+  e.error=null;e.note=null;trail('bulk: reading photo '+(run.entries.indexOf(e)+1));bulkCheckRefresh();
+  // The photo is kept whatever happens below, so an item that can't be read can still be entered from it
+  // A new File from the kept bytes for every read, so Read again never reuses a Blob that has gone unreadable
+  const file=photoFile(e.photo,e.file);
+  // 0.52.1: the scan no longer holds its own copy of the photo (a File and a full-size data URL per photo, on top of the
+  // kept bytes). Only the thumbnail is held while reading; the full image is made from the kept bytes when it is shown or saved.
+  e.scan={file:e.photo?null:file,imageData:e.thumb||null,hash:e.hash||null,bulkId:e.id};
+  try{
+    if(!e.scan.hash)e.scan.hash=await sha256(file).catch(()=>null);
+    const result=await recognizeFile(file,p=>{if(/busy/.test(p?.status||'')){run.parallel=1;e.note=p.status;bulkCheckRefresh()}},{bulk:true,asIs:Boolean(e.workJpeg)});
+    e.scan.ocr=result;
+    bulkReadingNow=true;try{e.scan.item=withCatalog(result.item||parseTooltip(result.text))}finally{bulkReadingNow=false}
+    trail('bulk: photo '+(run.entries.indexOf(e)+1)+' read, cropping');
+    e.scan.cropData=await cropToItem(file,result.tooltip?.bbox,e.scan);
+    e.status=e.scan.item?.name?'ready':'failed';
+    if(e.status==='failed')e.error=lostPhotoError(e,result.claudeError)||result.claudeError||'No item name found in the photo';
+  }catch(error){
+    e.scan={...e.scan,item:{name:'',slot:scanDefaultSlot(),rarity:'Unknown',affixes:[]},manual:true,error:error.message};
+    e.status='failed';e.error=lostPhotoError(e,error.message)||error.message;
   }
+  e.note=null;
+  // Let go of this read's decoded pixels and strings before the next photo (iPhone drops the page when they pile up)
+  await new Promise(r=>setTimeout(r,60));
+  // Safari let go of this read's File part way through: read once more from a fresh copy, without a tap
+  if(e.status==='failed'&&e.photo&&isPhotoReadError(e.error)&&!e.photoRetried){e.photoRetried=true;e.status='queued';return}
+  e.photoRetried=false;
+  if(e.status==='failed'&&!e.scan.item?.affixes)e.scan.item={name:'',slot:scanDefaultSlot(),rarity:'Unknown',affixes:[]};
+  bulkCheckRefresh();
 }
 /** A clear message when the photo's own data is gone and there are no kept bytes to read it from (older entries). */
 function lostPhotoError(e,message){return !e.photo&&isPhotoReadError(message)?LOST_PHOTO_MESSAGE:null}
