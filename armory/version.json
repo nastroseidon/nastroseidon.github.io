@@ -1,8 +1,17 @@
 {
- "version": "0.73.1",
+ "version": "0.73.2",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): the app crashed on the phone every time he went to review scanned items (3 times, started before 0.73.0). Not reproduced: the review screen renders without error in Chrome with his real armory-data state (poor, good and Charm items, both characters, 240 fuzzed batches), so the cause is inferred, not confirmed on an iPhone.",
+ "summary": "Nick (2026-12-12): the 0.73.1 picture fix did not stop the phone crash; it happened on the very first item scan. Still not reproducible in Chrome with his real data (single-scan compare screen included), and the Claude read itself finishes (the usage log shows the iPhone reads), so the crash is after the read.",
  "entries": [
+  {
+   "version": "0.73.2",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): the 0.73.1 picture fix did not stop the phone crash; it happened on the very first item scan. Still not reproducible in Chrome with his real data (single-scan compare screen included), and the Claude read itself finishes (the usage log shows the iPhone reads), so the crash is after the read.",
+   "details": [
+    "So the app now leaves a trail. A script error shows a red panel with the message instead of a silent frozen screen. The current step (\"bulk: reading photo 1\", \"bulk results: building cards\", \"verify form\", \"single scan: compare screen\") is kept in localStorage; if the page is dropped, the next start shows \"The app closed by itself last time. It was at: …\".",
+    "No automated test (the code lives in app.mjs, which has no unit harness); checked in Chrome with a simulated kill and a thrown error."
+   ]
+  },
   {
    "version": "0.73.1",
    "date": "2026-12-12",
@@ -64,15 +73,6 @@
     "Nick (2026-12-12): Charms in the stash are split into sub-sections. Under Charms (Item type on): Uniques (Mythics too) first, then one section per Charm set (A-Z, set name from the game data), and inside each set one section per piece (Berú, Fer, Linta, Mlor, Phoba, A-Z), each with its count and a tick box for the whole section. Items keep the chosen sort inside every section; \"Same name together\" still works inside a piece. Charms the game data can't place go under \"Other charms\" last. groupCharmsBySet / charmNameParts in src/stash-sort.mjs.",
     "Nick (2026-12-12): Charms have no potential in the stash. Charm and Seal rows read \"general / build\" (for example 62 / 48) on the Best fit / Upgrade line; before, the stash row passed no item to the score label so a Charm showed a now / potential pair. Sorting by Potential treats a Charm's potential as its score now, and the \"no value\" scrap rule ignores potential for Charms.",
     "Tidy stash now also lists no-value items, with the reason on each row; tests in tests/stash-tidy.test.mjs."
-   ]
-  },
-  {
-   "version": "0.69.0",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): Charm recommendations follow a strict order. (1) Set bonuses come first, the guide's set above any other. (2) Charms the guide names (Fer, Mlor, Beru…) come next: of copies with the same name, the one with the best affixes for the build is worn, and a better copy replaces the worn one (two same-name Charms are never worn together, as before). (3) Everything else is filled by affix value; among the pieces of a set you own, the ones with the best matching affixes are chosen.",
-   "details": [
-    "Already true before: set tiers were counted and the best-affix copy of each name was picked, but a lone Charm with great affixes could outscore a set's bonus points. Now the search compares guide-set points, then other set points, then named-Charm value, then the rest. Same-name affix comparison reuses the existing build match score (0-10) per Charm; ties keep the worn one. A guide-named Charm ranks below any active set bonus (the 0.44.0 rule that another set's 2-piece beats one lone Charm still holds).",
-    "talEvaluate/talSearch in src/talisman.mjs; tests in tests/charm-plan.test.mjs."
    ]
   }
  ]

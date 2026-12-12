@@ -153,6 +153,22 @@ function syncDialog(){
   $('syncNowBtn')?.addEventListener('click',()=>{closeModal();syncNow()});
   $('syncDisconnect')?.addEventListener('click',async()=>{if(!confirm('Remove the token from this device? Your data stays here and on GitHub.'))return;setSyncConfig(null);await dbPut(null,'syncBase');closeModal();showSyncStatus();toast('This device is no longer syncing.')});
 }
+// ----- Crash trail (0.73.2). iPhone Safari can drop the page with no message. The step the app is on is kept in
+// localStorage; if the next start finds the app did not close normally, it says which step it died on. Script errors
+// that would otherwise leave a frozen screen are shown in a red panel instead.
+const TRAIL_KEY='sanctuaryArmory.trail';
+function trail(step){try{localStorage.setItem(TRAIL_KEY,JSON.stringify({step,at:Date.now(),v:APP_VERSION,open:true}))}catch{}}
+function trailDone(){try{const t=JSON.parse(localStorage.getItem(TRAIL_KEY)||'null');if(t){t.open=false;localStorage.setItem(TRAIL_KEY,JSON.stringify(t))}}catch{}}
+function showFault(title,detail){
+  try{
+    let p=document.getElementById('faultPanel');
+    if(!p){p=document.createElement('div');p.id='faultPanel';p.setAttribute('role','alert');p.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#5a1414;color:#fff;border:1px solid #ff6a6a;border-radius:8px;padding:10px 12px;font:13px/1.4 system-ui;max-height:45vh;overflow:auto';document.body.appendChild(p)}
+    p.innerHTML='<strong>'+esc(title)+'</strong><div style="white-space:pre-wrap;word-break:break-word;margin-top:4px">'+esc(String(detail||'').slice(0,700))+'</div><button type="button" style="margin-top:6px" onclick="this.parentNode.remove()">Close</button>';
+  }catch{}
+}
+window.addEventListener('error',e=>{showFault('Something broke ('+(APP_VERSION)+')',(e.message||'')+'\n'+String(e.error?.stack||'').split('\n').slice(0,4).join('\n'));try{localStorage.setItem('sanctuaryArmory.lastError',JSON.stringify({at:Date.now(),msg:e.message,step:JSON.parse(localStorage.getItem(TRAIL_KEY)||'{}').step}))}catch{}});
+window.addEventListener('unhandledrejection',e=>{const r=e.reason;showFault('Something failed ('+(APP_VERSION)+')',(r?.message||String(r))+'\n'+String(r?.stack||'').split('\n').slice(0,4).join('\n'))});
+window.addEventListener('pagehide',trailDone);
 let toastTimer=null;
 // undo: {label, run} adds a button to the toast (Undo after a removal or an item update)
 function toast(message,undo=null){
@@ -2118,7 +2134,7 @@ async function scanFromFile(file,phoneId=null,batch=null){
     const duplicate=state.items.find(x=>x.imageHash===scan.hash);
     if(!ON_SERVER&&!ON_WEB){$('scanStatus').innerHTML='<div class="notice">Text recognition runs in the local server and web editions. Paste the tooltip text below, or enter the item manually.</div>';$('scanPaste').open=true;return}
     const status=text=>{if($('scanStatus'))$('scanStatus').innerHTML='<div class="notice">'+text+batchLabel()+(duplicate?' (this image was already saved with '+esc(duplicate.name)+')':'')+'</div>'};
-    status('Reading the item…');
+    status('Reading the item…');trail('single scan: reading photo');
     try{
       const result=await recognizeFile(file,p=>{if(p?.status==='recognizing text')status('Reading the item… '+Math.round((p.progress||0)*100)+'%');else if(p?.status&&/load/i.test(p.status))status('Loading the text recognizer (first time only)…')});
       scan.ocr=result;await loadCatalog();scan.item=withCatalog(result.item||parseTooltip(result.text));
@@ -2450,6 +2466,7 @@ function applyLegendaryHint(it){
   return changed;
 }
 function scanVerify(){
+  trail('verify form');
   const it=scan.item;it.slot=it.slot&&slotNames[it.slot]?it.slot:'helm';
   const {target}=scanTarget(it.slot);
   const sim=target?aspectMatch(it,target):null,legendaryTarget=target&&target.aspect&&!/unique|mythic/i.test(target.rarity||'');
@@ -2586,6 +2603,7 @@ function upgradeMatchHtml(matches,{rescan,strong}){
   return '<section class="matchbox'+(strong?' strong':'')+'"><h3>'+title+'</h3><p class="muted small">'+lead+'</p>'+matches.map(one).join('')+'</section>';
 }
 function scanGrade(){
+  trail('single scan: compare screen');
   const it=scan.item,c=char();
   // Rings and charms: compare with the slot where this item helps most, or the one picked
   let slot=it.slot;
@@ -2905,7 +2923,7 @@ async function bulkReadQueued(run){
   try{await loadCatalog()}catch{}
   // One photo at a time, in order; photos queued again ("Read again") while this runs are picked up too
   for(let e;bulk===run&&(e=run.entries.find(x=>x.status==='queued'));){
-    e.status='reading';e.error=null;e.note=null;bulkCheckRefresh();
+    e.status='reading';e.error=null;e.note=null;trail('bulk: reading photo '+(run.entries.indexOf(e)+1));bulkCheckRefresh();
     // The photo is kept whatever happens below, so an item that can't be read can still be entered from it
     // A new File from the kept bytes for every read, so Read again never reuses a Blob that has gone unreadable
     const file=photoFile(e.photo,e.file);
@@ -2918,6 +2936,7 @@ async function bulkReadQueued(run){
       const result=await recognizeFile(file,p=>{if(/busy/.test(p?.status||'')){e.note=p.status;bulkCheckRefresh()}},{bulk:true});
       e.scan.ocr=result;e.scan.item=withCatalog(result.item||parseTooltip(result.text));
       bulkReadingNow=false;
+      trail('bulk: photo '+(run.entries.indexOf(e)+1)+' read, cropping');
       e.scan.cropData=await cropToItem(file,result.tooltip?.bbox,e.scan);
       e.status=e.scan.item?.name?'ready':'failed';
       if(e.status==='failed')e.error=lostPhotoError(e,result.claudeError)||result.claudeError||'No item name found in the photo';
@@ -3077,6 +3096,7 @@ function equipNoteHtml(r){
   return '<p class="equipnote small">Equips as <strong>'+esc(slotNames[a.slot]||a.slot)+'</strong> on '+esc(c?.name||'this character')+(old?' · '+esc(tfull(old))+' goes '+(bulk.prevTo==='salvaged'?'to salvage':'to the stash'):' · slot is empty')+'</p>';
 }
 function bulkResults({keepScroll=false}={}){
+  trail('bulk results: building cards');
   const c=char(),b=build(c),scope=bulk.scope||selectedStash();
   // 0.52.6: results stay in the order the photos were taken, so marking them off matches walking through the inventory
   const list=[...bulkTriage()].sort((a,b)=>a.photo-b.photo),sum=triageSummary(list);
@@ -3548,6 +3568,7 @@ async function showVersion(){
 }
 async function init(){
   showVersion();loadCatalog();loadSlotArt();
+  try{const t=JSON.parse(localStorage.getItem(TRAIL_KEY)||'null');if(t?.open&&Date.now()-t.at<30*60000)setTimeout(()=>showFault('The app closed by itself last time ('+t.v+')','It was at: '+t.step+'. Tell Claude this line.'),1500);trail('start')}catch{}
   // A failed read must never look like a new install: retry, and if it still fails, write nothing.
   const read=await retryRead(()=>dbGet());
   const recovery=read.ok?await retryRead(()=>dbGet(RECOVERY_KEY)).then(r=>r.ok?r.value||null:null):null;
