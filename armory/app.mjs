@@ -1,4 +1,4 @@
-import {cloneState,applyPlannerAffixWeights,upgradeImportedTarget,commitBuildImport,effectiveBuild,assessProgression,saveVariant,activateVariant,itemUses,rolloverSeason,reviewWithdrawal,transferWithdrawal,createStore,createCharacter,editCharacter,stashKey,sharedStashItems,duplicateCharacter,archiveCharacter,deleteCharacter,addBuild,addItem,equipItem,unequipItem,switchBuild,scoreItem,priorityQueue,compatibleCharacters,stageGuideImport,applyGuideReview,diffBuild,rollPercent,affixPlan,importArmory} from './src/core.mjs';
+import {cloneState,cloneStateSharingBuilds,applyPlannerAffixWeights,upgradeImportedTarget,commitBuildImport,effectiveBuild,assessProgression,saveVariant,activateVariant,itemUses,rolloverSeason,reviewWithdrawal,transferWithdrawal,createStore,createCharacter,editCharacter,stashKey,sharedStashItems,duplicateCharacter,archiveCharacter,deleteCharacter,addBuild,addItem,equipItem,unequipItem,switchBuild,scoreItem,priorityQueue,compatibleCharacters,stageGuideImport,applyGuideReview,diffBuild,rollPercent,affixPlan,importArmory} from './src/core.mjs';
 import {parseGuideText,parseItemText} from './src/extract.mjs';
 import {parseTooltip,extractTooltip} from './src/item-ocr.mjs';
 import {APP_VERSION} from './src/version.mjs';
@@ -69,7 +69,7 @@ async function save(){
   talAssignCopyNumbers(state.items||[]);
   // One write at a time: quick taps (Codex ticks) queue one more write of the newest state instead of racing.
   if(saveRun){saveAgain=true;return saveRun}
-  saveRun=(async()=>{do{saveAgain=false;lastSaveOk=true;try{await dbPut(state);scheduleRecoveryCopy()}catch(e){lastSaveOk=false;toast('Storage failed, this change wasn’t saved ('+(e?.message||'unknown error')+'). Close the app completely and open it again; your earlier data is still on this device.')}}while(saveAgain);saveRun=null})();
+  saveRun=(async()=>{do{saveAgain=false;lastSaveOk=true;try{trail('save: writing to storage');await dbPut(state);scheduleRecoveryCopy()}catch(e){lastSaveOk=false;toast('Storage failed, this change wasn’t saved ('+(e?.message||'unknown error')+'). Close the app completely and open it again; your earlier data is still on this device.')}}while(saveAgain);saveRun=null})();
   await saveRun;
   scheduleSync();
   return lastSaveOk;
@@ -78,6 +78,7 @@ function scheduleRecoveryCopy(ms=3000){clearTimeout(recoveryTimer);recoveryTimer
 async function writeRecoveryCopy(){
   if(storageLocked||!state)return;
   if(scanBusy()){scheduleRecoveryCopy(5000);return}
+  trail('recovery copy');
   if(!shouldUpdateRecovery(state,recoveryHasData?{characters:[1]}:null))return;   // never replace a copy that has data with an empty armory
   try{await dbPut(recoveryCopy(state),RECOVERY_KEY);recoveryHasData=!isEmptyArmory(state)}catch{}
 }
@@ -101,7 +102,7 @@ async function syncNow({quiet=false}={}){
       const base=await dbGet('syncBase').catch(()=>null)||null;
       const pristine=!state.characters?.length&&!state.items?.length&&!state.builds?.length;
       showSyncStatus('Syncing…','busy');
-      const opts={client:githubClient(cfg),local:state,base,device:cfg.device||deviceName(),prefer:base?'local':pristine?'remote':'local',onStep:t=>showSyncStatus(t,'busy')};
+      const opts={client:githubClient(cfg),local:state,base,device:cfg.device||deviceName(),prefer:base?'local':pristine?'remote':'local',onStep:t=>{trail('sync: '+t);showSyncStatus(t,'busy')}};
       let r;
       try{r=await runSync(opts)}
       catch(error){
@@ -171,11 +172,33 @@ function showFault(title,detail){
 window.addEventListener('error',e=>{showFault('Something broke ('+(APP_VERSION)+')',(e.message||'')+'\n'+String(e.error?.stack||'').split('\n').slice(0,4).join('\n'));try{localStorage.setItem('sanctuaryArmory.lastError',JSON.stringify({at:Date.now(),msg:e.message,step:JSON.parse(localStorage.getItem(TRAIL_KEY)||'{}').step}))}catch{}});
 window.addEventListener('unhandledrejection',e=>{const r=e.reason;showFault('Something failed ('+(APP_VERSION)+')',(r?.message||String(r))+'\n'+String(r?.stack||'').split('\n').slice(0,4).join('\n'))});
 window.addEventListener('pagehide',trailDone);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')trailDone()});   // sent to the background: a later kill by iOS is not a crash
 // 0.73.3: saving and syncing the armory is heavy. Nick's synced armory is about 10 MB (builds are 9 MB of it) and one
 // sync peaks at roughly 400 MB of memory (measured in Node with his real data). Run during a photo read, that is
 // what made iPhone Safari drop the page ("It was at: bulk: reading photo 2"). So the periodic save/sync waits
 // until no photo is being read and no scan dialog is open.
 let photoReads=0;
+// One-time clean-up of the photos already saved (see itemPictures): each is replaced by one small picture. The full-size
+// originals stay in the GitHub data repository (old image files and history), so nothing is lost for good.
+async function shrinkOldPhotos(){
+  if(!state||storageLocked||state.photoShrinkRevision>=1)return;
+  if(scanBusy()||syncRun){setTimeout(shrinkOldPhotos,10000);return}
+  const big=x=>typeof x==='string'&&x.startsWith('data:image/')&&x.length>PICTURE_BYTES;
+  const jobs=state.items.filter(i=>Array.isArray(i.images)&&i.images.some(big));
+  let before=0,after=0,n=0;
+  for(const item of jobs){
+    if(scanBusy()){setTimeout(shrinkOldPhotos,10000);return}
+    trail('shrinking old photos: '+(n+1)+' of '+jobs.length);
+    const keep=item.images.filter(x=>!big(x)),first=item.images.find(big);
+    const small=await shrinkDataURL(first,PICTURE_SIDE,PICTURE_QUALITY);
+    if(small&&small.length<first.length){before+=item.images.filter(big).reduce((t,x)=>t+x.length,0);after+=small.length;item.images=[small,...keep];n++}
+    await new Promise(r=>setTimeout(r,25));   // let go of this photo's pixels before the next
+  }
+  state.photoShrinkRevision=1;
+  await save();
+  if(n)toast('Shrank '+n+' saved photos from '+Math.round(before*.75/1e6)+' MB to '+Math.round(after*.75/1e6)+' MB. Your armory is lighter and faster.');
+  trail('idle');
+}
 function scanBusy(){return heavyWorkBlocked({photoReads,bulk,modalOpen:Boolean($('modal')?.open)})}
 let toastTimer=null;
 // undo: {label, run} adds a button to the toast (Undo after a removal or an item update)
@@ -641,7 +664,7 @@ async function equipCharm(id){
   // All slots full: replace the Charm worth least to the build
   if(!slot)slot=worn.map(x=>({...x,v:talCharmValue(x.item,b).value})).sort((a,b2)=>a.v-b2.v||a.s.localeCompare(b2.s))[0]?.s;
   if(!slot)throw new Error('No Charm slot open on your Seal.');
-  const before=cloneState(state),replaced=itemFor(c,slot);
+  const before=cloneStateSharingBuilds(state),replaced=itemFor(c,slot);
   state=equipItem(state,c.id,id,slot,{stashTab:openTab(sharedStashItems(state.items,c))});
   const moved=state.items.find(i=>i.id===id);if(moved)moved.slot=slot;
   await save();render();
@@ -649,7 +672,7 @@ async function equipCharm(id){
 }
 async function applyCharmPlan(){
   const c=char();if(!c)return;const b=build(c),p=charmPlan(c,b);if(!p?.changed){toast('Your Charms are already the best combination you own.');return}
-  const before=cloneState(state),{assign,clear}=talPlanSlots(c,p.plan,p.limits);
+  const before=cloneStateSharingBuilds(state),{assign,clear}=talPlanSlots(c,p.plan,p.limits);
   const changing=new Set([...clear,...assign.filter(a=>!a.keep).map(a=>a.slot)]);
   for(const s of changing){const id=c.equipment?.[s];if(id)state=unequipItem(state,c.id,id,{stashTab:openTab(sharedStashItems(state.items,c))})}
   for(const a of assign.filter(a=>!a.keep)){state=equipItem(state,c.id,a.itemId,a.slot);const m=state.items.find(i=>i.id===a.itemId);if(m)m.slot=a.slot}
@@ -2012,7 +2035,7 @@ async function equipOn(spec){
   const [itemId,characterId,slot]=spec.split('|');
   const c=state.characters.find(x=>x.id===characterId),item=state.items.find(i=>i.id===itemId);
   if(!c||!item||!slot)throw new Error('Pick a character and slot first');
-  const before=cloneState(state),replaced=state.items.find(i=>i.id===c.equipment?.[slot]);
+  const before=cloneStateSharingBuilds(state),replaced=state.items.find(i=>i.id===c.equipment?.[slot]);
   state=equipItem(state,c.id,itemId,slot,{stashTab:openTab(sharedStashItems(state.items,c))});
   const moved=state.items.find(i=>i.id===itemId);if(moved&&slotGroup(slot))moved.slot=slot;
   await save();closeModal();render();
@@ -2663,7 +2686,7 @@ function scanGrade(){
   document.querySelectorAll('[data-scan-edit]').forEach(b=>b.onclick=scanVerify);
   document.querySelectorAll('[data-scan-prevto]').forEach(sel=>sel.onchange=()=>{scanPrevTo=sel.value;document.querySelectorAll('[data-scan-prevto]').forEach(o=>{o.value=sel.value})});
   document.querySelectorAll('[data-ring-pick]').forEach(btn=>btn.onclick=()=>{if(btn.dataset.ringPick===slot)return;const m=$('modal'),top=m.scrollTop;scan.ringLocked=true;it.slot=btn.dataset.ringPick;scanGrade();$('modal').scrollTop=top});
-  const scanRecord=()=>({...structuredClone(it),images:[scan.cropData,scan.imageData].filter(Boolean),imageHash:scan.hash||null,ocrLines:scan.ocr?.tooltip?.lines||[],rawText:scan.ocr?.text||it.rawText||null,sourceStatus:'Scanned and reviewed by the user',grade:{score:g?.score??null,potential:plan.potential??null,equippedScore:gc?.score??null,build:b?.name||null,variant:b?.variantName||null,target:target?.name||null,at:new Date().toISOString()}});
+  const scanRecord=async()=>({...structuredClone(it),images:await itemPictures([scan.cropData,scan.imageData]),imageHash:scan.hash||null,ocrLines:scan.ocr?.tooltip?.lines||[],rawText:scan.ocr?.text||it.rawText||null,sourceStatus:'Scanned and reviewed by the user',grade:{score:g?.score??null,potential:plan.potential??null,equippedScore:gc?.score??null,build:b?.name||null,variant:b?.variantName||null,target:target?.name||null,at:new Date().toISOString()}});
   const afterScanSave=async(message,undo,goTo)=>{
     await save();
     if(scan.phoneId)fetch('api/phone/inbox/'+encodeURIComponent(scan.phoneId),{method:'DELETE'}).catch(()=>{});
@@ -2674,7 +2697,7 @@ function scanGrade(){
   };
   document.querySelectorAll('[data-scan-upgrade]').forEach(btn=>btn.onclick=async()=>{
     const targetId=btn.dataset.scanUpgrade,before=state.items.find(i=>i.id===targetId);if(!before)return;
-    let record=scanRecord();
+    let record=await scanRecord();
     // Values the player typed in on the crafting plan win until they confirm the scan's (0.46.0)
     const conflicts=manualConflicts(before,record);
     if(conflicts.length&&btn.dataset.resolved==null){
@@ -2693,7 +2716,7 @@ function scanGrade(){
   document.querySelectorAll('[data-scan-save]').forEach(btn=>btn.onclick=async()=>{
     const action=btn.dataset.scanSave;
     if(action==='equip'&&!c){toast('Create a character first');return}
-    const record=scanRecord();
+    const record=await scanRecord();
     record.location=action==='equip'?'stash':action;record.ownerCharacterId=action==='equip'?c.id:null;
     state=addItem(state,record);const saved=state.items.at(-1);
     if(action==='equip'){try{const same=talSameNameWorn(c,saved,state.items);state=equipItem(state,c.id,saved.id,same?same.slot:saved.slot,{previous:scanPrevTo,stashTab:openTab(sharedStashItems(state.items,c))})}catch(error){state.items=state.items.filter(i=>i.id!==saved.id);toast(error.message);return}}
@@ -3153,6 +3176,19 @@ async function shrinkDataURL(dataUrl,max=1280,quality=0.8){
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);const out=c.toDataURL('image/jpeg',quality);c.width=c.height=0;return out;
   }catch{return null}
 }
+// 0.73.5 (Nick, 2026-12-12): a saved item keeps ONE small picture (long side 640 px, about 60 KB), not the 1,600 px crop
+// plus a 1,280 px screenshot (about 700 KB). Nick's armory held ~260 full photos, 134 MB, inside the saved state: every save,
+// undo copy and sync moved all of it, which iPhone Safari did not survive. Nothing needs the big photo after the review: the
+// item's text is saved and the photo's fingerprint (imageHash) still finds duplicates.
+const PICTURE_SIDE=640,PICTURE_QUALITY=0.7,PICTURE_BYTES=120000;   // data URL length above which a saved photo is shrunk
+async function itemPictures(sources){
+  for(const src of sources){
+    if(!src)continue;
+    const small=await shrinkDataURL(typeof src==='function'?await src():src,PICTURE_SIDE,PICTURE_QUALITY);
+    if(small)return [small];
+  }
+  return [];
+}
 async function bulkSave(list,scope){
   const btn=$('bulkSave');if(btn){if(btn.disabled)return;btn.disabled=true}
   const stateBefore=state;
@@ -3182,7 +3218,8 @@ async function bulkSaveRun(list,scope){
     const e=r.entry,tab=bulk.tab||openTab(tabItems,null);firstTab??=tab;
     const moved=r.existing&&moveExisting(r,{location:'stash',realm:'eternal',season:null,ownerCharacterId:null,stashTab:tab,transferEligibility:'permitted'});
     if(moved){tabItems.push(moved);continue}
-    const record={...structuredClone(e.scan.item),images:[e.scan.cropData,await shrinkDataURL(await bulkFullImage(e))].filter(Boolean),imageHash:e.scan.hash||null,rawText:e.scan.ocr?.text||e.scan.item.rawText||null,sourceStatus:'Bulk scanned and reviewed by the user',location:'stash',ownerCharacterId:null,stashTab:tab,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null,classIds:e.scan.item.classIds||[],
+    trail('bulk save: photo of '+(r.entry.scan.item?.name||'item'));
+    const record={...structuredClone(e.scan.item),images:await itemPictures([e.scan.cropData,()=>bulkFullImage(e)]),imageHash:e.scan.hash||null,rawText:e.scan.ocr?.text||e.scan.item.rawText||null,sourceStatus:'Bulk scanned and reviewed by the user',location:'stash',ownerCharacterId:null,stashTab:tab,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null,classIds:e.scan.item.classIds||[],
       grade:bulk.merge?{score:r.current??null,potential:r.potential??null,build:r.basis,at}:{score:r.thisBuild?.score??null,potential:r.thisBuild?.potential??null,build:build(c)?.name||null,at},triage:{tier:r.tier,current:r.current,potential:r.potential,basis:r.basis,general:r.general.score,at}};
     state=addItem(state,record);tabItems.push(state.items.at(-1));
   }
@@ -3192,7 +3229,7 @@ async function bulkSaveRun(list,scope){
   for(const r of equipping){
     const e=r.entry,slot=bulkEquip.get(e.id).slot;let itemId=r.duplicate?.id||null;
     if(!itemId){
-      const record={...structuredClone(e.scan.item),slot,images:[e.scan.cropData,await shrinkDataURL(await bulkFullImage(e))].filter(Boolean),imageHash:e.scan.hash||null,rawText:e.scan.ocr?.text||e.scan.item.rawText||null,sourceStatus:(bulk.gear?'Scanned from the character’s equipped gear':'Bulk scanned and equipped')+' and reviewed by the user',location:'stash',ownerCharacterId:null,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null,classIds:e.scan.item.classIds||[],
+      const record={...structuredClone(e.scan.item),slot,images:await itemPictures([e.scan.cropData,()=>bulkFullImage(e)]),imageHash:e.scan.hash||null,rawText:e.scan.ocr?.text||e.scan.item.rawText||null,sourceStatus:(bulk.gear?'Scanned from the character’s equipped gear':'Bulk scanned and equipped')+' and reviewed by the user',location:'stash',ownerCharacterId:null,realm:scope.realm||null,season:scope.realm==='eternal'?null:scope.season||null,classIds:e.scan.item.classIds||[],
         grade:{score:r.thisBuild?.score??null,potential:r.thisBuild?.potential??null,build:build(c0)?.name||null,at},triage:{tier:r.tier,current:r.current,potential:r.potential,basis:r.basis,general:r.general.score,at}};
       state=addItem(state,record);itemId=state.items.at(-1).id;
     }
@@ -3218,7 +3255,9 @@ async function bulkSaveRun(list,scope){
   }
   const merge=bulk.merge,skipped=list.length-keepers.length-salvaged.length;
   state.history.push({id:crypto.randomUUID(),at,type:'bulk_scan',characterId:merge?null:c?.id||null,note:(merge?'Season-end merge'+(merge.season?' (Season '+merge.season+')':'')+', batch '+merge.batch+': ':bulk.gear?'Equipped gear scan: ':'Bulk scan: ')+(equipped?equipped+' equipped'+(takenOff?' ('+takenOff+' taken off, '+(bulk.prevTo==='salvaged'?'marked salvaged':'to the stash')+')':'')+', ':'')+keepers.length+' kept'+(firstTab?' (tab '+firstTab+')':'')+', '+salvaged.length+' marked salvaged, '+skipped+' skipped'+(learnedAspects.length?'. Codex updated: '+learnedAspects.join(', '):'')});
+  trail('bulk save: writing the armory');
   if(!await save()){state=stateBefore0;throw new Error('the browser couldn’t write to storage')}
+  trail('bulk save: written, closing');
   if(merge){
     merge.totals.kept+=keepers.length;merge.totals.salvaged+=salvaged.length;merge.totals.skipped+=skipped;
     bulk={entries:[],tab:bulk.tab,reading:false,saved:false,merge:{...merge,batch:merge.batch+1}};
@@ -3645,7 +3684,9 @@ async function init(){
   openShareLink();afterUpdateNotice().then(()=>checkForUpdate());
   showSyncStatus();
   if(offerRestore){restorePending=true;showRestoreOffer(offerRestore);return}
-  if(syncConfig()?.token){lastAutoSync=Date.now();syncNow({quiet:true})}
+  // Shrink the old photos first (once), then the start-up sync: one sync of a 190 MB armory is what the phone could not carry
+  const lighten=state.photoShrinkRevision>=1?Promise.resolve():new Promise(r=>setTimeout(r,3000)).then(shrinkOldPhotos).catch(()=>{});
+  if(syncConfig()?.token){lastAutoSync=Date.now();lighten.then(()=>syncNow({quiet:true}))}
 }
 // ----- Start-up protection (src/storage-guard.mjs)
 let restorePending=false;

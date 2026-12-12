@@ -1,8 +1,28 @@
 {
- "version": "0.73.3",
+ "version": "0.73.5",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): the crash trail said \"It was at: bulk: reading photo 2\" while scanning 10 Charms. Cause (measured, not yet confirmed on the phone): after the first photo's Claude read, the usage record triggers a save 2.5 s later and a GitHub sync 4 s after that, right in the middle of photo 2's read. His synced armory is about 10 MB (the five imported builds are 9 MB of it, 550 KB of paragon data per stage) and one sync of it peaks at about 400 MB of memory (Node, his real data), on top of the photo decode. iPhone Safari drops the page. That also explains why it began today, after the big builds were imported.",
+ "summary": "Nick (2026-12-12): \"do we even need the photo after the items are scanned and reviewed?\" Chose: new scans and shrink the old photos. Cause behind the phone crashes (measured, not confirmed on the phone): Nick's armory holds about 260 saved photos, 134 MB, inline in the saved state, against 9 MB of builds. Every save, copy and sync moved all of it. My earlier test copy of his data had no photos, which is why it didn't reproduce.",
  "entries": [
+  {
+   "version": "0.73.5",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): \"do we even need the photo after the items are scanned and reviewed?\" Chose: new scans and shrink the old photos. Cause behind the phone crashes (measured, not confirmed on the phone): Nick's armory holds about 260 saved photos, 134 MB, inline in the saved state, against 9 MB of builds. Every save, copy and sync moved all of it. My earlier test copy of his data had no photos, which is why it didn't reproduce.",
+   "details": [
+    "A saved item now keeps ONE small picture (long side 640 px, about 25-60 KB), made from the review crop, instead of the full crop plus a 1,280 px screenshot. Bulk keep, bulk equip and single scan all use itemPictures. The text and the photo's fingerprint (imageHash, used for duplicates) are unchanged; salvaged items still keep no photo.",
+    "One-time clean-up: 3 s after start (before the start-up sync) every saved photo over about 90 KB is replaced by a small one, one at a time, then saved once (state.photoShrinkRevision). Tested on a copy of his real data: 70 photos 39 MB to 3 MB, kept after a reload. The full-size originals stay in the GitHub data repository (old image files and git history), so nothing is lost for good.",
+    "Tests: tests/small-item-pictures.test.mjs; tests/bulk-read-memory.test.mjs updated (the full image is now only a fallback)."
+   ]
+  },
+  {
+   "version": "0.73.4",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12, 0.73.3): 10 items scanned, checked and reviewed fine; tapping Save restarted the app (\"It was at: bulk results: building cards\"). The read crash is gone (0.73.3), the crash moved to Save.",
+   "details": [
+    "Likely cause (not confirmed on the phone): every addItem/equipItem/... deep-cloned the entire armory, and saving 10 items does that 10 times, plus the undo snapshots. Nick's armory is 10 MB, 9 MB of it imported builds that almost no edit touches. Edits now copy the armory but share the build objects (cloneStateSharingBuilds in src/core.mjs); saveVariant and activateVariant take their own copy of the one build they change (ownBuild), so the old state is never altered. Also used by the re-scan/remove helpers in src/item-match.mjs and the undo snapshots in app.mjs.",
+    "The crash trail now also names the save steps (\"bulk save: photo of …\", \"bulk save: writing the armory\", \"save: writing to storage\", \"recovery copy\", \"sync: …\"), and going to the background no longer counts as a crash.",
+    "Tests: tests/state-copy-shares-builds.test.mjs."
+   ]
+  },
   {
    "version": "0.73.3",
    "date": "2026-12-12",
@@ -54,24 +74,6 @@
    "date": "2026-12-12",
    "summary": "Nick (2026-12-12): the Charm sub-sections fold away too. Uniques, each Charm set and each set piece inside a set have a heading you tap to hide or show its items; the count stays on the heading. Same behaviour and storage as the item-type sections (sanctuaryArmory.stashCollapsed, remembered), a typed search opens them all, and the tick box for the whole section hides while it is folded. Folding a set hides its pieces. Sorting is unchanged. normalizeCollapsedTypes / toggleCollapsedType in src/stash-sort.mjs accept ids starting with charm:.",
    "details": []
-  },
-  {
-   "version": "0.72.0",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): a Charm that is the only one of its piece in its set is always kept. Set Charms are now compared per piece and set (Mlor of the Den Mother against other Mlors of the Den Mother). If it is the only one, it is kept, never greyed and never \"no value\", whatever it rolled. With two or more, the better one stays and the others get the Scrap mark; a better copy that a character *wears* counts as well as one in the stash (a weaker worn copy never makes a stash one scrap). \"Better\" is the existing general value (now, then potential, then item power). Charms the game data can't place in a set keep the old shared rule (best 7). Uniques/Mythics are still only replaced by a same-name copy.",
-   "details": [
-    "Not changed: bulk-scan \"Already covered\" for new Charms still uses the old shared rule."
-   ]
-  },
-  {
-   "version": "0.71.0",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): every stored item has one job: Equip, Craft or Keep (else Scrap). Players only swap to a better version for their build, so recommendations now follow three steps. (1) Equip: the item beats what a character wears right now for their build (the existing \"▲ Upgrade\"). (2) Craft: for the build being worked on, the item with the best *potential* after upgrades (1+ point above the worn item's potential, but not better yet today); one per slot per character, two for rings; Charms stay with the Charm plan. A craft target is never grey/scrap. (3) Keep: everything left is kept by general value (Crit %, Crit Damage, main stats, Maximum Life, Armor, skill ranks, resistances, movement speed and rolls, Greater Affixes, item power), so a new build can use it; only the weakest of a kind and items worth nothing to any class are Scrap (unchanged 0.70.0 rule).",
-   "details": [
-    "Stash rows get a small Equip · Name, Craft · Name or Keep tag (hover for why) and the Stash scan line totals Equip / Craft / Keep / Scrap.",
-    "Already matched before: Equip (upgrade now), the general-value keep/scrap ranking, \"no value\" scrap. New: Craft role and its scrap protection (before, a best-potential item could be greyed out if better items of its kind by general value were kept). My readings: \"best general\" = existing general value now, then potential, then item power; an item that is both a craft target and a keeper is labelled Craft. The craft slot is the one with the best gain now, so a ring or charm slot can differ slightly from the Better potential toggle on Equipment.",
-    "src/stash-roles.mjs, tests in tests/stash-roles.test.mjs."
-   ]
   }
  ]
 }

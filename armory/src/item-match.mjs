@@ -5,7 +5,7 @@
 //   can change: one base affix (enchant), the aspect and so the legendary's name (imprint), tempered affixes,
 //               affix values going up (masterwork), sockets and gems
 //   can't change: the slot, item power, Greater Affixes, the other base affixes, a unique's name
-import {cloneState} from './core.mjs';
+import {cloneStateSharingBuilds as cloneState} from './core.mjs';
 import {affixNameMatch} from './item-grade.mjs';
 
 export const MATCH_STRONG=70;     // offer "Update" as the default choice
