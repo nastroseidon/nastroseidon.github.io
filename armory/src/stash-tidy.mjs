@@ -8,15 +8,29 @@
 //    but it still counts as one of the better items
 import {generalValue} from './stash-triage.mjs';
 import {qualityRank,isFavorite} from './stash-sort.mjs';
+import {handsOf} from './weapon-hands.mjs';
 
 export const TIDY_KEEP={ring:3,charm:7,other:2};
 const tdFamily=slot=>/^ring\d*$/.test(slot||'')?'ring':/^charms?\d*$/.test(slot||'')?'charm':String(slot||'other');
+// 0.69.0 (Nick, 2026-12-12): weapons are compared by hands, not by the one 'weapon' slot: every two-handed weapon
+// (a 2H Mace and a 2H Axe alike) against the others, every one-handed weapon against the others, every offhand
+// (Shield, Focus, Totem) against the others, except class-specific offhands, which only compete inside their class
+// (Druid Totems against Druid Totems, a Necromancer-only offhand against the same). A weapon whose hands are unknown stays in a group of its own.
+const tdHands=(i,hands)=>{const h=(hands||handsOf)(i);return h==='2h'||h==='1h'?h:null};
+const tdGroup=(i,hands)=>{
+  const f=tdFamily(i.slot);
+  if(f==='weapon')return 'weapon-'+(tdHands(i,hands)||'unknown');
+  if(f==='offhand'){const c=tdClasses(i);return c.length?'offhand-'+[...c].sort().join('+'):'offhand'}
+  return f;
+};
+/** The classes an item is limited to: its own list, else the ones its type implies (a Totem is Druid only). */
+const tdClasses=i=>i.classIds?.length?i.classIds:/^totem$/i.test(String(i.itemType||i.typeName||''))?['druid']:[];
 export const tidyKeepCount=family=>TIDY_KEEP[family]??TIDY_KEEP.other;
 const tdUnique=i=>qualityRank(i)>=5; // Unique, Mythic
 const tdName=i=>String(i?.name||'').toLowerCase().replace(/\s+/g,' ').trim();
 const tdNum=v=>typeof v==='number'&&Number.isFinite(v)?v:-1;
 /** Can `better` stand in for `item` on every class that could use `item`? */
-const tdCovers=(better,item)=>!better.classIds?.length||Boolean(item.classIds?.length&&item.classIds.every(c=>better.classIds.includes(c)));
+const tdCovers=(better,item)=>{const b=tdClasses(better),a=tdClasses(item);return !b.length||Boolean(a.length&&a.every(c=>b.includes(c)))};
 
 const tdDefaultValue=i=>{const g=generalValue(i);return {score:g.score,potential:g.potential}};
 function tdRank(i,valueOf,cache){
@@ -33,13 +47,13 @@ function tdBeats(b,a,valueOf,cache){
  * Which items in `pool` already cover `item`? Returns null when `item` is a keeper.
  * @returns {family, keep, better:[items best first]} | null
  */
-export function outclassInfo(item,pool,{valueOf=tdDefaultValue,cache=new Map()}={}){
-  const family=tdUnique(item)?'unique':tdFamily(item.slot),keep=family==='unique'?1:tidyKeepCount(family);
+export function outclassInfo(item,pool,{valueOf=tdDefaultValue,cache=new Map(),hands=null}={}){
+  const family=tdUnique(item)?'unique':tdGroup(item,hands),keep=family==='unique'?1:tidyKeepCount(family);
   const better=[];
   for(const o of pool||[]){
     if(o===item||(o.id!=null&&o.id===item.id))continue;
     if(family==='unique'){if(!tdUnique(o)||tdName(o)!==tdName(item))continue}
-    else if(tdUnique(o)||tdFamily(o.slot)!==family)continue;
+    else if(tdUnique(o)||tdGroup(o,hands)!==family)continue;
     if(!tdCovers(o,item))continue;
     if(tdBeats(o,item,valueOf,cache))better.push(o);
   }
@@ -52,14 +66,18 @@ export function outclassInfo(item,pool,{valueOf=tdDefaultValue,cache=new Map()}=
  * The stash items that no longer need to stay.
  * @param items       the stash items
  * @param isProtected (item) => true for items that must stay (e.g. an upgrade for a character). Favorites always stay.
- * @returns [{item, family, keep, better:[items], score}]
+ * @param noValue     (item) => true for an item that is worth nothing to any class or build (listed even when no
+ *                    better copy exists). Uniques and Mythics are never "no value": only a same-name copy replaces them.
+ * @param hands       (item) => '1h' | '2h' | null, to tell weapons apart (default: the item's own type or name)
+ * @returns [{item, reason:'covered'|'novalue', family, keep, better:[items], score}]
  */
-export function tidyStash(items,{valueOf=tdDefaultValue,isProtected=()=>false}={}){
+export function tidyStash(items,{valueOf=tdDefaultValue,isProtected=()=>false,noValue=()=>false,hands=null}={}){
   const cache=new Map(),out=[];
   for(const item of items||[]){
     if(isFavorite(item)||isProtected(item))continue;
-    const info=outclassInfo(item,items,{valueOf,cache});
-    if(info)out.push({item,...info,score:tdRank(item,valueOf,cache)[0]});
+    const info=outclassInfo(item,items,{valueOf,cache,hands});
+    if(info)out.push({item,reason:'covered',...info,score:tdRank(item,valueOf,cache)[0]});
+    else if(!tdUnique(item)&&noValue(item))out.push({item,reason:'novalue',family:tdGroup(item,hands),keep:0,better:[],score:tdRank(item,valueOf,cache)[0]});
   }
   return out;
 }
