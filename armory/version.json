@@ -1,8 +1,14 @@
 {
- "version": "0.63.0",
+ "version": "0.64.0",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): equip a stash item directly on a character, and pick another stash item of the same type to compare or equip. Stash rows and item details have an Equip button that lists every character who can wear the item with class, level, Paragon, season, build, the slot it would take, what it replaces and the build score; tapping Equip equips it (replaced item goes to the stash, Undo in the toast). The Armory slot inspector and the Compare screen list other stash items of the same type (other Boots for Boots; any ring or Charm) with fit scores, each with Compare and Equip. sameItemType, sameTypeItems, equipTargets in src/equip-plan.mjs; tests in tests/equip-plan.test.mjs.",
+ "summary": "Nick (2026-12-12): tapping outside a popup now closes it, the same as the ✕ button. Applies to every popup (they share one dialog, so ✕ behaviour is kept: nothing extra is asked). Taps and scrolling inside, the frame, and a text selection dragged out do not close it. The bulk-scan camera keeps ✕ / Esc only, so a stray tap can't end a capture. src/modal-dismiss.mjs; tests in tests/modal-dismiss.test.mjs.",
  "entries": [
+  {
+   "version": "0.64.0",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): tapping outside a popup now closes it, the same as the ✕ button. Applies to every popup (they share one dialog, so ✕ behaviour is kept: nothing extra is asked). Taps and scrolling inside, the frame, and a text selection dragged out do not close it. The bulk-scan camera keeps ✕ / Esc only, so a stray tap can't end a capture. src/modal-dismiss.mjs; tests in tests/modal-dismiss.test.mjs.",
+   "details": []
+  },
   {
    "version": "0.63.0",
    "date": "2026-12-12",
@@ -69,14 +75,6 @@
     "Farming guide: a Unique Charm target now also mentions Craft Unique Charm.",
     "Recipes in season-rules.mjs (Season 16): Craft Unique Charm (1 Ancestral Unique + 3 Unique Charms + 1 Enhanced + 50 Raw Primordial Dust + 100 Infused Horadric Resin), Reroll Charm Set (1 Set Charm + 25 Raw + 50 Resin), Horadric Reroll (1 Pure + 100 Raw + 100 Resin); Affix Value Reroll now noted as working on Talisman items. Source: Maxroll's Horadric Cube page, checked 2026-12-11. Mobalytics' page was blocked (403) from here, so the 900 item power for Craft Unique Charm comes from Nick's note (Maxroll lists none), and the \"3 Unique Charms\" input is Maxroll's only; confirm in game.",
     "Tests: tests/charm-cube.test.mjs. Not screenshotted (no browser in this session)."
-   ]
-  },
-  {
-   "version": "0.57.1",
-   "date": "2026-12-11",
-   "summary": "Bulk results: Back to items and Save sit side by side",
-   "details": [
-    "Nick (2026-12-11): the bottom buttons on the bulk results screen should be side by side, not stacked. The painted Save button doesn't wrap, so with a long label (\"Save · keep 0 · salvage 10\") it was pushed below Back to items. The bar is now one row on phone width: Back to items keeps its size and Save takes the rest at a slightly smaller size. Checked at 390 px wide with 4 and 10 items (no truncation)."
    ]
   }
  ]
