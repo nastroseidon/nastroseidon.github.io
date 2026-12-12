@@ -1,8 +1,19 @@
 {
- "version": "0.67.0",
+ "version": "0.68.0",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): some rings and amulets carry a Horadric line \"+1 Set count to <Talisman set>\". That is a free set point (fill the build's set with four Charms and the ring makes five, or free a slot for a Charm of another set), but the app didn't treat it as a perk, so a ring tuned for the build's set graded like any ring.",
+ "summary": "Nick (2026-12-12): Charms and Seals no longer show crafting-plan steps. The 3 to 1 Transmutation, the Horadric-item step and the \"Rework or replace\" block are gone from the Charm/Seal item view (the whole Crafting plan card is hidden for them); nothing to tick off. The score (\"general / build\") and general value stay.",
  "entries": [
+  {
+   "version": "0.68.0",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): Charms and Seals no longer show crafting-plan steps. The 3 to 1 Transmutation, the Horadric-item step and the \"Rework or replace\" block are gone from the Charm/Seal item view (the whole Crafting plan card is hidden for them); nothing to tick off. The score (\"general / build\") and general value stay.",
+   "details": [
+    "Stash: pick several items to delete. Every stash row has its own tick box (no select mode any more). Ticks stay while you scroll, search or sort. A bar appears while anything is ticked: Delete N (with Undo), Select all, Clear, Move to tab. Each type section and each same-name group has a tick box to pick the whole group. Only items on screen can stay ticked, so nothing hidden by a search, tab or collapsed section is deleted by accident.",
+    "Stash: \"Same name together\" checkbox. Items that share a name sit under one heading (for example every Fer of the Red Wolf Moon), best to worst inside the group by the chosen sort, placed where the group's best item would be. Names that occur once stay plain rows. It works under the collapsible Charms and Seals sections (and everywhere else).",
+    "Stash: \"Item type\" is a checkbox, \"Grade\" replaces \"Item type, then grade\". Item type (on by default, remembered) packs the list into type sections in character-screen order; the sort orders items inside each section. Grade sorts by score now for the build, then potential, then general value, so gear with no build score still sorts. Upgrades first, Current, Potential, General and Game order are unchanged. An old saved \"Item type\" sort becomes Grade.",
+    "groupByName, stashNameKey, normalizeStashGroup and the byType option in src/stash-sort.mjs; talismanPlan returns no steps in src/item-grade.mjs; tests in tests/stash-sort.test.mjs and tests/talisman-plan.test.mjs."
+   ]
+  },
   {
    "version": "0.67.0",
    "date": "2026-12-12",
@@ -71,15 +82,6 @@
     "Cause: the upgrade list ignores gains under 3 points as \"about the same\", and that margin also applied in potential mode, so a +2 potential gain landed in the hidden \"close\" list.",
     "Fix: in potential mode any whole point of higher potential now counts (margin 1). \"Better now\" keeps the 3-point margin.",
     "stashScan / upgradeMargin in src/stash-scan.mjs; tests in tests/upgrade-by.test.mjs."
-   ]
-  },
-  {
-   "version": "0.61.0",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): do stash and equipped items with \"Done? Record it\" ticks get their potential updated, since anything ticked done can be rerolled? Yes for the build score: \"now / potential\" is worked out live from each item's recorded data (ticks included), the same way for stash and equipped items, and since 0.60.0 a ticked enchant or imprint that rolled low keeps its potential at the goal. A recorded Horadric reroll still lowers it.",
-   "details": [
-    "Gap fixed: the General value potential ignored the one-enchanted-affix rule and always assumed the weakest affix could be enchanted. An item that already has an enchanted affix (scanned or ticked done) now re-rolls that affix, at the roll it has now, so a low recorded enchant lifts the potential and an item can't count a second enchant.",
-    "generalValue in src/stash-triage.mjs; tests in tests/potential-hold.test.mjs."
    ]
   }
  ]

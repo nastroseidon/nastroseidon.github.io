@@ -229,28 +229,14 @@ function rerollOddsCalc(item,target,grade=gradeItem(item,target),{protect=null}=
 
 /** Charms and Seals: items in a Talisman slot (seal, charm1-6, charms). */
 export function isTalismanItem(item){return Boolean(item)&&talIsTalismanSlot(item.slot)}
-const TAL_KEEP_SCORE=70,TAL_JUNK_SCORE=40;
 /**
- * The plan for a Charm or Seal (0.66.0, Nick 2026-12-12). They can't be enchanted, tempered or upgraded in place, so
- * there is no potential beyond the score now. Options: Horadric Cube "3 to 1" (three of the same kind turn into one
- * different one: new name, type and affixes; for a Seal it can add a sixth Charm slot or change the aspect, affixes or
- * Horadric set bonus), and for a junk Charm, a Legendary item plus 5 Set Charms turns into a Horadric item.
+ * The plan for a Charm or Seal (0.68.0, Nick 2026-12-12): none. They can't be enchanted, tempered or upgraded in place,
+ * so there is no potential beyond the score now, and the Cube's 3 to 1 Transmutation and Horadric-item fodder are not
+ * steps to tick off one by one (0.66.0 listed them; Nick doesn't want to record the 3 used or the 5 Set Charms).
+ * The score ("general / build") and the general value stay; Charm/Seal advice lives on the Talisman tab.
  */
 function talismanPlan(item,grade){
-  const seal=/^seal$/i.test(item.slot||''),score=grade.score,steps=[];
-  const keep=score>=TAL_KEEP_SCORE,junk=score<TAL_JUNK_SCORE;
-  const add=(station,action,bullets,meta)=>steps.push({step:steps.length+1,station,action,bullets,detail:bullets.map(PLAIN).join(' '),scored:false,optional:true,...meta});
-  add('Horadric Cube','3 to 1 Transmutation',seal
-    ?['Put **3 of the same Seal** in the Cube. They become **1 Seal**, a different one.','It can add a **sixth Charm slot**, or change the **aspect**, **affixes** and **Horadric set bonus**.','A gamble: you can’t pick what you get.']
-    :['Put **3 of the same Charm** in the Cube. They become **1 Charm**, a different one.','It gets a new **name, type and affixes**.','A gamble: you can’t pick what you get.'],{kind:'transform'});
-  if(!seal&&junk)add('Horadric Cube','Make a Horadric item',['Use this as fodder: **1 Legendary item + 5 Set Charms** become a **Horadric item**.','Only worth it for a Charm you don’t need.'],{kind:'horadric'});
-  const notReachable=[];
-  const missing=(grade.affixRows||[]).filter(r=>r.status==='missing'&&!r.substitute);
-  for(const r of missing)notReachable.push({what:r.target.name,why:(seal?'Seals':'Charms')+' can’t be enchanted or upgraded in place. Only a 3 to 1 transmutation changes the affixes.'});
-  const verdict=keep?{kind:'keep',title:'Keep this '+(seal?'Seal':'Charm'),text:'It scores well for the build, and it can’t be upgraded in place anyway.'}
-    :junk&&!seal?{kind:'rework',title:'Fodder',text:'It adds little to the build. Spend it on a 3 to 1 transmutation, or as one of 5 Set Charms for a Horadric item.'}
-    :{kind:'rework',title:'Only a transmutation changes it',text:'It can’t be enchanted or upgraded in place. Three of the same kind in the Cube turn into one different one.'};
-  return {steps,potential:score,notReachable,verdict,reroll:null};
+  return {steps:[],potential:grade.score,notReachable:[],verdict:null,reroll:null};
 }
 
 /**

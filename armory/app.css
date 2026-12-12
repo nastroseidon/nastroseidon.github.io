@@ -1297,3 +1297,27 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .equipchoice .rowinfo small{display:block}
 .equipchoice button[disabled]{opacity:.45}
 .formername,.row small.formername{display:block;color:var(--muted);font-style:italic;font-size:.72rem;text-transform:none;letter-spacing:0;overflow-wrap:anywhere}
+
+/* 0.68.0 Stash: a tick box on every row, a bar that appears while items are ticked, and the two grouping checkboxes. */
+.selectbar[hidden]{display:none}
+.rowpick{position:absolute;top:2px;left:2px;z-index:3;width:44px;height:44px;display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.rowpick input,.grouppick input{width:22px;height:22px;margin:0;accent-color:#b8544c;cursor:pointer}
+.list .row:has(>.rowpick) .rowinfo strong{display:block;padding-left:34px}
+.list .row.picked{border-color:#c97862;background:#3a2321}
+.list .row.ingroup{border-left:3px solid var(--gold,#c9a24a)}
+.listgroup.namegroup{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 4px;padding:2px 2px 2px 8px;border-left:3px solid var(--gold,#c9a24a);font-size:.82rem;letter-spacing:.04em;color:var(--gold2,#e2c27a)}
+.namegroup .nametitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grouppick{flex:0 0 auto;width:44px;height:36px;display:grid;place-items:center;cursor:pointer;margin-left:auto}
+.listgroup.stashtype{display:flex;align-items:center}
+.listgroup.stashtype .typetoggle{flex:1 1 auto;width:auto;min-width:0}
+.stashchecks{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0}
+.stashcheck{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-size:.85rem;color:var(--text)}
+.stashcheck input{width:22px;height:22px;margin:0;accent-color:#b8544c}
+.stashchecks{grid-column:1/-1}
+@media(min-width:760px){
+  .stashlist .row .rowinfo strong{padding-left:34px}
+  .stashlist>.namegroup{grid-column:1/-1}
+}
+.selectbar .selhead{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%}
+.selectbar .selhead .danger{padding:8px 16px;font-size:.9rem}
+@media(max-width:1100px){.selectbar{padding:8px 10px;gap:8px}.selbtns{gap:6px}.selbtns select{flex:1.4}}
