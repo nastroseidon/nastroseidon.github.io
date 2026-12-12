@@ -1,19 +1,27 @@
 {
  "version": "0.64.0",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): tapping outside a popup now closes it, the same as the ✕ button. Applies to every popup (they share one dialog, so ✕ behaviour is kept: nothing extra is asked). Taps and scrolling inside, the frame, and a text selection dragged out do not close it. The bulk-scan camera keeps ✕ / Esc only, so a stray tap can't end a capture. src/modal-dismiss.mjs; tests in tests/modal-dismiss.test.mjs.",
+ "summary": "Nick (2026-12-12): when an item gains a new Aspect its name changes in game, but the stash kept the old name, and nobody remembers what it used to be.",
  "entries": [
   {
    "version": "0.64.0",
    "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): tapping outside a popup now closes it, the same as the ✕ button. Applies to every popup (they share one dialog, so ✕ behaviour is kept: nothing extra is asked). Taps and scrolling inside, the frame, and a text selection dragged out do not close it. The bulk-scan camera keeps ✕ / Esc only, so a stray tap can't end a capture. src/modal-dismiss.mjs; tests in tests/modal-dismiss.test.mjs.",
-   "details": []
+   "summary": "Nick (2026-12-12): when an item gains a new Aspect its name changes in game, but the stash kept the old name, and nobody remembers what it used to be.",
+   "details": [
+    "A re-scan that reads a new name already replaced it; now the old name is kept on the item as \"Formerly …\" (stash row, item view, stash search) and is listed in the upgrade history. Undo the update brings it back.",
+    "Recording an Imprint on the crafting plan has an \"Item name in game now\" field, so the stash name follows the game. Undo or untick the step restores the old name.",
+    "Edit item remembers the old name when you rename an item by hand.",
+    "Matching (\"already saved\", re-scan) treats a former name as the same item, so a renamed item is never saved twice.",
+    "noteFormerName / formerNameList in src/item-match.mjs; tests in tests/item-match.test.mjs."
+   ]
   },
   {
    "version": "0.63.0",
    "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): equip a stash item directly on a character, and pick another stash item of the same type to compare or equip. Stash rows and item details have an Equip button that lists every character who can wear the item with class, level, Paragon, season, build, the slot it would take, what it replaces and the build score; tapping Equip equips it (replaced item goes to the stash, Undo in the toast). The Armory slot inspector and the Compare screen list other stash items of the same type (other Boots for Boots; any ring or Charm) with fit scores, each with Compare and Equip. sameItemType, sameTypeItems, equipTargets in src/equip-plan.mjs; tests in tests/equip-plan.test.mjs.",
-   "details": []
+   "summary": "Nick (2026-12-12): tapping outside a popup now closes it, the same as the ✕ button. Applies to every popup (they share one dialog, so ✕ behaviour is kept: nothing extra is asked). Taps and scrolling inside, the frame, and a text selection dragged out do not close it. The bulk-scan camera keeps ✕ / Esc only, so a stray tap can't end a capture. src/modal-dismiss.mjs; tests in tests/modal-dismiss.test.mjs.",
+   "details": [
+    "Nick (2026-12-12): equip a stash item directly on a character, and pick another stash item of the same type to compare or equip. Stash rows and item details have an Equip button that lists every character who can wear the item with class, level, Paragon, season, build, the slot it would take, what it replaces and the build score; tapping Equip equips it (replaced item goes to the stash, Undo in the toast). The Armory slot inspector and the Compare screen list other stash items of the same type (other Boots for Boots; any ring or Charm) with fit scores, each with Compare and Equip. sameItemType, sameTypeItems, equipTargets in src/equip-plan.mjs; tests in tests/equip-plan.test.mjs."
+   ]
   },
   {
    "version": "0.62.0",
