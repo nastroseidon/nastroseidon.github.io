@@ -36,3 +36,9 @@ export function smallPictureSize(width,height,max=320){
   const k=Math.min(1,max/Math.max(1,height,width));
   return {width:Math.max(1,Math.round(width*k)),height:Math.max(1,Math.round(height*k))};
 }
+
+/** True while saving/syncing the whole armory must wait: a photo is being read, or a bulk scan dialog is open and
+ *  not yet saved. One sync of a 10 MB armory peaks at ~400 MB, which iPhone Safari does not survive next to a photo read. */
+export function heavyWorkBlocked({photoReads=0,bulk=null,modalOpen=false}={}){
+  return photoReads>0||Boolean(bulk&&(bulk.reading||(!bulk.saved&&modalOpen)));
+}

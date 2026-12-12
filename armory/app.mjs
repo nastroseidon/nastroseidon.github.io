@@ -32,7 +32,7 @@ import {importSavedGuide} from './src/importers/guide-pages.mjs';
 import {isExtensionExport,readExtensionExport} from './src/importers/extension-export.mjs';
 import {usageRecord} from './src/api-usage.mjs';
 import {trimHistory,trimHistoryEntry} from './src/history-trim.mjs';
-import {keepPhoto,photoFile,isPhotoReadError,smallPictureSize,LOST_PHOTO_MESSAGE} from './src/bulk-photo.mjs';
+import {keepPhoto,photoFile,isPhotoReadError,smallPictureSize,heavyWorkBlocked,LOST_PHOTO_MESSAGE} from './src/bulk-photo.mjs';
 import {bulkBatchClean} from './src/bulk-clean.mjs';
 import {affixRangeFor,powerRangeFor,fillBlankRanges,searchItems,legendaryNameHint,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect,codexAspectName} from './src/catalog-match.mjs';
 import {shouldCloseOnBackdrop} from './src/modal-dismiss.mjs';
@@ -77,6 +77,7 @@ async function save(){
 function scheduleRecoveryCopy(ms=3000){clearTimeout(recoveryTimer);recoveryTimer=setTimeout(writeRecoveryCopy,ms)}
 async function writeRecoveryCopy(){
   if(storageLocked||!state)return;
+  if(scanBusy()){scheduleRecoveryCopy(5000);return}
   if(!shouldUpdateRecovery(state,recoveryHasData?{characters:[1]}:null))return;   // never replace a copy that has data with an empty armory
   try{await dbPut(recoveryCopy(state),RECOVERY_KEY);recoveryHasData=!isEmptyArmory(state)}catch{}
 }
@@ -92,6 +93,7 @@ let syncRun=null,syncTimer=null,syncAgain=false,lastAutoSync=0,renderAfterModal=
 function scheduleSync(ms=4000){if(!syncConfig()?.token)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncNow({quiet:true}),ms)}
 async function syncNow({quiet=false}={}){
   const cfg=syncConfig();if(!cfg?.token||storageLocked||restorePending||!state)return null;
+  if(quiet&&scanBusy()){scheduleSync(5000);return null}   // never during a photo read or an open scan dialog
   if(syncRun){syncAgain=true;return syncRun}
   syncRun=(async()=>{
     const startedVersion=stateVersion,startedState=state;
@@ -169,6 +171,12 @@ function showFault(title,detail){
 window.addEventListener('error',e=>{showFault('Something broke ('+(APP_VERSION)+')',(e.message||'')+'\n'+String(e.error?.stack||'').split('\n').slice(0,4).join('\n'));try{localStorage.setItem('sanctuaryArmory.lastError',JSON.stringify({at:Date.now(),msg:e.message,step:JSON.parse(localStorage.getItem(TRAIL_KEY)||'{}').step}))}catch{}});
 window.addEventListener('unhandledrejection',e=>{const r=e.reason;showFault('Something failed ('+(APP_VERSION)+')',(r?.message||String(r))+'\n'+String(r?.stack||'').split('\n').slice(0,4).join('\n'))});
 window.addEventListener('pagehide',trailDone);
+// 0.73.3: saving and syncing the armory is heavy. Nick's synced armory is about 10 MB (builds are 9 MB of it) and one
+// sync peaks at roughly 400 MB of memory (measured in Node with his real data). Run during a photo read, that is
+// what made iPhone Safari drop the page ("It was at: bulk: reading photo 2"). So the periodic save/sync waits
+// until no photo is being read and no scan dialog is open.
+let photoReads=0;
+function scanBusy(){return heavyWorkBlocked({photoReads,bulk,modalOpen:Boolean($('modal')?.open)})}
 let toastTimer=null;
 // undo: {label, run} adds a button to the toast (Undo after a removal or an item update)
 function toast(message,undo=null){
@@ -2221,7 +2229,8 @@ function noteApiUsage(usage,model,kind){
   state.apiUsage.push(usageRecord({usage,model,kind,device:syncConfig()?.device||deviceName()}));
   stateVersion++;   // a sync running now merges again, so the new record isn't dropped
   // Coalesce saves: a bulk scan reads many photos in a row, and each save writes the whole armory
-  clearTimeout(apiUsageSaveTimer);apiUsageSaveTimer=setTimeout(()=>{apiUsageSaveTimer=null;save()},2500);
+  const later=()=>{apiUsageSaveTimer=null;if(scanBusy()){apiUsageSaveTimer=setTimeout(later,2500);return}save()};
+  clearTimeout(apiUsageSaveTimer);apiUsageSaveTimer=setTimeout(later,2500);
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&apiUsageSaveTimer){clearTimeout(apiUsageSaveTimer);apiUsageSaveTimer=null;save()}});
 // 0.47.0 (Nick, 2026-12-09): the sidebar's Claude API credit box is removed. Usage is still recorded above
@@ -2230,7 +2239,11 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 // bulk: a bulk scan waits longer for Claude and never falls back to on-device reading. That reader loads a ~100 MB
 // engine and decodes 2000 px canvases; on iPhone it ran the page out of memory (the app reloaded to the character
 // screen) and it can't read photos of a TV anyway. A photo Claude can't read stays in the list for Read again.
-async function recognizeFile(file,onProgress,{bulk=false}={}){
+async function recognizeFile(file,onProgress,opts={}){
+  photoReads++;
+  try{return await recognizeFileNow(file,onProgress,opts)}finally{photoReads--}
+}
+async function recognizeFileNow(file,onProgress,{bulk=false}={}){
   let claudeError=null;
   if(await claudeReady()){
     try{onProgress?.({status:'reading with Claude'});return await readWithClaude(file,{attempts:bulk?7:4,onRetry:wait=>onProgress?.({status:'Claude is busy: trying again in '+Math.round(wait/1000)+' s'})})}

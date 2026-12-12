@@ -1,8 +1,18 @@
 {
- "version": "0.73.2",
+ "version": "0.73.3",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): the 0.73.1 picture fix did not stop the phone crash; it happened on the very first item scan. Still not reproducible in Chrome with his real data (single-scan compare screen included), and the Claude read itself finishes (the usage log shows the iPhone reads), so the crash is after the read.",
+ "summary": "Nick (2026-12-12): the crash trail said \"It was at: bulk: reading photo 2\" while scanning 10 Charms. Cause (measured, not yet confirmed on the phone): after the first photo's Claude read, the usage record triggers a save 2.5 s later and a GitHub sync 4 s after that, right in the middle of photo 2's read. His synced armory is about 10 MB (the five imported builds are 9 MB of it, 550 KB of paragon data per stage) and one sync of it peaks at about 400 MB of memory (Node, his real data), on top of the photo decode. iPhone Safari drops the page. That also explains why it began today, after the big builds were imported.",
  "entries": [
+  {
+   "version": "0.73.3",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): the crash trail said \"It was at: bulk: reading photo 2\" while scanning 10 Charms. Cause (measured, not yet confirmed on the phone): after the first photo's Claude read, the usage record triggers a save 2.5 s later and a GitHub sync 4 s after that, right in the middle of photo 2's read. His synced armory is about 10 MB (the five imported builds are 9 MB of it, 550 KB of paragon data per stage) and one sync of it peaks at about 400 MB of memory (Node, his real data), on top of the photo decode. iPhone Safari drops the page. That also explains why it began today, after the big builds were imported.",
+   "details": [
+    "The usage save, the recovery copy and the automatic sync now wait while a photo is being read and while a bulk scan dialog is open and not yet saved; they run a few seconds after. A manual Sync tap is not held back.",
+    "Not fixed here: the sync itself is still heavy (about 400 MB peak); slimming the imported builds' paragon data is the next step if sync alone still crashes the phone.",
+    "heavyWorkBlocked in src/bulk-photo.mjs; tests in tests/defer-sync-while-scanning.test.mjs."
+   ]
+  },
   {
    "version": "0.73.2",
    "date": "2026-12-12",
@@ -61,18 +71,6 @@
     "Stash rows get a small Equip · Name, Craft · Name or Keep tag (hover for why) and the Stash scan line totals Equip / Craft / Keep / Scrap.",
     "Already matched before: Equip (upgrade now), the general-value keep/scrap ranking, \"no value\" scrap. New: Craft role and its scrap protection (before, a best-potential item could be greyed out if better items of its kind by general value were kept). My readings: \"best general\" = existing general value now, then potential, then item power; an item that is both a craft target and a keeper is labelled Craft. The craft slot is the one with the best gain now, so a ring or charm slot can differ slightly from the Better potential toggle on Equipment.",
     "src/stash-roles.mjs, tests in tests/stash-roles.test.mjs."
-   ]
-  },
-  {
-   "version": "0.70.0",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): show which stash items I should scrap, in the app and so in game. Stash rows that can go are drawn grey with a \"Scrap · better kept\" or \"Scrap · no value\" tag, and a new \"Only items to scrap (N)\" checkbox hides everything worth keeping. It uses the same rule as Tidy stash (scrapRows in app.mjs, tidyStash in src/stash-tidy.mjs), over the whole shared stash, so tab filters don't change which rows are grey.",
-   "details": [
-    "Readings I took: (1) a row is grey when better items of its kind are already kept (best 2 of a kind, 3 rings, 7 charms, a Unique only vs same-name copies), or when it has no value: general value under 70 and potential under 80, and no character's build can use it now or after crafting (not a good fit, not an upgrade). Favorites, upgrades, Uniques and Mythics are never grey for \"no value\". (2) Grey is a stronger look than the old Salvage tier (muted bulk-scan rows) and does not replace it.",
-    "Comparison groups changed: two-handed weapons are graded against each other (a 2H Mace and a 2H Axe are one group), one-handed weapons against each other, offhands (Shield, Focus, Totem) against each other. Class-specific items stay in their class: a Totem (Druid only) or an offhand limited to one class only competes with that class's offhands. A weapon whose hands can't be told stays in a group of its own.",
-    "Nick (2026-12-12): Charms in the stash are split into sub-sections. Under Charms (Item type on): Uniques (Mythics too) first, then one section per Charm set (A-Z, set name from the game data), and inside each set one section per piece (Berú, Fer, Linta, Mlor, Phoba, A-Z), each with its count and a tick box for the whole section. Items keep the chosen sort inside every section; \"Same name together\" still works inside a piece. Charms the game data can't place go under \"Other charms\" last. groupCharmsBySet / charmNameParts in src/stash-sort.mjs.",
-    "Nick (2026-12-12): Charms have no potential in the stash. Charm and Seal rows read \"general / build\" (for example 62 / 48) on the Best fit / Upgrade line; before, the stash row passed no item to the score label so a Charm showed a now / potential pair. Sorting by Potential treats a Charm's potential as its score now, and the \"no value\" scrap rule ignores potential for Charms.",
-    "Tidy stash now also lists no-value items, with the reason on each row; tests in tests/stash-tidy.test.mjs."
    ]
   }
  ]
