@@ -1,8 +1,18 @@
 {
- "version": "0.65.1",
+ "version": "0.66.0",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): Envenomed Circle scored about 70 in ring slot 1 and 41 in slot 2, and the plan said to change everything. Ring 1 and Ring 2 are only placements, like Charms on the Talisman.",
+ "summary": "Nick (2026-12-12): Charms and Seals can't be enchanted or upgraded in place, so the enchant options and the \"potential\" number don't belong on them.",
  "entries": [
+  {
+   "version": "0.66.0",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): Charms and Seals can't be enchanted or upgraded in place, so the enchant options and the \"potential\" number don't belong on them.",
+   "details": [
+    "Their plan is now only what the game allows: Horadric Cube 3 to 1 Transmutation (three of the same Charm become one different Charm with a new name, type and affixes; three Seals become one Seal that may gain a sixth Charm slot or change its aspect, affixes and Horadric set bonus), plus, for a junk Charm, 1 Legendary item + 5 Set Charms into a Horadric item. No Occultist, Blacksmith, Jeweler or Affix Value Reroll steps, and the Horadric Reroll recipe and its Talisman-tab advice are removed.",
+    "Their score reads \"general / build\", the 0-100 general value then the value in the active build (for example \"62 / 48\"), on the Gear and Talisman cards, inspector, stash rows, compare and scan results. Matching traits and everything else are unchanged. Gear keeps \"now / potential\".",
+    "isTalismanItem and talismanPlan in src/item-grade.mjs; scoreLabel / outOfHtml in app.mjs; tests in tests/talisman-plan.test.mjs."
+   ]
+  },
   {
    "version": "0.65.1",
    "date": "2026-12-12",
@@ -69,17 +79,6 @@
     "Cause: an enchanted affix typed without a range had no roll percentage, so the plan dropped its \"enchant again\" step and the item's potential fell to what it scored now. An imprinted aspect that rolled low likewise had no step to raise it.",
     "Fix: the enchant step stays (judged by value against the goal when there is no range), and a low imprinted aspect gets a re-imprint step; both count at their best roll in the potential. A Horadric reroll result is not held up (it can't be rerolled for free), so it lowers potential as before.",
     "improvementPlan in src/item-grade.mjs; tests in tests/potential-hold.test.mjs."
-   ]
-  },
-  {
-   "version": "0.59.1",
-   "date": "2026-12-11",
-   "summary": "Nick (2026-12-11): will scanning a Charm recognise one I already saved (\"already there\") and match type and stats accurately? Tested with simulated saved Charms (many sharing a name, differing in base affixes and values).",
-   "details": [
-    "Bug fixed: with four or more saved copies of one Charm, a bulk scan of an exact duplicate could miss it (only the top 3 candidates were checked, and equal scores were left in saved order) and save it a second time. Bulk scan now checks every candidate, and a re-scan ranks the unchanged copy first, then the copy with the closest values, so the right copy is named.",
-    "Unchanged by design: a same-name Charm with higher values than a saved copy (e.g. Lightning Res 1,990 vs 1,950) is not called \"already saved\" in a bulk scan, but a single scan still offers \"Update\" because a Cube reroll can raise values. Check the numbers before tapping Update.",
-    "findUpgradeMatches in src/item-match.mjs; test in tests/item-match.test.mjs.",
-    "Charm duplicate matching: exact re-scan finds its own copy"
    ]
   }
  ]
