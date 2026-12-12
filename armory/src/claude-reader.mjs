@@ -35,7 +35,7 @@ export const ITEM_SCHEMA=obj({
   quality_level:num,
   charm_slots:zero,
   label:str,
-  stats:obj({armor:zero,damage_per_second:zero,damage_per_hit_min:zero,damage_per_hit_max:zero,attacks_per_second:zero,block_chance:zero}),
+  stats:obj({armor:zero,damage_per_second:zero,damage_per_hit_min:zero,damage_per_hit_max:zero,attacks_per_second:zero,block_chance:zero,all_resist:zero}),
   affixes:{type:'array',items:obj({
     text:{type:'string'},name:{type:'string'},value:num,
     unit:{type:'string',enum:['flat','%','%[x]']},min:num,max:num,
@@ -58,7 +58,7 @@ Inside the tooltip, from top to bottom:
 - item_power from "850 Item Power"; quality_level from a line like "3 (+3/25) Quality" (3), else null.
 - charm_slots: for a Talisman Seal only, the number of Charm slots it has (3 to 6) when the tooltip or photo shows it (count the slots if they are drawn); 0 when it isn't shown or the item is not a Seal. A Legendary Seal can have 6.
 - label: a short line of joined rune names under the separator, such as "RalTirTalSol" or "TalEth", else null.
-- stats: armor, damage per second, damage per hit range and attacks per second from the base stat lines, 0 for any the item doesn't show. These are not affixes.
+- stats: armor, damage per second, damage per hit range and attacks per second and, on rings and amulets, All Resist from the base stat lines, 0 for any the item doesn't show. These are not affixes: the All Resist number printed under the item power on a ring or amulet (a plain number with no ◆ bullet and no [min - max] bracket, like the Armor line on armour or the Damage Per Second line on a weapon) goes in stats.all_resist, never in affixes. A real All Resist affix has a ◆ bullet, a + sign and a bracket range, and stays an affix.
 - affixes: every bulleted stat line, in order. text is the line exactly as shown, joined when it wraps. name is the stat without numbers ("Maximum Life", "Critical Strike Damage Multiplier"); when one of the KNOWN AFFIX NAMES below matches, use it exactly. value is the rolled number; unit is "%[x]" for multiplicative lines that start with "x", "%" for other percentages, else "flat". min and max come from the bracket after it ("[168 - 281]": 168 and 281; a single fixed value "[30]": min and max both 30); null when there is no bracket. A value may sit slightly above its bracket because of Quality upgrades: copy what is shown, do not correct it. kind is "temper" for tempered affixes: they come after the normal ◆ affixes and have a different, larger bullet icon (crossed tools, a shield or a flask shape) instead of the small ◆. "implicit" is for lines above the separator line, else "base". Any non-◆ bullet after the ◆ rows is a temper, not a greater affix. greater_affix is true only for a ◆-position line whose bullet is clearly the greater affix star; when unsure, false. enchanted is true only when the line itself shows the Occultist's enchant marker (a small enchant or reroll icon beside the line, or the line drawn in the enchant highlight); never guess it from the stat, and when unsure, false.
 - Affixes are written in white text after a small ◆ bullet. A line that starts with a gold star (★) is an ASPECT, never an affix, whatever colour its text is and even when it starts with a number or has a bracket ("You deal 102%[x] [80 - 110]% increased Non-Physical damage to enemies that are Hindered or Weakened."). Aspect text can be gold (Legendary), purple (Mythic), cream (Ancestral), orange, green or grey. Put every line of a star sentence, joined, in aspect or set_aspect, and none of it in affixes.
 - Horadric items: the type line says "Horadric Legendary <type>" (for example "Horadric Legendary Pants"). They ALWAYS have exactly two star lines after the ◆ affixes:
@@ -173,6 +173,7 @@ export function readingToItem(r,{slot=null}={}){
   if(shown(st.damage_per_second))stats['damage per second']=st.damage_per_second;
   if(shown(st.attacks_per_second))stats['attacks per second']=st.attacks_per_second;
   if(shown(st.block_chance))stats['block chance']=st.block_chance;
+  if(shown(st.all_resist))stats['all resist']=st.all_resist;
   if(shown(st.damage_per_hit_min))stats['damage per hit']=st.damage_per_hit_min;
   const affixes=(r.affixes||[]).map(a=>({name:a.name,value:a.value,unit:a.unit||'flat',min:a.min,max:a.max,kind:a.kind||'base',greaterAffix:!!a.greater_affix,...(a.enchanted&&a.kind!=='temper'?{enchanted:true,enchantedFrom:'scan'}:{}),sourceText:a.text}));
   const rarity=r.rarity&&r.rarity!=='Unknown'?r.rarity:'Unknown';

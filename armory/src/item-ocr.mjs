@@ -216,7 +216,7 @@ export function extractTooltip(rawLines){
 // ---------------------------------------------------------------- tooltip parsing
 const RARITIES=['Mythic','Unique','Legendary','Rare','Magic','Common','Set'];
 const num=s=>s==null||s===''?null:Number(String(s).replace(/,/g,''));
-const STAT_LINE=/^[\d,]+(?:\.\d+)?\s+(armor|damage per second|attacks per second|damage per hit|block chance)\b|^(armor|damage per second|attacks per second)\b|\]\s*damage per hit\b|\b(?:damage per second|attacks per second)\b/i;
+const STAT_LINE=/^[\d,]+(?:\.\d+)?\s+(armor|damage per second|attacks per second|damage per hit|block chance)\b|^[\d,]+(?:\.\d+)?\s+all resist(?:ance)?s?\s*$|^all resist(?:ance)?s?\s*:?\s*[\d,]+(?:\.\d+)?\s*$|^(armor|damage per second|attacks per second)\b|\]\s*damage per hit\b|\b(?:damage per second|attacks per second)\b/i;
 const NUMBER_RE=/([+x×-]?)\s*([\d,]+(?:\.\d+)?)\s*(%)?\s*(\[[x×+]\])?/;
 const RANGE_RE=/\+?\[\s*([\d,]+(?:\.\d+)?)\s*%?\s*[-–]\s*([\d,]+(?:\.\d+)?)\s*\]\s*%?/;
 // Fixed affixes show a single value instead of a range: "+35.0% Attack Speed [35.0]%", "+30 Essence Regeneration +[30]"
@@ -301,7 +301,7 @@ export function parseTooltip(text,{slot=null,lines=null}={}){
     const ip=e.text.match(/([\d,]+)\s*(?:\+\s*([\d,]+)\s*)?item\s+power/i)||e.text.match(/item\s+power\s*:?\s*([\d,]+)/i);
     if(ip){item.itemPower=num(ip[1])+(ip[2]?num(ip[2]):0);continue}
     if(/^empty socket/i.test(e.text)){item.sockets.push({name:'Empty socket',empty:true});continue}
-    if(STAT_LINE.test(e.text)){const k=e.text.match(/(armor|damage per second|attacks per second|damage per hit|block chance)/i)[1].toLowerCase();item.stats[k]=num(e.text.match(/[\d,]+(?:\.\d+)?/)?.[0]);continue}
+    if(STAT_LINE.test(e.text)){const k=e.text.match(/(armor|damage per second|attacks per second|damage per hit|block chance|all resist)/i)[1].toLowerCase();item.stats[k]=num(e.text.match(/[\d,]+(?:\.\d+)?/)?.[0]);continue}
     if(e.setLine){
       // Talisman set aspect of a Horadric item: "Sescheron's Fury: +7% Maximum Life" (green before the item was
       // ever equipped, grey once it was, gold while the full Charm set is worn). An aspect, never an affix.

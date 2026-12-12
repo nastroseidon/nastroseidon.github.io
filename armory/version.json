@@ -1,8 +1,14 @@
 {
- "version": "0.74.0",
+ "version": "0.74.1",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): what a character wears shows in the stash too. Every equipped item of the characters in the shown shared stash is an extra row, first in its item-type section, with a bright red Diablo-style border and the label \"Equipped on <Character name>\". The section heading adds a red \"+N equipped\" chip; its count, the Stash space bar, the tab counts and \"N of M items shown\" stay stash-only, and worn rows have no tick box, Equip, star or Delete (open it or Compare). They follow the page's search; they hide while a tab filter or \"Only items to scrap\" is on, and with Item type off they lead the whole list. Worn Charms lead the Charms section above its Uniques/set sections. Sorting of everything else is unchanged. equippedRowHtml / sortedStashRowsHtml(items,uses,worn) in app.mjs.",
+ "summary": "Scan: the All Resist number on rings and amulets is a base stat, not an affix",
  "entries": [
+  {
+   "version": "0.74.1",
+   "date": "2026-12-12",
+   "summary": "Scan: the All Resist number on rings and amulets is a base stat, not an affix",
+   "details": []
+  },
   {
    "version": "0.74.0",
    "date": "2026-12-12",
@@ -51,16 +57,6 @@
    "date": "2026-12-12",
    "summary": "Bulk scan: clean photos confirm on their own, only flagged ones go to Check",
    "details": []
-  },
-  {
-   "version": "0.73.6",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): \"I'm still having to check each item after scanning, but I thought we set it to not require checks if there weren't any issues found.\" The 0.57.0 skip only fired when every photo in the batch was clean, and two things kept that from happening: (1) a Set Charm whose catalog affix count includes a read implicit (Gold Drop Rate) got a blank placeholder affix row, which counted as \"An affix has no name\" (all 10 Charms in his last scan); (2) a correction that only changed capitals (\"Life on Hit\" to \"Life On Hit\") counted as a doubt. Found by replaying his 675 saved items through the same match rules: 10 of 10 Set Charms flagged, 1 after the fix (a charm with no affixes read at all).",
-   "details": [
-    "One flagged photo in a batch also sent all of them to the Check list, and \"Check next\" walked through the clean ones too. Now every clean photo is confirmed on its own at the end of the read and only flagged or failed photos stay in Check, each with its first reason under the name. If nothing is left it goes straight to See Results, as before.",
-    "Blank placeholder rows now only count when fewer affix lines were read than the item has (\"1 affix line not read\"). Case/punctuation-only name corrections are not an issue.",
-    "Tests: tests/bulk-clean.test.mjs (Set Charm with implicit, blank row with a missing line, case-only correction, partial batch)."
-   ]
   }
  ]
 }
