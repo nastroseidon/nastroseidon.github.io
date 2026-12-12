@@ -33,7 +33,7 @@ import {isExtensionExport,readExtensionExport} from './src/importers/extension-e
 import {usageRecord} from './src/api-usage.mjs';
 import {trimHistory,trimHistoryEntry} from './src/history-trim.mjs';
 import {keepPhoto,photoFile,isPhotoReadError,smallPictureSize,heavyWorkBlocked,LOST_PHOTO_MESSAGE} from './src/bulk-photo.mjs';
-import {bulkBatchClean} from './src/bulk-clean.mjs';
+import {bulkSplitClean} from './src/bulk-clean.mjs';
 import {affixRangeFor,powerRangeFor,fillBlankRanges,searchItems,legendaryNameHint,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect,codexAspectName} from './src/catalog-match.mjs';
 import {shouldCloseOnBackdrop} from './src/modal-dismiss.mjs';
 
@@ -2944,14 +2944,26 @@ async function bulkReadAll(){
 // 0.57.0: the Check step only exists to fix what a read got wrong. When every photo read cleanly (nothing the Verify form
 // would flag or refuse) the items are confirmed as read and the scan goes straight to the results. Only from the check
 // list itself: not while an item is open, photos are being added or the camera is up.
-function bulkSkipCheckIfClean(run){
-  if(bulk!==run||run.reading||!$('modal').open||!$('bulkList'))return;
-  const options={slotNames,strictPool:it=>{
+function bulkCleanOptions(){
+  return {slotNames,strictPool:it=>{
     if(!itemCatalog||/unique|mythic/i.test(it.rarity||'')||it.catalogKey&&/runeword/i.test(it.catalogKey))return null;
     return affixChoices(itemCatalog,scanTypeKey(it),null)}};
-  if(!bulkBatchClean(run.entries,options))return;
-  const n=run.entries.filter(e=>e.status==='ready').length;
-  for(const e of run.entries)if(e.status==='ready'){e.status='confirmed';e.decision=null;if(e.photo&&e.scan)e.scan.imageData=e.thumb||null}
+}
+// 0.73.6: clean photos are confirmed one by one; before, a single flagged photo in a batch of 10 sent all 10 to the Check
+// step (and "Check next" walked through the clean ones too). Now only the flagged photos wait for a person.
+function bulkSkipCheckIfClean(run){
+  if(bulk!==run||run.reading)return;
+  const {clean,flagged}=bulkSplitClean(run.entries,bulkCleanOptions());
+  for(const {entry:e} of clean){e.status='confirmed';e.decision=null;e.issues=null;if(e.photo&&e.scan)e.scan.imageData=e.thumb||null}
+  for(const {entry:e,issues} of flagged)e.issues=issues;
+  const waiting=run.entries.some(e=>['ready','failed','queued','reading'].includes(e.status));
+  if(!clean.length&&!waiting)return;
+  if(!$('modal').open||!$('bulkList')){return}
+  if(waiting){
+    if(clean.length)toast(clean.length+' read cleanly and '+(clean.length===1?'is':'are')+' confirmed. Check the other '+run.entries.filter(e=>e.status!=='confirmed').length+'.');
+    bulkCheckRefresh();return;
+  }
+  const n=run.entries.filter(e=>e.status==='confirmed').length;
   toast(n===1?'Read cleanly, so there was nothing to check.':'All '+n+' read cleanly, so there was nothing to check.');
   bulkResults();
 }
@@ -3000,7 +3012,7 @@ function bulkRowsHtml(){
   return bulk.entries.map((e,i)=>{
     const it=e.scan?.item,img=e.scan?.cropSmall||e.thumb||e.scan?.cropData;
     const sub=it?.name?esc(it.rarity&&it.rarity!=='Unknown'?it.rarity+' ':'')+esc(slotNames[it.slot]||it.slot||''):'';
-    const why=e.status==='failed'&&e.error?'<small class="bulkwhy">'+esc(shortReadError(e.error))+'</small>':e.status==='reading'&&e.note?'<small class="bulkwhy">'+esc(e.note)+'</small>':'';
+    const why=e.status==='failed'&&e.error?'<small class="bulkwhy">'+esc(shortReadError(e.error))+'</small>':e.status==='ready'&&e.issues?.length?'<small class="bulkwhy">Check: '+esc(e.issues[0])+(e.issues.length>1?' (+'+(e.issues.length-1)+' more)':'')+'</small>':e.status==='reading'&&e.note?'<small class="bulkwhy">'+esc(e.note)+'</small>':'';
     const again=e.status==='failed'&&!bulk.reading?'<button type="button" class="quiet small" data-bulk-reread="'+esc(e.id)+'">Read again</button>':'';
     const btn='<span class="bulkbtns">'+again+(e.status==='ready'||e.status==='failed'?'<button type="button" class="'+(e.status==='ready'?'primary':'secondary')+' small" data-bulk-check="'+esc(e.id)+'">Check</button>':e.status==='confirmed'?'<button type="button" class="quiet small" data-bulk-check="'+esc(e.id)+'">Edit</button>':'')+'</span>';
     return '<div class="bulkrow st-'+e.status+'"><span class="bulknum">'+(i+1)+'</span>'+(img?'<img src="'+esc(img)+'" alt="">':'<span class="bulkimg"></span>')+'<div><strong>'+(it?.name?esc(it.name):'<span class="muted">Photo '+(i+1)+'</span>')+'</strong>'+tid(it)+'<small>'+sub+(sub?' · ':'')+'<span class="bulkst">'+(e.status==='confirmed'?'✓ ':'')+esc(BULK_STATUS[e.status])+'</span></small></div>'+btn+'<button type="button" class="quiet small thumbx2" data-bulk-remove="'+esc(e.id)+'" aria-label="Leave out photo '+(i+1)+'">✕</button>'+why+'</div>';
@@ -3008,7 +3020,7 @@ function bulkRowsHtml(){
 }
 function bulkCheck(){
   const done=bulk.entries.filter(e=>e.status==='confirmed').length;
-  bulkStep(BULK_STEP.check,'Check each item','<p>Check each item against its photo and fix anything misread, as with a single scan. Results use only confirmed items.</p><div class="bulkprogress" id="bulkProgress"></div><div class="bulklist" id="bulkList"></div>'
+  bulkStep(BULK_STEP.check,'Check each item','<p>Photos that read cleanly confirm themselves. Check the others against their photo and fix anything misread. Results use only confirmed items.</p><div class="bulkprogress" id="bulkProgress"></div><div class="bulklist" id="bulkList"></div>'
     +'<div class="toolbar sticky"><button type="button" class="quiet" id="bulkMore">Add more photos</button><button type="button" class="secondary" id="bulkRetry" hidden>Read failed again</button><button type="button" class="secondary" id="bulkNext">Check next</button><button type="button" class="primary" id="bulkResults"'+(done?'':' disabled')+'>See results</button></div>');
   $('bulkMore').onclick=()=>bulkCapture();
   if(bulk.entries.length>=BATCH_SIZE)$('bulkMore').hidden=true;

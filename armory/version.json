@@ -1,8 +1,24 @@
 {
- "version": "0.73.5",
+ "version": "0.73.6",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): \"do we even need the photo after the items are scanned and reviewed?\" Chose: new scans and shrink the old photos. Cause behind the phone crashes (measured, not confirmed on the phone): Nick's armory holds about 260 saved photos, 134 MB, inline in the saved state, against 9 MB of builds. Every save, copy and sync moved all of it. My earlier test copy of his data had no photos, which is why it didn't reproduce.",
+ "summary": "Bulk scan: clean photos confirm on their own, only flagged ones go to Check",
  "entries": [
+  {
+   "version": "0.73.6",
+   "date": "2026-12-12",
+   "summary": "Bulk scan: clean photos confirm on their own, only flagged ones go to Check",
+   "details": []
+  },
+  {
+   "version": "0.73.6",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): \"I'm still having to check each item after scanning, but I thought we set it to not require checks if there weren't any issues found.\" The 0.57.0 skip only fired when every photo in the batch was clean, and two things kept that from happening: (1) a Set Charm whose catalog affix count includes a read implicit (Gold Drop Rate) got a blank placeholder affix row, which counted as \"An affix has no name\" (all 10 Charms in his last scan); (2) a correction that only changed capitals (\"Life on Hit\" to \"Life On Hit\") counted as a doubt. Found by replaying his 675 saved items through the same match rules: 10 of 10 Set Charms flagged, 1 after the fix (a charm with no affixes read at all).",
+   "details": [
+    "One flagged photo in a batch also sent all of them to the Check list, and \"Check next\" walked through the clean ones too. Now every clean photo is confirmed on its own at the end of the read and only flagged or failed photos stay in Check, each with its first reason under the name. If nothing is left it goes straight to See Results, as before.",
+    "Blank placeholder rows now only count when fewer affix lines were read than the item has (\"1 affix line not read\"). Case/punctuation-only name corrections are not an issue.",
+    "Tests: tests/bulk-clean.test.mjs (Set Charm with implicit, blank row with a missing line, case-only correction, partial batch)."
+   ]
+  },
   {
    "version": "0.73.5",
    "date": "2026-12-12",
@@ -62,18 +78,6 @@
     "Readings I took: \"later\" = after the character's active variant in the variant order, across every saved (not archived) build of a class that can use the item. \"Better potential\" compares the item's potential for that slot with the worn item and the other stash items of that kind (value = the higher of now and potential for the current stage, potential for later stages); ties do not count as better. Charms are left to the Charm plan (no green). A later-stage item is graded without the Seal/offhand limits, since those change when the stage does.",
     "futureStageFits, laterStages, futureStageNames in src/stash-triage.mjs; tests in tests/stage-fit.test.mjs."
    ]
-  },
-  {
-   "version": "0.72.2",
-   "date": "2026-12-12",
-   "summary": "Set-count jewelry swaps never drop a required aspect (Blood Howl) or lower build fit",
-   "details": []
-  },
-  {
-   "version": "0.72.1",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): the Charm sub-sections fold away too. Uniques, each Charm set and each set piece inside a set have a heading you tap to hide or show its items; the count stays on the heading. Same behaviour and storage as the item-type sections (sanctuaryArmory.stashCollapsed, remembered), a typed search opens them all, and the tick box for the whole section hides while it is folded. Folding a set hides its pieces. Sorting is unchanged. normalizeCollapsedTypes / toggleCollapsedType in src/stash-sort.mjs accept ids starting with charm:.",
-   "details": []
   }
  ]
 }
