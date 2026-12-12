@@ -1,8 +1,17 @@
 {
- "version": "0.68.0",
+ "version": "0.69.0",
  "date": "2026-12-12",
- "summary": "Nick (2026-12-12): Charms and Seals no longer show crafting-plan steps. The 3 to 1 Transmutation, the Horadric-item step and the \"Rework or replace\" block are gone from the Charm/Seal item view (the whole Crafting plan card is hidden for them); nothing to tick off. The score (\"general / build\") and general value stay.",
+ "summary": "Nick (2026-12-12): Charm recommendations follow a strict order. (1) Set bonuses come first, the guide's set above any other. (2) Charms the guide names (Fer, Mlor, Beru…) come next: of copies with the same name, the one with the best affixes for the build is worn, and a better copy replaces the worn one (two same-name Charms are never worn together, as before). (3) Everything else is filled by affix value; among the pieces of a set you own, the ones with the best matching affixes are chosen.",
  "entries": [
+  {
+   "version": "0.69.0",
+   "date": "2026-12-12",
+   "summary": "Nick (2026-12-12): Charm recommendations follow a strict order. (1) Set bonuses come first, the guide's set above any other. (2) Charms the guide names (Fer, Mlor, Beru…) come next: of copies with the same name, the one with the best affixes for the build is worn, and a better copy replaces the worn one (two same-name Charms are never worn together, as before). (3) Everything else is filled by affix value; among the pieces of a set you own, the ones with the best matching affixes are chosen.",
+   "details": [
+    "Already true before: set tiers were counted and the best-affix copy of each name was picked, but a lone Charm with great affixes could outscore a set's bonus points. Now the search compares guide-set points, then other set points, then named-Charm value, then the rest. Same-name affix comparison reuses the existing build match score (0-10) per Charm; ties keep the worn one. A guide-named Charm ranks below any active set bonus (the 0.44.0 rule that another set's 2-piece beats one lone Charm still holds).",
+    "talEvaluate/talSearch in src/talisman.mjs; tests in tests/charm-plan.test.mjs."
+   ]
+  },
   {
    "version": "0.68.0",
    "date": "2026-12-12",
@@ -72,16 +81,6 @@
    "summary": "Nick (2026-12-12): tapping outside a popup now closes it, the same as the ✕ button. Applies to every popup (they share one dialog, so ✕ behaviour is kept: nothing extra is asked). Taps and scrolling inside, the frame, and a text selection dragged out do not close it. The bulk-scan camera keeps ✕ / Esc only, so a stray tap can't end a capture. src/modal-dismiss.mjs; tests in tests/modal-dismiss.test.mjs.",
    "details": [
     "Nick (2026-12-12): equip a stash item directly on a character, and pick another stash item of the same type to compare or equip. Stash rows and item details have an Equip button that lists every character who can wear the item with class, level, Paragon, season, build, the slot it would take, what it replaces and the build score; tapping Equip equips it (replaced item goes to the stash, Undo in the toast). The Armory slot inspector and the Compare screen list other stash items of the same type (other Boots for Boots; any ring or Charm) with fit scores, each with Compare and Equip. sameItemType, sameTypeItems, equipTargets in src/equip-plan.mjs; tests in tests/equip-plan.test.mjs."
-   ]
-  },
-  {
-   "version": "0.62.0",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): with \"Better potential\" on, stash boots at 39 / 98 weren't recommended over worn boots at 85 / 96.",
-   "details": [
-    "Cause: the upgrade list ignores gains under 3 points as \"about the same\", and that margin also applied in potential mode, so a +2 potential gain landed in the hidden \"close\" list.",
-    "Fix: in potential mode any whole point of higher potential now counts (margin 1). \"Better now\" keeps the 3-point margin.",
-    "stashScan / upgradeMargin in src/stash-scan.mjs; tests in tests/upgrade-by.test.mjs."
    ]
   }
  ]
