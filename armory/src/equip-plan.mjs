@@ -48,6 +48,19 @@ export function isEquippedOn(character,itemId){
   return Boolean(itemId)&&Object.values(character?.equipment||{}).includes(itemId);
 }
 
+/**
+ * The saved items these characters really wear: only what each character's equipment slots point at.
+ * An item's own location/ownerCharacterId can go stale (a replaced Charm keeps "equipped"), so it is never the source.
+ */
+export function wornItems(characters,items){
+  const byId=new Map((items||[]).map(i=>[i.id,i])),seen=new Set(),out=[];
+  for(const c of characters||[])for(const id of Object.values(c?.equipment||{})){
+    const item=id&&byId.get(id);
+    if(item&&!seen.has(id)){seen.add(id);out.push(item)}
+  }
+  return out;
+}
+
 /** True when two item slots are the same kind of item: ring1 and ring2, any two Charms, or the same single slot. */
 export function sameItemType(slotA,slotB){
   const a=equipFamily(slotA),b=equipFamily(slotB);

@@ -20,7 +20,7 @@ import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDeci
 import {stashCapacity,openTab,futureStageFits,futureStageNames,triageItems,sortTriage,triageSummary,describeStat,generalValue,GENERAL_KEEP_AT,GENERAL_POTENTIAL_AT,GOOD_AT,POTENTIAL_AT,WORTH_SWAP_AT,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
 import {recordCraft,undoLastCraft,uncheckCraft,markEnchanted,mergeEditedAffixes,manualConflicts,keepManualEntries,enchantedAffix,enchantable,craftLogLines,craftValueText,CRAFT_KINDS,MAX_TEMPERS} from './src/crafting-log.mjs';
 import {findUpgradeMatches,isSameItem,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG,noteFormerName,formerNameList} from './src/item-match.mjs';
-import {assignEquipSlots,isEquippedOn,sameTypeItems,equipTargets} from './src/equip-plan.mjs';
+import {assignEquipSlots,isEquippedOn,wornItems,sameTypeItems,equipTargets} from './src/equip-plan.mjs';
 import {uniqueCharmRoutes,setCharmRerolls} from './src/charm-cube.mjs';
 import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES,setAspectStatus,TAL_HORADRIC_RULES,talSetHoradricRule,talGetHoradricRule,talIdentityText,talLabel,talAssignCopyNumbers,talSameName,talIsTalismanSlot,talCharmPlan,talScanAdvice,talPlanSlots,talSameNameWorn,talCharmValue,talSetOf} from './src/talisman.mjs';
 import {limitRings} from './src/ring-pair.mjs';
@@ -1146,10 +1146,25 @@ function charmSectionsHtml(list,uses){
       +(open(g.id)?g.pieces.map(p=>charmHeadHtml('h5','charmpiece',p.id,p.label,p.items.length,p.items.map(i=>i.id))+(open(p.id)?stashRunHtml(p.items,uses,true):'')).join(''):'');
   }).join('');
 }
+// 0.77.2 (Nick, 2026-12-13): Seals and Charms share one Talisman section, with a Seals and a Charms subsection.
+// Each subsection counts its own worn items; a worn row is any item a character's equipment slots hold.
+let worn_for_render=new Set();
+function talismanSectionsHtml(list,uses){
+  const wornSet=worn_for_render,isWorn=i=>wornSet.has(i);
+  const part=(label,test)=>{
+    const all=list.filter(i=>test(i.slot||'')),mine=all.filter(i=>!isWorn(i)),w=all.filter(isWorn);
+    if(!all.length)return '';
+    const extra=w.length?' <span class="typecount wearcount" title="Worn by a character, not in the stash">+'+w.length+' equipped</span>':'';
+    return '<h4 class="charmhead talismansub"><span>'+esc(label)+' <span class="typecount">'+mine.length+'</span>'+extra+'</span></h4>'
+      +w.map(i=>stashRowHtml(i,uses,{equipped:true})).join('')
+      +(label==='Charms'?charmSectionsHtml(mine,uses):stashRunHtml(mine,uses));
+  };
+  return part('Seals',s=>s==='seal')+part('Charms',s=>/^charms?\d*$/.test(s));
+}
 function sortedStashRowsHtml(items,uses,worn=[]){
   stashVisible=new Set();
-  const sorted=sortStashItems([...items,...worn],stashSort,i=>stashValue(i,uses),{byType:stashGroup.type});
-  const isWorn=i=>i.location==='equipped',wornRows=l=>l.filter(isWorn).map(i=>stashRowHtml(i,uses,{equipped:true})).join(''),stashOnly=l=>l.filter(i=>!isWorn(i));
+  const wornIds=new Set(worn.map(i=>i.id)),sorted=sortStashItems([...items.filter(i=>!wornIds.has(i.id)),...worn],stashSort,i=>stashValue(i,uses),{byType:stashGroup.type});
+  worn_for_render=new Set(worn);const wornSet=worn_for_render,isWorn=i=>wornSet.has(i),wornRows=l=>l.filter(isWorn).map(i=>stashRowHtml(i,uses,{equipped:true})).join(''),stashOnly=l=>l.filter(i=>!isWorn(i));
   if(!stashGroup.type){
     if(stashSort.key!=='game')return wornRows(sorted)+stashRunHtml(stashOnly(sorted),uses);
     return wornRows(sorted)+groupByFavorite(stashOnly(sorted)).map(g=>'<h3 class="listgroup stashtype stashfavgroup"><span>'+(g.id==='fav'?'<span class="favstar" aria-hidden="true">★</span> ':'')+esc(g.label)+' <span class="typecount">'+g.items.length+'</span></span></h3>'+stashRunHtml(g.items,uses)).join('');
@@ -1161,7 +1176,7 @@ function sortedStashRowsHtml(items,uses,worn=[]){
     const shut=!searching&&stashCollapsed.includes(g.id),mine=stashOnly(g.items),wornN=g.items.length-mine.length;
     const extra=wornN?' <span class="typecount wearcount" title="Worn by a character, not in the stash">+'+wornN+' equipped</span>':'';
     return '<h3 class="listgroup stashtype'+(shut?' shut':'')+'"><button type="button" class="typetoggle" data-action="stash-type-toggle" data-id="'+esc(g.id)+'" aria-expanded="'+!shut+'" aria-label="'+esc(g.label)+', '+mine.length+' item'+(mine.length===1?'':'s')+(wornN?', plus '+wornN+' equipped':'')+'. Tap to '+(shut?'show':'hide')+'"><span class="typechev" aria-hidden="true">'+(shut?'▸':'▾')+'</span>'+esc(g.label)+' <span class="typecount">'+mine.length+'</span>'+extra+'</button>'+(shut||!mine.length?'':groupPickHtml(mine.map(i=>i.id),mine.length+' '+g.label))+'</h3>'
-      +(shut?'':wornRows(g.items)+(g.id==='charm'?charmSectionsHtml(mine,uses):stashRunHtml(mine,uses)));
+      +(shut?'':g.id==='talisman'?talismanSectionsHtml(g.items,uses):wornRows(g.items)+stashRunHtml(mine,uses));
   }).join('');
 }
 const STASH_COLLAPSE_KEY='sanctuaryArmory.stashCollapsed';
@@ -1216,8 +1231,8 @@ function renderInventory(){
   const shown=stashScrapOnly?found.filter(i=>stashScrap.has(i.id)):found;
   // Draw the rows first: it notes which items are on screen, and only those can stay ticked.
   // 0.74.0: worn gear shows too (whole-stash view only, hidden by the scrap-only filter), matching the search
-  const peopleIds=new Set(people.map(c=>c.id));
-  const wornAll=state.items.filter(i=>i.location==='equipped'&&peopleIds.has(i.ownerCharacterId));
+  // 0.77.1: only what a character's equipment slots point at (stale location flags had listed 10 Charms)
+  const wornAll=wornItems(people,state.items);
   const worn=stashTabFilter==null&&!stashScrapOnly?(query?wornAll.filter(i=>stashSearchText(i,uses).includes(query)):wornAll):[];
   const rowsHtml=shown.length||worn.length?sortedStashRowsHtml(shown,uses,worn):'';
   if(!shown.length)stashVisible=new Set();

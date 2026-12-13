@@ -1,8 +1,24 @@
 {
- "version": "0.77.0",
+ "version": "0.77.2",
  "date": "2026-12-13",
- "summary": "A kept scan names the stash item it makes scrap",
+ "summary": "Stash Talisman section; equipped count follows worn slots",
  "entries": [
+  {
+   "version": "0.77.2",
+   "date": "2026-12-13",
+   "summary": "Stash Talisman section; equipped count follows worn slots",
+   "details": [
+    "Nick (2026-12-13): the stash showed \"+4 EQUIPPED\" Charms while NerZhul wears 6 Charms and a Seal; Seals and Charms should sit together under Talisman. Two of his worn Charms (Phoba and Linta of the Red Wolf Moon) sit in his equipment slots but their own saved location said stash, so they were listed as ordinary stash rows. Worn now means \"held by a character's equipment slot\" (wornItems), never the item's own flag, and those items are taken out of the plain stash list. Seals and Charms now share one Talisman section with a Seals and a Charms subsection (Seals first), each with its own \"+N equipped\" count. For NerZhul that is Seals +1, Charms +6. Tests in tests/equip-plan.test.mjs and tests/stash-sort.test.mjs."
+   ]
+  },
+  {
+   "version": "0.77.1",
+   "date": "2026-12-13",
+   "summary": "Stash equipped rows only for worn gear",
+   "details": [
+    "Nick (2026-12-13): the stash Charms section showed \"+10 EQUIPPED\" when a character has only 6 Charm slots. The 0.74.0 equipped rows listed every saved item flagged location 'equipped' for the character, and replaced Charms keep that stale flag. They now come only from what the character's equipment slots point at (wornItems in src/equip-plan.mjs), so the count can never pass the slots worn. Test in tests/equip-plan.test.mjs."
+   ]
+  },
   {
    "version": "0.77.0",
    "date": "2026-12-13",
@@ -47,20 +63,6 @@
    "version": "0.74.3",
    "date": "2026-12-13",
    "summary": "Stash: name groups only for Charms; trimmed card text",
-   "details": []
-  },
-  {
-   "version": "0.74.3",
-   "date": "2026-12-13",
-   "summary": "Nick (2026-12-13): Same name together groups Charms only. Two copies of a unique weapon like The Basilisk used to get a heading that looked like it held the rows after it; they are now ordinary rows. groupByName(list, canGroup) in src/stash-sort.mjs.",
-   "details": [
-    "Stash cards: the tier pill (Keep · good gear · General ##/100) and the plain Keep tag are gone, since the frame and the General score already say it; Equip/Craft/Scrap tags stay. Names wrap to three lines instead of being cut off."
-   ]
-  },
-  {
-   "version": "0.74.2",
-   "date": "2026-12-13",
-   "summary": "Nick (2026-12-13): later-stage keeps now check the worn item first. An item that fits a later progression stage (Endgame, Pushing) is kept and gets the gold banner only when it is at least as good (potential, then now-score, for that stage) as the worn item of that kind; with two rings worn it must match the weaker ring. If the worn gear already beats it, it is rated like any other item and can be scrap. A slot with nothing worn keeps the old rule. futureStageFits in src/stash-triage.mjs.",
    "details": []
   }
  ]
