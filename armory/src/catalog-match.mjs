@@ -530,6 +530,44 @@ function aspectNamePart(name){
   if(/ aspect$/.test(n))return {prefix:n.slice(0,-' aspect'.length)};
   return null;
 }
+/** The game's own name part for an aspect: {prefix:"Juggernaut's"} or {suffix:"of the Expectant"}, original casing. */
+function aspectNameWords(name){
+  const t=String(name||'').replace(/\s+/g,' ').trim();
+  if(!t||/\(dns\)|\(redesign\)/i.test(t))return null;
+  if(/^aspect of /i.test(t))return {suffix:t.slice('aspect '.length)};
+  if(/ aspect$/i.test(t))return {prefix:t.slice(0,-' aspect'.length)};
+  return null;
+}
+/** Every catalog entry called `name` must agree on one name part, or the aspect is not trusted. */
+function uniqueNameWords(catalog,name){
+  const want=norm(name);if(!want)return null;
+  const parts=new Set(),found=[];
+  for(const a of catalog?.aspects||[]){
+    if(norm(a.name)!==want)continue;
+    const w=aspectNameWords(a.name);if(!w)return null;
+    parts.add(JSON.stringify(w));found.push(w);
+  }
+  return parts.size===1?found[0]:null;
+}
+/**
+ * 0.76.0 The in-game name a Legendary takes after a new Aspect is imprinted: the game's name for the aspect is a
+ * prefix ("Juggernaut's Aspect" → "Juggernaut's Warlord Leg Plates") or a suffix ("Aspect of the Expectant" →
+ * "Gloves of the Expectant") on the base item's name. The base is found by taking the old aspect's words off the
+ * old name, so it is only worked out when both aspects are in the game data once, the item is a plain Legendary and
+ * the old name really carries the old aspect's words. Anything else returns null and the player types the name.
+ */
+export function imprintedItemName(catalog,item,newAspectName){
+  if(!item?.name||!item.power?.name||!newAspectName)return null;
+  if(!/^legendary$/i.test(String(item.rarity||'').trim())||item.setAspect||item.horadric)return null;
+  const oldW=uniqueNameWords(catalog,item.power.name),newW=uniqueNameWords(catalog,newAspectName);
+  if(!oldW||!newW||norm(item.power.name)===norm(newAspectName))return null;
+  const name=String(item.name).replace(/\s+/g,' ').trim();let base=null;
+  if(oldW.prefix){const w=oldW.prefix;if(norm(name).startsWith(norm(w)+' ')&&name.length>w.length+1&&norm(name.slice(0,w.length))===norm(w))base=name.slice(w.length).trim()}
+  else{const w=oldW.suffix;if(norm(name).endsWith(' '+norm(w))&&name.length>w.length+1&&norm(name.slice(-w.length))===norm(w))base=name.slice(0,-w.length).trim()}
+  if(!base||/^(of|the)\b/i.test(base))return null;
+  return newW.prefix?newW.prefix+' '+base:base+' '+newW.suffix;
+}
+
 /**
  * A typed Legendary name: the aspect it names (from the game's aspect list) and the slot its base item points to.
  * Returns null when the name names no aspect and no base item.
