@@ -3,6 +3,7 @@
 // Each order runs high→low or low→high; ties are always alphabetical (Nick's list rule), and items
 // without the value being sorted go last in either direction so they never crowd the top.
 
+import {handsOf} from './weapon-hands.mjs';
 export const STASH_SORTS=[
   {id:'upgrades',label:'Upgrades first',dirs:false},
   {id:'current',label:'Current score'},
@@ -20,15 +21,21 @@ export function normalizeStashGroup(v){
   return {type:typeof v?.type==='boolean'?v.type:DEFAULT_STASH_GROUP.type,name:typeof v?.name==='boolean'?v.name:DEFAULT_STASH_GROUP.name};
 }
 
-// Item type families, in the order the game's character screen lists them.
+// Item type families in Nick's order (2026-12-13): Helm, Chest, Offhand, 2H weapon, 1H weapon, Gloves, Pants,
+// Boots, Amulet, Rings, then Seals and Charms. A weapon whose hands can't be read counts as one-handed.
+let ssHandsCatalog=null;
+/** The item catalog lets a weapon's hands be read from its base type; set once it has loaded. */
+export function setStashSortCatalog(c){ssHandsCatalog=c||null}
+const ssIsWeapon=s=>s==='weapon'||/^slot_(8|9|10|11)$/.test(s);
 export const TYPE_FAMILIES=[
   ['helm','Helms',s=>s==='helm'],
   ['chest','Chest Armor',s=>s==='chest'],
+  ['offhand','Offhands',s=>s==='offhand'||s==='slot_12'],
+  ['weapon2h','Two-handed weapons',(s,item)=>ssIsWeapon(s)&&handsOf(item,ssHandsCatalog)==='2h'],
+  ['weapon1h','One-handed weapons',s=>ssIsWeapon(s)],
   ['gloves','Gloves',s=>s==='gloves'],
   ['pants','Pants',s=>s==='pants'],
   ['boots','Boots',s=>s==='boots'],
-  ['weapon','Weapons',s=>s==='weapon'||/^slot_(8|9|10|11)$/.test(s)],
-  ['offhand','Offhands',s=>s==='offhand'||s==='slot_12'],
   ['amulet','Amulets',s=>s==='amulet'],
   ['ring','Rings',s=>/^ring\d*$/.test(s)],
   ['seal','Seals',s=>s==='seal'],
@@ -37,7 +44,7 @@ export const TYPE_FAMILIES=[
 const SS_OTHER=['other','Other items'];
 export function typeFamily(item){
   const s=String(item?.slot||'').toLowerCase();
-  const i=TYPE_FAMILIES.findIndex(([, ,test])=>test(s));
+  const i=TYPE_FAMILIES.findIndex(([, ,test])=>test(s,item));
   return i<0?{id:SS_OTHER[0],label:SS_OTHER[1],rank:TYPE_FAMILIES.length}:{id:TYPE_FAMILIES[i][0],label:TYPE_FAMILIES[i][1],rank:i};
 }
 
