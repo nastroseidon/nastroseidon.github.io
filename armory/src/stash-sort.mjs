@@ -38,10 +38,11 @@ export const TYPE_FAMILIES=[
   ['boots','Boots',s=>s==='boots'],
   ['amulet','Amulets',s=>s==='amulet'],
   ['ring','Rings',s=>/^ring\d*$/.test(s)],
-  ['seal','Seals',s=>s==='seal'],
-  ['charm','Charms',s=>/^charms?\d*$/.test(s)]
+  ['talisman','Talisman',s=>s==='seal'||/^charms?\d*$/.test(s)]
 ];
 const SS_OTHER=['other','Other items'];
+/** Sort key for the type: the Talisman section lists its Seals before its Charms. */
+const typeRank=item=>typeFamily(item).rank*2+(/^charms?\d*$/i.test(String(item?.slot||''))?1:0);
 export function typeFamily(item){
   const s=String(item?.slot||'').toLowerCase();
   const i=TYPE_FAMILIES.findIndex(([, ,test])=>test(s,item));
@@ -102,7 +103,7 @@ export function sortStashItems(items,sort,valueOf=()=>({}),opts={}){
   };
   // Item type on: sections in character-screen order; the chosen sort orders items inside each section.
   const inner=cmp;
-  if(opts.byType)cmp=(a,b)=>typeFamily(a.item).rank-typeFamily(b.item).rank||inner(a,b);
+  if(opts.byType)cmp=(a,b)=>typeRank(a.item)-typeRank(b.item)||inner(a,b);
   return rows.sort(cmp).map(r=>r.item);
 }
 
@@ -144,7 +145,7 @@ const ssSlotOrder=s=>{const m=String(s||'').match(/(\d+)$/);return m?Number(m[1]
  */
 export function sortByTypeThenGrade(list,itemOf=r=>r,gradeOf=()=>({})){
   return (list||[]).map(r=>({r,item:itemOf(r)||{},v:gradeOf(r)||{}})).sort((a,b)=>
-    typeFamily(a.item).rank-typeFamily(b.item).rank||ssSlotOrder(a.item.slot)-ssSlotOrder(b.item.slot)||ssGradeCmp(a.v,b.v)||ssCollator.compare(ssNameOf(a.item),ssNameOf(b.item))
+    typeRank(a.item)-typeRank(b.item)||ssSlotOrder(a.item.slot)-ssSlotOrder(b.item.slot)||ssGradeCmp(a.v,b.v)||ssCollator.compare(ssNameOf(a.item),ssNameOf(b.item))
   ).map(x=>x.r);
 }
 
