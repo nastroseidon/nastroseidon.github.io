@@ -1365,3 +1365,7 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .listgroup.namegroup.talismansub{margin:12px 0 4px;font-size:1rem;border-left-width:3px}
 .talcharms .listgroup.namegroup.charmset{margin-left:14px;font-size:.86rem}
 .talcharms .listgroup.namegroup.charmpiece{margin-left:28px}
+
+/* 0.77.4 (Nick, 2026-12-13): Talisman groups lay their cards out in the same grid as the rest of the stash */
+.stashlist>.talisman-body,.stashlist .talcharms{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:8px;align-items:stretch;grid-column:1/-1;min-width:0}
+.stashlist .talisman-body>.listgroup,.stashlist .talcharms>.listgroup,.stashlist .talisman-body>.talcharms,.stashlist .talisman-body>.empty{grid-column:1/-1}

@@ -1,8 +1,16 @@
 {
- "version": "0.77.3",
+ "version": "0.77.4",
  "date": "2026-12-13",
- "summary": "Talisman: collapsible Seals and Charms groups",
+ "summary": "Talisman groups lay out cards in the stash grid",
  "entries": [
+  {
+   "version": "0.77.4",
+   "date": "2026-12-13",
+   "summary": "Talisman groups lay out cards in the stash grid",
+   "details": [
+    "Nick (2026-12-13): every item group inside Talisman was stacked in one column. Seals, Charms and the Charm set and Uniques groups now lay their cards out in the same multi-column grid as the rest of the stash. Collapse behaviour and equipped counts are unchanged."
+   ]
+  },
   {
    "version": "0.77.3",
    "date": "2026-12-13",
@@ -57,14 +65,6 @@
    "summary": "Stash default is Game order; Greater Affixes outrank",
    "details": [
     "Nick (2026-12-13): the stash now sorts the way the game does by default. Game order (rarity, then item power, then A-Z; favorites last) is the default instead of Grade. An item with Greater Affixes ranks above the same item without them when item power is tied (the game's item power already includes them, so power stays the first measure). Saved choices are kept. greaterAffixCount in src/stash-sort.mjs."
-   ]
-  },
-  {
-   "version": "0.74.4",
-   "date": "2026-12-13",
-   "summary": "Scan uses the stash scrap rule for every item",
-   "details": [
-    "Nick (2026-12-13): Scan and stash now use the same scrap rule. Two amulets were shown as Keep in a bulk scan, then marked Scrap in the stash. The stash is right, so the scan now applies it to every item: Salvage when better copies of the kind are already kept (or earlier in the batch), or when it has no value to any class or build (general under 70, potential under 80, no build can use it). Strong stats alone no longer keep an item the stash would scrap. Only an upgrade over worn gear or a later-stage fit protects it. Shared isNoValue in src/stash-tidy.mjs; test tests/scan-stash-agree.test.mjs."
    ]
   }
  ]
