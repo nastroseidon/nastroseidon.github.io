@@ -12,7 +12,7 @@ import {changeAlerts,dataFreshness,noteStatus,changeKey,changesBannerDue} from '
 import {codexFor,setCodexUnlocked,aspectLedgerStatus,recordAspectSalvage,codexRealm,codexInRealm} from './src/codex.mjs';
 import {farmingGuide} from './src/farming.mjs';
 import {stashScan,bestUses,ownedCandidates} from './src/stash-scan.mjs';
-import {tidyStash} from './src/stash-tidy.mjs';
+import {tidyStash,isNoValue} from './src/stash-tidy.mjs';
 import {craftTargets,stashRoles,roleCounts,ROLE_LABEL} from './src/stash-roles.mjs';
 import {STASH_SORTS,normalizeStashSort,normalizeStashGroup,groupByName,sortStashItems,groupByType,groupByFavorite,isFavorite,sortByTypeThenGrade,groupCharmsBySet,charmNameParts,typeFamily,normalizeCollapsedTypes,toggleCollapsedType} from './src/stash-sort.mjs';
 import {kcActive,kcSlotKept,kcFilterUpgrades,kcRecord,kcAdd,kcRemove} from './src/kept-choices.mjs';
@@ -1022,12 +1022,7 @@ let tidyPick=null;
  *  to any class or build ('novalue': weak for every class, and no character's build can use it now or after crafting). */
 function scrapRows(items,uses){
   const gv=i=>{const g=generalValue(i);return {score:g.score,potential:g.potential}};
-  const noValue=i=>{
-    const g=generalValue(i),u=uses.get(i.id);
-    if(g.score==null||g.score>=GENERAL_KEEP_AT||(!isTal(i)&&(g.potential??0)>=GENERAL_POTENTIAL_AT))return false;
-    if(!u)return true;
-    return !(u.upgrade||u.score>=GOOD_AT||(!isTal(i)&&u.score>=WORTH_SWAP_AT&&u.potential>=POTENTIAL_AT));
-  };
+  const noValue=i=>isNoValue(generalValue(i),uses.get(i.id),{keepAt:GENERAL_KEEP_AT,potAt:GENERAL_POTENTIAL_AT,goodAt:GOOD_AT,swapAt:WORTH_SWAP_AT,potentialAt:POTENTIAL_AT,tal:isTal(i)});
   // 0.71.0: a craft target (best potential for a character's build) is never scrap
   const craft=craftTargets(items,uses);
   // 0.73.0 (Nick, 2026-12-12): an item that fits a LATER stage of a build's progression (Endgame, Pushing) is never scrap

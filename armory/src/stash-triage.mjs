@@ -7,13 +7,13 @@
 //   'build'   · legendary-style frame: not special on its own, but good for this character's build
 //   'salvage' · muted: neither
 // Scores use the same 0-100 build-fit grade as the rest of the app (src/item-grade.mjs).
-import {gradeItem,improvementPlan,affixQuality,affixKey,aspectMatch,upgradeCheck} from './item-grade.mjs';
+import {gradeItem,improvementPlan,affixQuality,affixKey,aspectMatch,upgradeCheck,isTalismanItem} from './item-grade.mjs';
 import {effectiveBuild} from './core.mjs';
 import {talismanLimits,limitTalisman} from './talisman.mjs';
 import {limitRings} from './ring-pair.mjs';
 import {limitSetCount} from './set-count.mjs';
 import {weaponHands,limitOffhand} from './weapon-hands.mjs';
-import {outclassInfo} from './stash-tidy.mjs';
+import {outclassInfo,isNoValue,tdUnique} from './stash-tidy.mjs';
 
 // ---------------------------------------------------------------- stash capacity
 // Diablo IV's shared stash: 7 tabs of 50 items once every tab is unlocked. The player's own inventory is
@@ -367,12 +367,17 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
     // enough better items of that kind. Mythics and anything good for this build stay.
     const future=futureMap.get(item)||[];
     let outclassed=null;
-    if(generalHigh&&!mythic&&!thisGood&&!future.length){
+    // 0.74.4 (Nick, 2026-12-13): the scan follows the stash's scrap rule for every item: covered by better copies of its
+    // kind, or no value to any class or build. Only an upgrade over worn gear, a Later-stage fit or a Mythic's own name is protected.
+    const protectedUp=upgrade?.verdict==='upgrade'||future.length>0;
+    if(!protectedUp){
       const pool=[...stashItems.filter(i=>!batchIds.has(i.id)),...rated.map(r=>r.item).filter(i=>i!==item)];
       outclassed=outclassInfo(item,pool,{valueOf:i=>{const g=i===item?general:generalOf(i);return {score:g.score,potential:g.potential}},cache:outCache});
     }
-    const tier=outclassed?'salvage':generalHigh?'any':thisGood||future.length?'build':'salvage';
+    const noVal=!outclassed&&!protectedUp&&!tdUnique(item)&&isNoValue(general,thisBuild?{upgrade:false,score:thisBuild.score,potential:thisBuild.potential}:null,{keepAt:GENERAL_KEEP_AT,potAt:GENERAL_POTENTIAL_AT,goodAt:GOOD_AT,swapAt:WORTH_SWAP_AT,potentialAt:POTENTIAL_AT,tal:isTalismanItem(item)});
+    const tier=outclassed||noVal?'salvage':generalHigh?'any':thisGood||future.length?'build':'salvage';
     if(outclassed){const top=outclassed.better[0],tg=generalOf(top);reasons.length=0;reasons.push('Already covered: '+outclassed.better.length+' better '+(outclassed.family==='unique'?'cop'+(outclassed.better.length===1?'y':'ies')+' of '+item.name:familyLabel(outclassed.family))+' in your stash'+(outclassed.family==='unique'?'':' (best: '+top.name+', general '+tg.score+' vs '+general.score+')'))}
+    if(noVal){reasons.length=0;reasons.push('No value for any class or build: the stash would mark it scrap')}
     // The legendary aspect: worth extracting when the Codex doesn't have it, or has a lower roll
     let aspect=null;
     const aspectName=item.power?.name&&!/unique|mythic/i.test(item.rarity||'')?item.power.name:aspectUsers(item,builds)[0]?.aspect||null;
@@ -385,7 +390,7 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
       if(status==='missing')reasons.push(aspectName+' isn’t in your Codex yet: extract it at the Occultist'+(tier==='salvage'?' before salvaging':''));
       else if(status==='better')reasons.push(aspectName+' rolls higher here ('+roll+'%) than your Codex ('+theirs+'%): extract it'+(tier==='salvage'?' before salvaging':''));
     }
-    if(tier==='salvage'&&!outclassed&&!(thisBuild?.redundant&&fitsWell(thisBuild)))reasons.push('Not strong enough to keep: general value '+general.score+(general.potential>general.score?' → '+general.potential+' after crafting':'')+(standouts.length?', one strong stat':', no strong stats'));
+    if(tier==='salvage'&&!outclassed&&!noVal&&!(thisBuild?.redundant&&fitsWell(thisBuild)))reasons.push('Not strong enough to keep: general value '+general.score+(general.potential>general.score?' → '+general.potential+' after crafting':'')+(standouts.length?', one strong stat':', no strong stats'));
     // The headline scores: this build when it is kept for this build, else the general value
     const head=!generalHigh&&thisGood?thisBuild:null;
     // Better potential than what is worn or already kept for this build's slot (rings: top two). Charms are the Charm plan's.

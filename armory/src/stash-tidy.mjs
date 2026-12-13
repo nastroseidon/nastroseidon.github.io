@@ -30,7 +30,7 @@ const tdGroup=(i,hands,charmKey)=>{
 /** The classes an item is limited to: its own list, else the ones its type implies (a Totem is Druid only). */
 const tdClasses=i=>i.classIds?.length?i.classIds:/^totem$/i.test(String(i.itemType||i.typeName||''))?['druid']:[];
 export const tidyKeepCount=family=>/^charmset:/.test(family)?1:TIDY_KEEP[family]??TIDY_KEEP.other;
-const tdUnique=i=>qualityRank(i)>=5; // Unique, Mythic
+export const tdUnique=i=>qualityRank(i)>=5; // Unique, Mythic
 const tdName=i=>String(i?.name||'').toLowerCase().replace(/\s+/g,' ').trim();
 const tdNum=v=>typeof v==='number'&&Number.isFinite(v)?v:-1;
 /** Can `better` stand in for `item` on every class that could use `item`? */
@@ -66,6 +66,16 @@ export function outclassInfo(item,pool,{valueOf=tdDefaultValue,cache=new Map(),h
   return {family,keep,better};
 }
 
+/**
+ * 0.74.4: the one "no value" rule, shared by the stash (scrapRows) and the scan (triageItems): weak for every class
+ * (general score under `keepAt`, and potential under `potAt` unless a Talisman) and no character's build can use it
+ * (`use` = {upgrade, score, potential} for the best build use, or null when there is none).
+ */
+export function isNoValue(general,use,{keepAt,potAt,goodAt,swapAt,potentialAt,tal=false}){
+  if(general.score==null||general.score>=keepAt||(!tal&&(general.potential??0)>=potAt))return false;
+  if(!use)return true;
+  return !(use.upgrade||use.score>=goodAt||(!tal&&use.score>=swapAt&&use.potential>=potentialAt));
+}
 /**
  * The stash items that no longer need to stay.
  * @param items       the stash items
