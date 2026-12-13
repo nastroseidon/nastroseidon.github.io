@@ -3154,6 +3154,7 @@ function triageCardHtml(r){
     +sameNameHtml(it,{exclude:r.duplicate?.id||r.existing?.id})
     +(fits?'<ul class="tfits">'+fits+'</ul>':'')+(r.worn||bulk?.gear?'':upgradeHtml(r.upgrade,{compact:true,who:char()?.name||''})+(merge?'':charmAdviceHtml(r.item,char(),char()?build(char()):null))))+(!bulk?.gear&&aspectNotes.length?'<ul class="treasons">'+aspectNotes.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')
     +equipNoteHtml(r)
+    +replacesHtml(r)
     +(bulk?.gear?'</article>':'<div class="tdecide'+(r.canEquip?' four':'')+'" role="group" aria-label="Decision for '+esc(it.name+(talIdentityText(it)?', '+talIdentityText(it):''))+'">'+[['keep','Keep'],...(r.canEquip?[['equip','Equip']]:[]),['salvage','Salvage'],['skip','Skip']].map(([k,l])=>'<button type="button" class="'+(d===k?'on ':'')+'td-'+k+'" data-bulk-decide="'+esc(r.entry.id)+'|'+k+'" aria-pressed="'+(d===k)+'">'+l+'</button>').join('')+'</div></article>');
 }
 // Equip in a bulk scan: which slot each item picked to equip takes, and what it replaces
@@ -3166,6 +3167,12 @@ function planBulkEquip(list,c){
 function sameNameHtml(item,{exclude=null}={}){
   const list=talSameName(item,state.items).filter(i=>i.id!==exclude);if(!list.length)return '';
   return '<div class="samename small"><span>Same name as '+(list.length===1?'your saved copy':'your '+list.length+' saved copies')+':</span><ul>'+list.sort((a,b)=>(a.copyNo||99)-(b.copyNo||99)).map(i=>'<li><b>'+esc(tname(i))+'</b> '+esc(talIdentityText(i))+' <em>'+esc(itemWhere(i))+'</em></li>').join('')+'</ul></div>';
+}
+// 0.77.0: the stash items this kept scan makes redundant (they will show as scrap once it's in the stash)
+function replacesHtml(r){
+  const list=(r.replaces||[]).filter(i=>state.items.some(x=>x.id===i.id));
+  if(!list.length||r.entry.decision==='salvage'||r.entry.decision==='skip')return '';
+  return '<p class="matchnote small replaces">Replaces: '+list.slice(0,2).map(i=>'<strong>'+esc(tname(i))+'</strong>').join(', ')+(list.length>2?' +'+(list.length-2)+' more':'')+' in stash (will scrap)</p>';
 }
 function equipNoteHtml(r){
   if(r.entry.decision!=='equip')return '';
