@@ -149,7 +149,8 @@ export function gradeItem(item,target){
   // A Seal's Charm slots (3 to 6) decide how many Charms it can hold; rarity doesn't fix that, a Legendary can roll 6
   if(/^seal$/i.test(item.slot||'')){
     const cap=sealCapacity(item);
-    if(cap)comps.push({key:'slots',label:'Charm slots',max:20,points:20*cap.charms/6,detail:cap.charms+' of 6 Charm slots'});
+    // 0.77.5 (Nick): a 6-slot Seal is worth clearly more than a 5-slot one: each missing slot costs 30% of this component
+    if(cap)comps.push({key:'slots',label:'Charm slots',max:30,points:30*Math.max(0,1-0.3*(6-cap.charms)),detail:cap.charms+' of 6 Charm slots'});
   }
   const tip=parseNumber(target.itemPower),ip=parseNumber(item.itemPower);
   if(tip&&ip)comps.push({key:'power',label:'Item power',max:5,points:5*Math.min(1,ip/tip),detail:ip+' of '+tip});
