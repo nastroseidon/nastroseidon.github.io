@@ -1,8 +1,16 @@
 {
- "version": "0.77.0",
+ "version": "0.77.1",
  "date": "2026-12-13",
- "summary": "A kept scan names the stash item it makes scrap",
+ "summary": "Stash equipped rows only for worn gear",
  "entries": [
+  {
+   "version": "0.77.1",
+   "date": "2026-12-13",
+   "summary": "Stash equipped rows only for worn gear",
+   "details": [
+    "Nick (2026-12-13): the stash Charms section showed \"+10 EQUIPPED\" when a character has only 6 Charm slots. The 0.74.0 equipped rows listed every saved item flagged location 'equipped' for the character, and replaced Charms keep that stale flag. They now come only from what the character's equipment slots point at (wornItems in src/equip-plan.mjs), so the count can never pass the slots worn. Test in tests/equip-plan.test.mjs."
+   ]
+  },
   {
    "version": "0.77.0",
    "date": "2026-12-13",
@@ -56,12 +64,6 @@
    "details": [
     "Stash cards: the tier pill (Keep · good gear · General ##/100) and the plain Keep tag are gone, since the frame and the General score already say it; Equip/Craft/Scrap tags stay. Names wrap to three lines instead of being cut off."
    ]
-  },
-  {
-   "version": "0.74.2",
-   "date": "2026-12-13",
-   "summary": "Nick (2026-12-13): later-stage keeps now check the worn item first. An item that fits a later progression stage (Endgame, Pushing) is kept and gets the gold banner only when it is at least as good (potential, then now-score, for that stage) as the worn item of that kind; with two rings worn it must match the weaker ring. If the worn gear already beats it, it is rated like any other item and can be scrap. A slot with nothing worn keeps the old rule. futureStageFits in src/stash-triage.mjs.",
-   "details": []
   }
  ]
 }
