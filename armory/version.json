@@ -1,8 +1,16 @@
 {
- "version": "0.74.3",
+ "version": "0.74.4",
  "date": "2026-12-13",
- "summary": "Stash: name groups only for Charms; trimmed card text",
+ "summary": "Scan uses the stash scrap rule for every item",
  "entries": [
+  {
+   "version": "0.74.4",
+   "date": "2026-12-13",
+   "summary": "Scan uses the stash scrap rule for every item",
+   "details": [
+    "Nick (2026-12-13): Scan and stash now use the same scrap rule. Two amulets were shown as Keep in a bulk scan, then marked Scrap in the stash. The stash is right, so the scan now applies it to every item: Salvage when better copies of the kind are already kept (or earlier in the batch), or when it has no value to any class or build (general under 70, potential under 80, no build can use it). Strong stats alone no longer keep an item the stash would scrap. Only an upgrade over worn gear or a later-stage fit protects it. Shared isNoValue in src/stash-tidy.mjs; test tests/scan-stash-agree.test.mjs."
+   ]
+  },
   {
    "version": "0.74.3",
    "date": "2026-12-13",
@@ -50,12 +58,6 @@
     "The \"which class is this scan for\" switch is now only on during the synchronous catalog match, so overlapping reads cannot mix it up.",
     "Tests: tests/bulk-parallel-read.test.mjs (limit, drop to 1, a throwing job, stop); tests/bulk-photo-reread.test.mjs updated."
    ]
-  },
-  {
-   "version": "0.73.8",
-   "date": "2026-12-12",
-   "summary": "Bulk scan: one 1568 px working picture per photo",
-   "details": []
   }
  ]
 }
