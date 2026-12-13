@@ -996,7 +996,7 @@ function roleTagHtml(id){
   return '<span class="roletag role-'+r.role+'" title="'+esc(why)+'">'+ROLE_LABEL[r.role]+(u?' · '+esc(u.character.name):'')+'</span>';
 }
 /** The solid gold banner across the top of an item that fits a later progression stage. */
-function futureBannerHtml(names,inline=false){return names?.length?'<div class="futurebanner'+(inline?' inline':'')+'" title="Fits a later stage of the build: keep it for the next step">★ Fits '+esc(names.join(' · '))+'</div>':''}
+function futureBannerHtml(names,inline=false){return names?.length?'<div class="futurebanner'+(inline?' inline':'')+'" title="Fits a later stage of the build and is at least as good as what is worn: keep it for the next step">★ Fits '+esc(names.join(' · '))+'</div>':''}
 // 0.74.0 (Nick, 2026-12-12): the items a character wears show in the stash too, first in their item-type section,
 // with a bright red border and "Equipped on <name>". They are extra rows: not counted in the stash, never ticked,
 // scrapped or deleted from here.

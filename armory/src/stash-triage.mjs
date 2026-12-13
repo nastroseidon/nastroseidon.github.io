@@ -244,6 +244,8 @@ const sfSlots=family=>family==='ring'?2:1;
  * Which later progression stages each item fits. An item fits a stage when it is a usable item there (the same
  * "good fit" rule as triage: 60+ now, or 40+ now and 75+ with crafting). `better` marks an item whose potential
  * beats what the characters on that build wear and every other item in the stash for that slot (two for rings).
+ * An item that the worn gear of that kind already outclasses (worn is better by potential, then now-score) is not
+ * listed at all, so it is neither kept for a later stage nor shown with the gold banner.
  * @param items       the items to look up (stash rows or a scan batch)
  * @param stashItems  the stash they compete with (default: `items`)
  * @returns Map(item object -> [{buildId,buildName,variantId,variantName,slot,score,potential,better}])
@@ -262,6 +264,11 @@ export function futureStageFits({items=[],builds=[],characters=[],allItems=[],st
       const rank=[...field,...items].map((i,n)=>({i,n,f:fitOf(i)})).filter(x=>x.f);
       items.forEach(item=>{
         const f=fitOf(item);if(!f||!fitsWell(f))return;
+        // 0.74.2: the worn item of that kind comes first. A later-stage item is kept only when it is at least as good
+        // (potential, then now-score) as the weakest worn one in its family (two rings: the weaker ring); a slot with
+        // nothing worn keeps the old rule.
+        const wornFits=worn.filter(w=>w!==item).map(fitOf).filter(x=>x&&x.family===f.family);
+        if(wornFits.length&&wornFits.every(o=>o.potential>f.potential||o.potential===f.potential&&o.score>f.score))return;
         const me=rank.find(x=>x.i===item);
         const ahead=rank.filter(o=>o.i!==item&&(o.f.family===f.family)&&(o.f.potential>f.potential||o.f.potential===f.potential&&(o.f.score>f.score||o.f.score===f.score&&o.n<me.n))).length;
         if(!out.has(item))out.set(item,[]);
