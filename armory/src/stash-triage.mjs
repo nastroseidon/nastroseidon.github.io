@@ -14,6 +14,7 @@ import {limitRings} from './ring-pair.mjs';
 import {limitSetCount} from './set-count.mjs';
 import {weaponHands,limitOffhand} from './weapon-hands.mjs';
 import {outclassInfo,isNoValue,tdUnique} from './stash-tidy.mjs';
+import {isFavorite} from './stash-sort.mjs';
 
 // ---------------------------------------------------------------- stash capacity
 // Diablo IV's shared stash: 7 tabs of 50 items once every tab is unlocked. The player's own inventory is
@@ -326,6 +327,7 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
   const worn=Object.values(character?.equipment||{}).map(id=>allItems.find(i=>i.id===id)).filter(Boolean);
   const competitors=[...new Map([...stashItems,...worn].filter(i=>!batchIds.has(i.id)).map(i=>[i.id,i])).values()];
   const genCache=new Map(),generalOf=i=>{if(!genCache.has(i))genCache.set(i,generalValue(i));return genCache.get(i)},outCache=new Map();
+  const gvOf=i=>{const g=generalOf(i);return {score:g.score,potential:g.potential}};
   const rated=items.map(item=>({item,fit:fitOf(item),general:generalOf(item)}));
   // Later progression stages (Nick, 2026-12-12): such an item is never salvage
   const futureMap=futureStageFits({items,builds,characters,allItems,stashItems:[...stashItems.filter(i=>!batchIds.has(i.id)),...competitors.filter(i=>!batchIds.has(i.id))],ctx});
@@ -378,6 +380,18 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
     const tier=outclassed||noVal?'salvage':generalHigh?'any':thisGood||future.length?'build':'salvage';
     if(outclassed){const top=outclassed.better[0],tg=generalOf(top);reasons.length=0;reasons.push('Already covered: '+outclassed.better.length+' better '+(outclassed.family==='unique'?'cop'+(outclassed.better.length===1?'y':'ies')+' of '+item.name:familyLabel(outclassed.family))+' in your stash'+(outclassed.family==='unique'?'':' (best: '+top.name+', general '+tg.score+' vs '+general.score+')'))}
     if(noVal){reasons.length=0;reasons.push('No value for any class or build: the stash would mark it scrap')}
+    // 0.77.0 (Nick, 2026-12-13): a kept scan can make a stash item redundant: name the stash items it newly covers
+    let replaces=[];
+    if(tier!=='salvage'){
+      const stashPool=stashItems.filter(i=>!batchIds.has(i.id));
+      for(const s of stashPool){
+        if(isFavorite(s))continue;
+        const withIt=outclassInfo(s,[...stashPool,item],{valueOf:i=>gvOf(i),cache:outCache});
+        if(!withIt||!withIt.better.includes(item))continue;
+        if(outclassInfo(s,stashPool,{valueOf:i=>gvOf(i),cache:outCache}))continue;
+        replaces.push(s);
+      }
+    }
     // The legendary aspect: worth extracting when the Codex doesn't have it, or has a lower roll
     let aspect=null;
     const aspectName=item.power?.name&&!/unique|mythic/i.test(item.rarity||'')?item.power.name:aspectUsers(item,builds)[0]?.aspect||null;
@@ -396,7 +410,7 @@ export function triageItems({items=[],character=null,builds=[],stashItems=[],all
     // Better potential than what is worn or already kept for this build's slot (rings: top two). Charms are the Charm plan's.
     const betterNow=Boolean(thisBuild&&thisBuild.family!=='charm'&&fitsWell(thisBuild)&&thisBuild.better<sfSlots(thisBuild.family));
     const futureBetter=future.some(f=>f.better);
-    return {item,tier,suggestion:tier==='salvage'?'salvage':'keep',current:head?head.score:general.score,potential:head?head.potential:general.potential,basis:head?'this build':'general value',thisBuild,general,strongStats,aspect,equipped,upgrade,reasons,future,betterNow,futureBetter,highlight:betterNow||futureBetter};
+    return {item,tier,suggestion:tier==='salvage'?'salvage':'keep',current:head?head.score:general.score,potential:head?head.potential:general.potential,basis:head?'this build':'general value',thisBuild,general,strongStats,aspect,equipped,upgrade,reasons,replaces,future,betterNow,futureBetter,highlight:betterNow||futureBetter};
   });
 }
 const familyLabel=f=>f==='ring'?'rings':f==='charm'?'charms':({helm:'helms',chest:'chest armors',gloves:'gloves',pants:'pants',boots:'boots',amulet:'amulets',weapon:'weapons',offhand:'off-hands'}[f]||f+' items');

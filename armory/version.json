@@ -1,8 +1,16 @@
 {
- "version": "0.76.0",
+ "version": "0.77.0",
  "date": "2026-12-13",
- "summary": "Imprinting an Aspect works out the item's new name",
+ "summary": "A kept scan names the stash item it makes scrap",
  "entries": [
+  {
+   "version": "0.77.0",
+   "date": "2026-12-13",
+   "summary": "A kept scan names the stash item it makes scrap",
+   "details": [
+    "Nick (2026-12-13): when a scanned item is kept or equipped and that makes a stash item redundant, the scan card now says which one. A short line under the card reads \"Replaces: <name> in stash (will scrap)\" (two names, then \"+N more\"). It only appears for items kept, not Salvage or Skip, and only for stash items that were not already scrap without it. replaces from triageItems in src/stash-triage.mjs; replacesHtml in app.mjs; test in tests/scan-stash-agree.test.mjs."
+   ]
+  },
   {
    "version": "0.76.0",
    "date": "2026-12-13",
@@ -53,12 +61,6 @@
    "version": "0.74.2",
    "date": "2026-12-13",
    "summary": "Nick (2026-12-13): later-stage keeps now check the worn item first. An item that fits a later progression stage (Endgame, Pushing) is kept and gets the gold banner only when it is at least as good (potential, then now-score, for that stage) as the worn item of that kind; with two rings worn it must match the weaker ring. If the worn gear already beats it, it is rated like any other item and can be scrap. A slot with nothing worn keeps the old rule. futureStageFits in src/stash-triage.mjs.",
-   "details": []
-  },
-  {
-   "version": "0.74.1",
-   "date": "2026-12-12",
-   "summary": "Scan: the All Resist number on rings and amulets is a base stat, not an affix",
    "details": []
   }
  ]
