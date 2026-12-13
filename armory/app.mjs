@@ -20,7 +20,7 @@ import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDeci
 import {stashCapacity,openTab,futureStageFits,futureStageNames,triageItems,sortTriage,triageSummary,describeStat,generalValue,GENERAL_KEEP_AT,GENERAL_POTENTIAL_AT,GOOD_AT,POTENTIAL_AT,WORTH_SWAP_AT,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
 import {recordCraft,undoLastCraft,uncheckCraft,markEnchanted,mergeEditedAffixes,manualConflicts,keepManualEntries,enchantedAffix,enchantable,craftLogLines,craftValueText,CRAFT_KINDS,MAX_TEMPERS} from './src/crafting-log.mjs';
 import {findUpgradeMatches,isSameItem,upgradeConfidence,describeItemChanges,applyItemUpgrade,revertItemUpgrade,removeItems,restoreItems,purgeRemoved,MATCH_STRONG,noteFormerName,formerNameList} from './src/item-match.mjs';
-import {assignEquipSlots,isEquippedOn,sameTypeItems,equipTargets} from './src/equip-plan.mjs';
+import {assignEquipSlots,isEquippedOn,wornItems,sameTypeItems,equipTargets} from './src/equip-plan.mjs';
 import {uniqueCharmRoutes,setCharmRerolls} from './src/charm-cube.mjs';
 import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES,setAspectStatus,TAL_HORADRIC_RULES,talSetHoradricRule,talGetHoradricRule,talIdentityText,talLabel,talAssignCopyNumbers,talSameName,talIsTalismanSlot,talCharmPlan,talScanAdvice,talPlanSlots,talSameNameWorn,talCharmValue,talSetOf} from './src/talisman.mjs';
 import {limitRings} from './src/ring-pair.mjs';
@@ -1216,8 +1216,8 @@ function renderInventory(){
   const shown=stashScrapOnly?found.filter(i=>stashScrap.has(i.id)):found;
   // Draw the rows first: it notes which items are on screen, and only those can stay ticked.
   // 0.74.0: worn gear shows too (whole-stash view only, hidden by the scrap-only filter), matching the search
-  const peopleIds=new Set(people.map(c=>c.id));
-  const wornAll=state.items.filter(i=>i.location==='equipped'&&peopleIds.has(i.ownerCharacterId));
+  // 0.77.1: only what a character's equipment slots point at (stale location flags had listed 10 Charms)
+  const wornAll=wornItems(people,state.items);
   const worn=stashTabFilter==null&&!stashScrapOnly?(query?wornAll.filter(i=>stashSearchText(i,uses).includes(query)):wornAll):[];
   const rowsHtml=shown.length||worn.length?sortedStashRowsHtml(shown,uses,worn):'';
   if(!shown.length)stashVisible=new Set();
