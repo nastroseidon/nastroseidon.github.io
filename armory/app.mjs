@@ -34,7 +34,7 @@ import {usageRecord} from './src/api-usage.mjs';
 import {trimHistory,trimHistoryEntry} from './src/history-trim.mjs';
 import {keepPhoto,photoFile,isPhotoReadError,smallPictureSize,heavyWorkBlocked,runPool,LOST_PHOTO_MESSAGE} from './src/bulk-photo.mjs';
 import {bulkSplitClean} from './src/bulk-clean.mjs';
-import {affixRangeFor,powerRangeFor,fillBlankRanges,searchItems,legendaryNameHint,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect,codexAspectName} from './src/catalog-match.mjs';
+import {affixRangeFor,powerRangeFor,fillBlankRanges,searchItems,legendaryNameHint,scanClassFor,matchItemName,identifyItem,catalogRarity,applyCatalogItem,affixChoices,allAffixChoices,filterChoices,canonicalChoice,resolveTypeName,typesForSlot,typeByName,snapToTypePool,setAspectChoices,matchSetAspect,normalizeSetAspect,codexAspectName,imprintedItemName} from './src/catalog-match.mjs';
 import {shouldCloseOnBackdrop} from './src/modal-dismiss.mjs';
 
 const $=id=>document.getElementById(id);
@@ -1532,7 +1532,7 @@ function craftRecordDialog(itemId,index){
     const codex=codexOf(c).map(a=>a.name);
     body='<label class="field"><span class="fieldlabel">Aspect you imprinted</span><input name="aspect" list="craftAspects" value="'+esc(st.aspect||'')+'" autocomplete="off" required></label>'+craftDatalist('craftAspects',[...new Set([st.aspect,...codex].filter(Boolean))])
       +'<div class="craftnums">'+craftNum('aspValue','Value you got','',st.ideal!=null?'ideal '+st.ideal:'')+craftNum('aspMin','Range min',craftAspectRangeFor(item,st.aspect)?.min,'low',true)+craftNum('aspMax','Range max',craftAspectRangeFor(item,st.aspect)?.max,'high',true)+'</div><p class="muted small" id="craftRangeNote">'+esc(craftRangeNote(craftAspectRangeFor(item,st.aspect)))+'</p>'
-      +'<label class="field"><span class="fieldlabel">Item name in game now</span><input name="newName" value="'+esc(item.name||'')+'" autocomplete="off"></label><p class="muted small">A new Aspect renames the item in game. Type the name it shows now so the stash matches; the old name stays on the item as “Formerly”.</p>';
+      +'<label class="field"><span class="fieldlabel">Item name in game now</span><input name="newName" value="'+esc(imprintedItemName(itemCatalog,item,st.aspect)||item.name||'')+'" autocomplete="off"></label><p class="muted small" id="craftNameNote"></p>';
   }else if(kind==='masterwork'){
     const rank=item.crafted?.masterwork?.rank??item.masterwork??'';
     body='<label class="field"><span class="fieldlabel">Masterwork rank now</span><select name="rank">'+Array.from({length:13},(_,n)=>'<option'+(String(n)===String(rank===''?12:rank)?' selected':'')+'>'+n+'</option>').join('')+'</select></label>'
@@ -1545,7 +1545,17 @@ function craftRecordDialog(itemId,index){
   openModal('Record: '+st.action,(st.station+' · step '+st.step).toUpperCase(),'<form id="craftForm" class="craftform">'+body+'<div class="toolbar"><button type="submit" class="primary">Save what I got</button><button type="button" class="quiet" id="craftCancel">Back to the plan</button></div></form><p class="muted small">What you enter becomes this item’s record until you change it again. A later re-scan that reads something different asks before replacing it.</p>');
   $('craftCancel').onclick=()=>itemDetail(itemId);
   if(kind==='enchant'||kind==='temper')craftAutoRange($('craftForm'),'toName','toMin','toMax',n=>craftRangeFor(item,n),'craftRangeNote');
-  else if(kind==='imprint')craftAutoRange($('craftForm'),'aspect','aspMin','aspMax',n=>craftAspectRangeFor(item,n),'craftRangeNote');
+  else if(kind==='imprint'){
+    craftAutoRange($('craftForm'),'aspect','aspMin','aspMax',n=>craftAspectRangeFor(item,n),'craftRangeNote');
+    const f=$('craftForm'),asp=f.elements.aspect,nm=f.elements.newName,note=$('craftNameNote');
+    const nameSync=()=>{
+      const d=imprintedItemName(itemCatalog,item,asp.value);
+      if(nm.dataset.auto!=='manual'){nm.value=d||item.name||'';nm.dataset.auto=d?'1':''}
+      note.textContent=nm.dataset.auto==='1'?'Worked out from the Aspect’s name in the game data. If the game shows something different, type it here. The old name stays on the item as “Formerly”.':'A new Aspect renames the item in game. Type the name it shows now so the stash matches; the old name stays on the item as “Formerly”.';
+    };
+    nm.addEventListener('input',()=>{nm.dataset.auto='manual';nameSync()});
+    asp.addEventListener('input',nameSync);asp.addEventListener('change',nameSync);nameSync();
+  }
   $('craftForm').onsubmit=async ev=>{
     ev.preventDefault();const f=new FormData(ev.target);
     const entry={kind,stepKey:kind+':'+(st.to||st.aspect||''),label:st.action};

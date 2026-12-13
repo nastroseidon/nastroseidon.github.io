@@ -1,8 +1,16 @@
 {
- "version": "0.75.1",
+ "version": "0.76.0",
  "date": "2026-12-13",
- "summary": "Stash item types in Nick's order",
+ "summary": "Imprinting an Aspect works out the item's new name",
  "entries": [
+  {
+   "version": "0.76.0",
+   "date": "2026-12-13",
+   "summary": "Imprinting an Aspect works out the item's new name",
+   "details": [
+    "Nick (2026-12-13): recording an imprint now fills in the item's new name for you. In game the new Aspect's own name becomes a prefix (\"Juggernaut's Aspect\" gives \"Juggernaut's <base>\") or a suffix (\"Aspect of the Expectant\" gives \"<base> of the Expectant\"). The app takes the old Aspect's words off the item's old name to find the base, then adds the new Aspect's words. \"Item name in game now\" is prefilled with that and stays editable, so a different in-game name can still be typed. It is only worked out for a plain Legendary whose old name really carries the old Aspect's words, and where both Aspects appear once in the game data; otherwise the box keeps the current name as before. imprintedItemName in src/catalog-match.mjs; tests/imprint-name.test.mjs."
+   ]
+  },
   {
    "version": "0.75.1",
    "date": "2026-12-13",
@@ -51,12 +59,6 @@
    "version": "0.74.1",
    "date": "2026-12-12",
    "summary": "Scan: the All Resist number on rings and amulets is a base stat, not an affix",
-   "details": []
-  },
-  {
-   "version": "0.74.0",
-   "date": "2026-12-12",
-   "summary": "Nick (2026-12-12): what a character wears shows in the stash too. Every equipped item of the characters in the shown shared stash is an extra row, first in its item-type section, with a bright red Diablo-style border and the label \"Equipped on <Character name>\". The section heading adds a red \"+N equipped\" chip; its count, the Stash space bar, the tab counts and \"N of M items shown\" stay stash-only, and worn rows have no tick box, Equip, star or Delete (open it or Compare). They follow the page's search; they hide while a tab filter or \"Only items to scrap\" is on, and with Item type off they lead the whole list. Worn Charms lead the Charms section above its Uniques/set sections. Sorting of everything else is unchanged. equippedRowHtml / sortedStashRowsHtml(items,uses,worn) in app.mjs.",
    "details": []
   }
  ]
