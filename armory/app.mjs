@@ -1134,9 +1134,9 @@ function charmInfo(i){
   return {kind:'other'};
 }
 // A folding heading for a Charm sub-section: same look, storage (stashCollapsed) and toggle as the type sections.
-function charmHeadHtml(tag,cls,id,label,count,ids){
+function charmHeadHtml(tag,cls,id,label,count,ids,extra=''){
   const key='charm:'+id,shut=!stashSearch.trim()&&stashCollapsed.includes(key);
-  return '<'+tag+' class="listgroup namegroup '+cls+(shut?' shut':'')+'"><button type="button" class="typetoggle charmtoggle" data-action="stash-type-toggle" data-id="'+esc(key)+'" aria-expanded="'+!shut+'" aria-label="'+esc(label)+', '+count+' item'+(count===1?'':'s')+'. Tap to '+(shut?'show':'hide')+'"><span class="typechev" aria-hidden="true">'+(shut?'▸':'▾')+'</span><span class="nametitle">'+esc(label)+' <span class="typecount">'+count+'</span></span></button>'+(shut?'':groupPickHtml(ids,count+' '+label))+'</'+tag+'>';
+  return '<'+tag+' class="listgroup namegroup '+cls+(shut?' shut':'')+'"><button type="button" class="typetoggle charmtoggle" data-action="stash-type-toggle" data-id="'+esc(key)+'" aria-expanded="'+!shut+'" aria-label="'+esc(label)+', '+count+' item'+(count===1?'':'s')+'. Tap to '+(shut?'show':'hide')+'"><span class="typechev" aria-hidden="true">'+(shut?'▸':'▾')+'</span><span class="nametitle">'+esc(label)+' <span class="typecount">'+count+'</span>'+extra+'</span></button>'+(shut||!ids.length?'':groupPickHtml(ids,count+' '+label))+'</'+tag+'>';
 }
 function charmSectionsHtml(list,uses){
   const open=id=>stashSearch.trim()||!stashCollapsed.includes('charm:'+id);
@@ -1154,10 +1154,12 @@ function talismanSectionsHtml(list,uses){
   const part=(label,test)=>{
     const all=list.filter(i=>test(i.slot||'')),mine=all.filter(i=>!isWorn(i)),w=all.filter(isWorn);
     if(!all.length)return '';
+    const id='talisman-'+label.toLowerCase(),shut=!stashSearch.trim()&&stashCollapsed.includes('charm:'+id);
     const extra=w.length?' <span class="typecount wearcount" title="Worn by a character, not in the stash">+'+w.length+' equipped</span>':'';
-    return '<h4 class="charmhead talismansub"><span>'+esc(label)+' <span class="typecount">'+mine.length+'</span>'+extra+'</span></h4>'
-      +w.map(i=>stashRowHtml(i,uses,{equipped:true})).join('')
-      +(label==='Charms'?charmSectionsHtml(mine,uses):stashRunHtml(mine,uses));
+    const head=charmHeadHtml('h4','talismansub',id,label,mine.length,mine.map(i=>i.id),extra);
+    if(shut)return head;
+    return head+'<div class="talisman-body">'+w.map(i=>stashRowHtml(i,uses,{equipped:true})).join('')
+      +(label==='Charms'?'<div class="talcharms">'+charmSectionsHtml(mine,uses)+'</div>':stashRunHtml(mine,uses))+'</div>';
   };
   return part('Seals',s=>s==='seal')+part('Charms',s=>/^charms?\d*$/.test(s));
 }
