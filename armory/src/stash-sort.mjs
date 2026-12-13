@@ -14,7 +14,7 @@ export const STASH_SORTS=[
 // 0.68.0 (Nick, 2026-12-12): "Grade" replaces "Item type, then grade". Item type is now a checkbox that packs the
 // list into type sections whatever the sort is; "Same name together" is a second checkbox (see groupByName).
 // Grade = the build score now, then potential, then the general value, so gear with no build score still sorts.
-export const DEFAULT_STASH_SORT={key:'grade',dir:'desc'};
+export const DEFAULT_STASH_SORT={key:'game',dir:'desc'};
 export const DEFAULT_STASH_GROUP={type:true,name:false};
 export function normalizeStashGroup(v){
   return {type:typeof v?.type==='boolean'?v.type:DEFAULT_STASH_GROUP.type,name:typeof v?.name==='boolean'?v.name:DEFAULT_STASH_GROUP.name};
@@ -43,7 +43,7 @@ export function typeFamily(item){
 
 export function normalizeStashSort(v){
   // the old combined "Item type, then grade" choice becomes Grade (its type half is the Item type checkbox now)
-  if(v?.key==='type')return {...DEFAULT_STASH_SORT};
+  if(v?.key==='type')return {key:'grade',dir:'desc'};
   const key=STASH_SORTS.some(s=>s.id===v?.key)?v.key:DEFAULT_STASH_SORT.key;
   return {key,dir:v?.dir==='asc'?'asc':'desc'};
 }
@@ -53,10 +53,14 @@ export function normalizeStashSort(v){
 const SS_RARITY_RANK={mythic:6,unique:5,set:4,legendary:4,rare:3,magic:2,common:1};
 export function qualityRank(item){return SS_RARITY_RANK[String(item?.rarity||'').toLowerCase()]||0}
 export function isFavorite(item){return item?.favorite===true}
+// 0.75.0 (Nick, 2026-12-13): an item with Greater Affixes outranks the same item without them. The game's own
+// Sort Stash goes rarity then item power; Greater Affixes lift item power, so this only breaks power ties.
+export function greaterAffixCount(item){return (item?.affixes||[]).filter(a=>a&&a.greaterAffix===true&&a.kind!=='temper').length}
 function gameOrderCmp(a,b){
   return (isFavorite(a.item)?1:0)-(isFavorite(b.item)?1:0)
     ||qualityRank(b.item)-qualityRank(a.item)
     ||(ssNum(b.item.itemPower)??-1)-(ssNum(a.item.itemPower)??-1)
+    ||greaterAffixCount(b.item)-greaterAffixCount(a.item)
     ||ssCollator.compare(ssNameOf(a.item),ssNameOf(b.item));
 }
 /** Game order splits into two runs for headings: not favorites, then favorites. */
