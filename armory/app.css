@@ -1148,7 +1148,7 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
   .stashlist>.empty{grid-column:1/-1}
   .stashlist .row{height:224px;margin:0;padding:10px 11px 8px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:6px;overflow:hidden}
   .stashlist .row .rowinfo,.stashlist .selrow>div{display:flex;flex-direction:column;min-width:0;flex:1 1 auto;overflow:hidden}
-  .stashlist .row strong{font-size:.9rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .stashlist .row strong{flex:none;font-size:.9rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .stashlist .row small{font-size:.72rem;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .stashlist .row .itemid{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .stashlist .rowtier{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.64rem}
