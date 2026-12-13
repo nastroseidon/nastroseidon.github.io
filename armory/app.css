@@ -1360,3 +1360,8 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .row.rowequipped:hover{box-shadow:0 0 0 1px #5a0907,0 0 20px #ff3a2f,inset 0 0 22px #b3120f60}
 .equippedtag{display:block;width:fit-content;margin:0 0 4px;padding:1px 9px;font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#fff1ee;background:linear-gradient(180deg,#c1221d,#7d0f0c);border:1px solid #ff6a5e;border-radius:3px;text-shadow:0 1px 0 #3a0504;position:relative;z-index:2}
 .typecount.wearcount{background:#7d0f0c;color:#ffd9d4;border:1px solid #c1221d}
+
+/* 0.77.3: Seals and Charms are collapsible groups inside Talisman; the Charms group holds Uniques and the sets */
+.listgroup.namegroup.talismansub{margin:12px 0 4px;font-size:1rem;border-left-width:3px}
+.talcharms .listgroup.namegroup.charmset{margin-left:14px;font-size:.86rem}
+.talcharms .listgroup.namegroup.charmpiece{margin-left:28px}

@@ -1,8 +1,16 @@
 {
- "version": "0.77.2",
+ "version": "0.77.3",
  "date": "2026-12-13",
- "summary": "Stash Talisman section; equipped count follows worn slots",
+ "summary": "Talisman: collapsible Seals and Charms groups",
  "entries": [
+  {
+   "version": "0.77.3",
+   "date": "2026-12-13",
+   "summary": "Talisman: collapsible Seals and Charms groups",
+   "details": [
+    "Nick (2026-12-13): the Seals group inside Talisman can be collapsed, and the Charms group holds the Uniques and all the sets. Both groups fold like the other stash sections (remembered on the device, ids charm:talisman-seals / charm:talisman-charms); the Charms group nests the existing Uniques, set and piece sub-sections. \"+N equipped\" stays on each group heading. Test in tests/stash-sort.test.mjs."
+   ]
+  },
   {
    "version": "0.77.2",
    "date": "2026-12-13",
@@ -58,12 +66,6 @@
    "details": [
     "Nick (2026-12-13): Scan and stash now use the same scrap rule. Two amulets were shown as Keep in a bulk scan, then marked Scrap in the stash. The stash is right, so the scan now applies it to every item: Salvage when better copies of the kind are already kept (or earlier in the batch), or when it has no value to any class or build (general under 70, potential under 80, no build can use it). Strong stats alone no longer keep an item the stash would scrap. Only an upgrade over worn gear or a later-stage fit protects it. Shared isNoValue in src/stash-tidy.mjs; test tests/scan-stash-agree.test.mjs."
    ]
-  },
-  {
-   "version": "0.74.3",
-   "date": "2026-12-13",
-   "summary": "Stash: name groups only for Charms; trimmed card text",
-   "details": []
   }
  ]
 }
