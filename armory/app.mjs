@@ -14,7 +14,7 @@ import {farmingGuide} from './src/farming.mjs';
 import {stashScan,bestUses,ownedCandidates} from './src/stash-scan.mjs';
 import {tidyStash,isNoValue} from './src/stash-tidy.mjs';
 import {craftTargets,stashRoles,roleCounts,ROLE_LABEL} from './src/stash-roles.mjs';
-import {STASH_SORTS,normalizeStashSort,normalizeStashGroup,groupByName,sortStashItems,groupByType,groupByFavorite,isFavorite,sortByTypeThenGrade,groupCharmsBySet,charmNameParts,typeFamily,normalizeCollapsedTypes,toggleCollapsedType} from './src/stash-sort.mjs';
+import {STASH_SORTS,normalizeStashSort,normalizeStashGroup,groupByName,sortStashItems,groupByType,groupByFavorite,isFavorite,sortByTypeThenGrade,groupCharmsBySet,charmNameParts,typeFamily,normalizeCollapsedTypes,toggleCollapsedType,setStashSortCatalog} from './src/stash-sort.mjs';
 import {kcActive,kcSlotKept,kcFilterUpgrades,kcRecord,kcAdd,kcRemove} from './src/kept-choices.mjs';
 import {isEmptyArmory,armoryCounts,recoveryCopy,shouldUpdateRecovery,startupDecision,retryRead,RECOVERY_KEY,WRITE_ATTEMPTS} from './src/storage-guard.mjs';
 import {stashCapacity,openTab,futureStageFits,futureStageNames,triageItems,sortTriage,triageSummary,describeStat,generalValue,GENERAL_KEEP_AT,GENERAL_POTENTIAL_AT,GOOD_AT,POTENTIAL_AT,WORTH_SWAP_AT,STASH_CAPACITY,TAB_SIZE,NEAR_FULL_AT,BATCH_SIZE} from './src/stash-triage.mjs';
@@ -1331,8 +1331,8 @@ let itemCatalog=null,catalogPromise=null;
 function loadCatalog(){
   if(itemCatalog||catalogPromise)return catalogPromise||Promise.resolve(itemCatalog);
   const embedded=document.getElementById('itemCatalog');
-  if(embedded){try{itemCatalog=JSON.parse(embedded.textContent)}catch{}return Promise.resolve(itemCatalog)}
-  catalogPromise=fetch(ON_SERVER?'api/catalog':'data/item-catalog.json').then(r=>r.ok?r.json():null).then(c=>(itemCatalog=c)).catch(()=>null);
+  if(embedded){try{itemCatalog=JSON.parse(embedded.textContent);setStashSortCatalog(itemCatalog)}catch{}return Promise.resolve(itemCatalog)}
+  catalogPromise=fetch(ON_SERVER?'api/catalog':'data/item-catalog.json').then(r=>r.ok?r.json():null).then(c=>{itemCatalog=c;setStashSortCatalog(c);return c}).catch(()=>null);
   return catalogPromise;
 }
 function classIndexOf(c,b){const i=itemCatalog?.classes?.indexOf(c?.classId||b?.classId);return i>=0?i:null}

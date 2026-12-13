@@ -1,8 +1,16 @@
 {
- "version": "0.75.0",
+ "version": "0.75.1",
  "date": "2026-12-13",
- "summary": "Stash default is Game order; Greater Affixes outrank",
+ "summary": "Stash item types in Nick's order",
  "entries": [
+  {
+   "version": "0.75.1",
+   "date": "2026-12-13",
+   "summary": "Stash item types in Nick's order",
+   "details": [
+    "Nick (2026-12-13): stash type sections now run Helm, Chest, Offhand, Two-handed weapons, One-handed weapons, Gloves, Pants, Boots, Amulet, Rings, then Seals and Charms as before. Inside each type the Game order applies (rarity, item power, Greater Affixes, A-Z). A weapon whose hands can't be read counts as one-handed. Weapons split via handsOf; collapsed-section memory for the old single Weapons section resets."
+   ]
+  },
   {
    "version": "0.75.0",
    "date": "2026-12-13",
@@ -49,12 +57,6 @@
    "version": "0.74.0",
    "date": "2026-12-12",
    "summary": "Nick (2026-12-12): what a character wears shows in the stash too. Every equipped item of the characters in the shown shared stash is an extra row, first in its item-type section, with a bright red Diablo-style border and the label \"Equipped on <Character name>\". The section heading adds a red \"+N equipped\" chip; its count, the Stash space bar, the tab counts and \"N of M items shown\" stay stash-only, and worn rows have no tick box, Equip, star or Delete (open it or Compare). They follow the page's search; they hide while a tab filter or \"Only items to scrap\" is on, and with Item type off they lead the whole list. Worn Charms lead the Charms section above its Uniques/set sections. Sorting of everything else is unchanged. equippedRowHtml / sortedStashRowsHtml(items,uses,worn) in app.mjs.",
-   "details": []
-  },
-  {
-   "version": "0.73.9",
-   "date": "2026-12-12",
-   "summary": "Bulk scan reads 3 photos at a time",
    "details": []
   }
  ]
