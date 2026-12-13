@@ -1,8 +1,14 @@
 {
- "version": "0.74.1",
- "date": "2026-12-12",
- "summary": "Scan: the All Resist number on rings and amulets is a base stat, not an affix",
+ "version": "0.74.2",
+ "date": "2026-12-13",
+ "summary": "Nick (2026-12-13): later-stage keeps now check the worn item first. An item that fits a later progression stage (Endgame, Pushing) is kept and gets the gold banner only when it is at least as good (potential, then now-score, for that stage) as the worn item of that kind; with two rings worn it must match the weaker ring. If the worn gear already beats it, it is rated like any other item and can be scrap. A slot with nothing worn keeps the old rule. futureStageFits in src/stash-triage.mjs.",
  "entries": [
+  {
+   "version": "0.74.2",
+   "date": "2026-12-13",
+   "summary": "Nick (2026-12-13): later-stage keeps now check the worn item first. An item that fits a later progression stage (Endgame, Pushing) is kept and gets the gold banner only when it is at least as good (potential, then now-score, for that stage) as the worn item of that kind; with two rings worn it must match the weaker ring. If the worn gear already beats it, it is rated like any other item and can be scrap. A slot with nothing worn keeps the old rule. futureStageFits in src/stash-triage.mjs.",
+   "details": []
+  },
   {
    "version": "0.74.1",
    "date": "2026-12-12",
@@ -50,12 +56,6 @@
    "version": "0.73.7",
    "date": "2026-12-12",
    "summary": "Nick (2026-12-12): Charm pieces inside each stash set follow the game's order, not A-Z: Phoba, Fer, Mlor, Linta, Berú. Sets stay A-Z, Uniques stay first, and the sort inside each piece is unchanged. A piece the game list doesn't know sorts after these, A-Z. groupCharmsBySet in src/stash-sort.mjs.",
-   "details": []
-  },
-  {
-   "version": "0.73.6",
-   "date": "2026-12-12",
-   "summary": "Bulk scan: clean photos confirm on their own, only flagged ones go to Check",
    "details": []
   }
  ]
