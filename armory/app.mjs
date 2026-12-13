@@ -990,7 +990,7 @@ let stashScrap=new Map(),stashRole=new Map(),stashFuture=new Map();
 let stashScrapOnly=(()=>{try{return localStorage.getItem('sanctuaryArmory.stashScrapOnly')==='1'}catch{return false}})();
 function scrapWhy(r){return r.reason==='novalue'?'No value for any class or build: scrap it in game and here':'Scrap: '+r.better.length+' better '+(r.family==='unique'?'cop'+(r.better.length===1?'y':'ies'):'item'+(r.better.length===1?'':'s'))+' of this kind already kept'}
 function roleTagHtml(id){
-  const r=stashRole.get(id);if(!r||r.role==='scrap')return '';
+  const r=stashRole.get(id);if(!r||r.role==='scrap'||r.role==='keep')return '';// 0.74.3: "Keep" and the tier pill repeat the row's frame and General score
   const u=r.use,who=u?esc(u.character.name)+' · '+esc(slotNames[u.slot]||u.slot):'';
   const why=r.role==='equip'?'Best for '+who+' right now: wear it':r.role==='craft'?'Best potential for '+who+' ('+u.potential+' vs '+(u.currentPotential??'—')+' worn): craft it until it is the best now':'Kept for other builds by general value';
   return '<span class="roletag role-'+r.role+'" title="'+esc(why)+'">'+ROLE_LABEL[r.role]+(u?' · '+esc(u.character.name):'')+'</span>';
@@ -1010,7 +1010,7 @@ function stashRowHtml(i,uses,opts={}){
   const scrap=stashScrap.get(i.id);
   const fut=stashFuture.get(i)||[],futNames=futureStageNames(fut),role=stashRole.get(i.id)?.role,better=!scrap&&(role==='equip'||role==='craft'||fut.some(f=>f.better));
   const tab=Number(i.stashTab)||null,tri=i.triage?.tier;
-  const info='<div><strong title="'+esc(tname(i))+'">'+esc(tname(i))+'</strong>'+tid(i)+formerHtml(i)+'<small>'+esc(/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(tab?'Tab '+tab:'No tab')+(generalOf(i)!=null?' · General '+generalOf(i):'')+'</small>'+(tri?'<span class="rowtier tier-'+tri+'" title="'+esc(TIER_TAG[tri]+' · '+triageScoreText(i.triage,i))+'">'+esc(TIER_TAG[tri])+' · '+triageScoreText(i.triage,i)+'</span>':'')+roleTagHtml(i.id)+(scrap?'<span class="scraptag" title="'+esc(scrapWhy(scrap))+'">Scrap · '+esc(scrap.reason==='novalue'?'no value':'better kept')+'</span>':'')+bestUseHtml(uses.get(i.id),i)+tileStatsHtml(i,uses.get(i.id))+'</div>';
+  const info='<div><strong title="'+esc(tname(i))+'">'+esc(tname(i))+'</strong>'+tid(i)+formerHtml(i)+'<small>'+esc(/^charm\d$/.test(i.slot)?'Charm':slotNames[i.slot]||i.slot)+' · '+esc(i.rarity&&i.rarity!=='Unknown'?i.rarity+' · ':'')+(tab?'Tab '+tab:'No tab')+(generalOf(i)!=null?' · General '+generalOf(i):'')+'</small>'+roleTagHtml(i.id)+(scrap?'<span class="scraptag" title="'+esc(scrapWhy(scrap))+'">Scrap · '+esc(scrap.reason==='novalue'?'no value':'better kept')+'</span>':'')+bestUseHtml(uses.get(i.id),i)+tileStatsHtml(i,uses.get(i.id))+'</div>';
   stashVisible.add(i.id);
   const on=stashSelect.has(i.id);
   return '<div class="row'+(scrap?' rowscrap':'')+(better?' rowbetter':'')+(futNames.length?' rowfuture':'')+(tri?' rowtier-'+tri:'')+(opts.grouped?' ingroup':'')+(on?' picked':'')+'">'+futureBannerHtml(futNames)+'<button type="button" class="rowopen" data-action="item-detail" data-id="'+esc(i.id)+'" aria-label="Open '+esc(tname(i))+'" title="Open item details"></button><label class="rowpick" title="Select this item"><input type="checkbox" data-stash-pick="'+esc(i.id)+'"'+(on?' checked':'')+' aria-label="Select '+esc(tname(i))+'"></label>'+info.replace('<div>','<div class="rowinfo">')+favButton(i,'corner')+'<div class="rowactions">'+button('Equip','equip-pick',i.id,'primary')+button('Compare','compare-item',i.id,'secondary')+flameButton(i.id,{name:i.name})+'</div></div>';
@@ -1117,9 +1117,10 @@ function groupPickHtml(ids,label){
   return '<label class="grouppick" title="Select all in this group"><input type="checkbox" data-stash-pick-group="'+esc(ids.join(' '))+'" aria-label="Select all '+esc(label)+'"></label>';
 }
 /** Rows of one list; with "Same name together" on, items sharing a name sit under one heading, best first. */
-function stashRunHtml(list,uses){
-  if(!stashGroup.name)return list.map(i=>stashRowHtml(i,uses)).join('');
-  return groupByName(list).map(e=>{
+function stashRunHtml(list,uses,byName=false){
+  // 0.74.3 (Nick): named groups are for Charms only; a weapon or armour with two copies stays as ordinary rows
+  if(!stashGroup.name||!byName)return list.map(i=>stashRowHtml(i,uses)).join('');
+  return groupByName(list,i=>/^charms?\d*$/.test(i.slot||'')).map(e=>{
     if(!e.group)return stashRowHtml(e.item,uses);
     const g=e.group;
     return '<h4 class="listgroup namegroup"><span class="nametitle">'+esc(g.name)+' <span class="typecount">'+g.items.length+'</span></span>'+groupPickHtml(g.items.map(i=>i.id),g.items.length+' '+g.name)+'</h4>'
@@ -1145,9 +1146,9 @@ function charmHeadHtml(tag,cls,id,label,count,ids){
 function charmSectionsHtml(list,uses){
   const open=id=>stashSearch.trim()||!stashCollapsed.includes('charm:'+id);
   return groupCharmsBySet(list,charmInfo).map(g=>{
-    if(!g.pieces)return charmHeadHtml('h4','charmset',g.id,g.label,g.items.length,g.items.map(i=>i.id))+(open(g.id)?stashRunHtml(g.items,uses):'');
+    if(!g.pieces)return charmHeadHtml('h4','charmset',g.id,g.label,g.items.length,g.items.map(i=>i.id))+(open(g.id)?stashRunHtml(g.items,uses,true):'');
     return charmHeadHtml('h4','charmset',g.id,g.label,g.count,g.pieces.flatMap(p=>p.items.map(i=>i.id)))
-      +(open(g.id)?g.pieces.map(p=>charmHeadHtml('h5','charmpiece',p.id,p.label,p.items.length,p.items.map(i=>i.id))+(open(p.id)?stashRunHtml(p.items,uses):'')).join(''):'');
+      +(open(g.id)?g.pieces.map(p=>charmHeadHtml('h5','charmpiece',p.id,p.label,p.items.length,p.items.map(i=>i.id))+(open(p.id)?stashRunHtml(p.items,uses,true):'')).join(''):'');
   }).join('');
 }
 function sortedStashRowsHtml(items,uses,worn=[]){

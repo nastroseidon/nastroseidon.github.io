@@ -100,13 +100,13 @@ export function stashNameKey(item){return String(item?.name??'').replace(/[\s\u0
 /**
  * "Same name together" (Nick, 2026-12-12): pull every item that shares a name into one group, placed where its
  * best (first) member sits in the given order, members kept in that order (best to worst under a score sort).
- * Names that occur once stay plain rows. Returns [{item}] and [{group:{key,name,items}}] entries in order.
+ * Names that occur once stay plain rows; items canGroup() rejects are always plain rows (0.74.3: only Charms group by name). Returns [{item}] and [{group:{key,name,items}}] entries in order.
  */
-export function groupByName(sorted){
+export function groupByName(sorted,canGroup=()=>true){
   const by=new Map(),out=[];
   for(const item of sorted||[]){
     const k=stashNameKey(item);
-    if(!k){out.push({item});continue}
+    if(!k||!canGroup(item)){out.push({item});continue}
     let g=by.get(k);
     if(!g){g={key:k,name:String(item.name).trim(),items:[]};by.set(k,g);out.push({group:g,item})}
     g.items.push(item);
