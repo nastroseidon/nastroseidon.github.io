@@ -1421,7 +1421,8 @@ function upgradePlanHtml(plan,score,{intro=true}={}){
   const v=plan.verdict&&plan.verdict.kind!=='replace'?'<div class="planverdict '+plan.verdict.kind+'"><strong>'+esc(plan.verdict.title)+'.</strong> '+esc(plan.verdict.text)+'</div>':'';
   const head=intro&&best?'<p class="muted small">Up to <strong>'+plan.potential+'</strong> for this build (from '+score+' now) if the green steps land top rolls.</p>':'';
   const steps=(plan.steps||[]).length?'<ol class="planlist">'+plan.steps.map(st=>'<li class="step'+(st.scored?' scored':'')+(st.optional?' optional':'')+'"><span class="stepno">'+st.step+'</span><div><strong class="steptitle">'+esc(st.station)+' — '+esc(st.action)+(st.optional?' <span class="opttag">Optional</span>':'')+'</strong>'+((st.bullets||[]).length?'<ul class="stepbul">'+st.bullets.map(x=>'<li>'+bold(x)+'</li>').join('')+'</ul>':st.detail?'<p>'+esc(st.detail)+'</p>':'')+'</div></li>').join('')+'</ol>':'';
-  const out=(plan.notReachable||[]).length?'<details class="unreachable"><summary>Not reachable by crafting ('+plan.notReachable.length+')</summary><ul>'+plan.notReachable.map(n=>'<li>'+esc(n.what)+': '+esc(n.why)+'</li>').join('')+'</ul></details>':'';
+  const heldNote=((plan.held||[]).length?'<p class="muted small">Held back: '+plan.held.map(n=>esc(n.what)+' ('+esc(n.why)+')').join(' ')+'</p>':'');
+  const out=heldNote+((plan.notReachable||[]).length?'<details class="unreachable"><summary>Not reachable by crafting ('+plan.notReachable.length+')</summary><ul>'+plan.notReachable.map(n=>'<li>'+esc(n.what)+': '+esc(n.why)+'</li>').join('')+'</ul></details>':'');
   return v+head+steps+rerollSkipHtml(plan)+out;
 }
 // 0.49.0: Attuned Primordial Dust is scarce. When the plan leaves the Affix Value Reroll out, say why in one line.
@@ -1632,6 +1633,7 @@ function itemDetail(id,slot){
       +(steps.length?'<ol class="craftsteps">'+steps.map((st,i)=>craftStepHtml(st,i===0,item.id,i)).join('')+'</ol>':'')
       +rerollSkipHtml(plan)
       +craftDoneHtml(item)
+      +((plan?.held||[]).length?'<p class="muted small">Held back: '+plan.held.map(n=>esc(n.what)+' ('+esc(n.why)+')').join(' ')+'</p>':'')
       +((plan?.notReachable||[]).length?'<details class="unreachable"><summary>Not reachable by crafting ('+plan.notReachable.length+')</summary><ul>'+plan.notReachable.map(n=>'<li>'+esc(n.what)+': '+esc(n.why)+'</li>').join('')+'</ul></details>':'')
       +'</div></section>'
     :!target?'<section class="dcard"><header class="dcardhead"><h3>Crafting plan</h3></header><div class="dcardbody"><p class="muted">The active build has no target for this slot, so there’s nothing to plan against. Import or edit the build’s gear targets.</p></div></section>':'';

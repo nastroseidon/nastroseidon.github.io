@@ -298,6 +298,9 @@ export function effectiveBuild(build){
   const effective={...build,...variant,id:build.id,name:build.name,variantId:variant.id,variantName:variant.name,stage:variant.name,variant:variant.name,variants:build.variants};
   for(const section of ['slots','skills','paragon','mercenaries','warplans','primeEvilPowers','talisman','stats','classMechanics'])effective[section]=variant[section]||{};
   effective.priorityQueue=variant.priorityQueue||[];
+  // Rings share their temper wishes (0.78.0): the guide's other ring temper is the next one to go for on either ring
+  const r1=effective.slots?.ring1,r2=effective.slots?.ring2,tn=t=>t?.tempers?.length?t.tempers:t?.temper?String(t.temper).split('/').map(x=>({name:x.trim()})).filter(x=>x.name):[];
+  if(r1&&r2)effective.slots={...effective.slots,ring1:{...r1,pairTempers:tn(r2)},ring2:{...r2,pairTempers:tn(r1)}};
   return effective;
 }
 export function saveVariant(state,buildId,variant){

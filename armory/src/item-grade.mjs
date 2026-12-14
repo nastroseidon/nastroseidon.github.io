@@ -290,7 +290,7 @@ export function improvementPlan(item,target,grade,ctx={}){
   const missing=grade.affixRows.filter(r=>r.status==='missing'&&!r.substitute).sort((a,b)=>affixWeight(b.target)-affixWeight(a.target));
   const enchanted=(item.affixes||[]).find(a=>a.enchanted);
   const enchantedRow=enchanted?grade.affixRows.find(r=>r.item===enchanted&&(r.status==='present'||r.status==='alternative')):null;
-  let enchantedNow=enchanted||null;
+  let enchantedNow=enchanted||null,enchantAdds=null;
   const reEnchantRoll=()=>{
     // No affix worth swapping: re-enchanting the enchanted affix can still raise its roll
     const row=grade.affixRows.find(r=>r.item===enchanted&&r.status==='present');
@@ -313,7 +313,7 @@ export function improvementPlan(item,target,grade,ctx={}){
     const swapEnchanted=enchanted&&(!enchantedRow||affixWeight(missing[0].target)>enchantedWeight);
     const replace=enchanted?(swapEnchanted?enchanted:null):grade.extras.filter(a=>a.kind!=='temper'&&a.kind!=='implicit').sort((a,b)=>(a.greaterAffix?1:0)-(b.greaterAffix?1:0))[0]||null;
     if(replace){
-      const want=missing[0].target,goal=want.idealValue!=null?'+'+fmtNum(want.idealValue)+' '+want.name:want.name+' (a high roll)';
+      const want=missing[0].target;enchantAdds=want.name;const goal=want.idealValue!=null?'+'+fmtNum(want.idealValue)+' '+want.name:want.name+' (a high roll)';
       const idx=sim.affixes.findIndex(a=>a.name===replace.name&&a.value===replace.value);
       if(idx>=0){sim.affixes[idx]={name:want.name,value:null,kind:'base',enchanted:true,assumed:'best'};enchantedNow=sim.affixes[idx]}
       add('Occultist','Enchant Item',['Select **'+replace.name+'**.'+(enchanted?' It’s already the enchanted affix, the only one you can change.':''),'Reroll until you get **'+goal+'**.',enchantedRow?'You lose '+enchanted.name+', which the guide uses less.':null,lowPower],true,{kind:'enchant',from:replace.name,to:want.name,goal:want.idealValue??null});
@@ -375,9 +375,19 @@ export function improvementPlan(item,target,grade,ctx={}){
       add('Occultist','Imprint Aspect',['Imprint **'+(pv.name||target.aspect)+'** again for a higher roll (now '+fmtNum(val,pv.unit)+(ideal?', ideal '+ideal+'%':hi!=null?', up to '+fmtNum(hi,pv.unit):'')+').'],true,{kind:'imprint',aspect:pv.name||target.aspect,ideal:ideal??null});
     }
   }
-  // 5. Blacksmith: tempers the guide uses
-  const tempers=temperTargets(target),haveTemper=(item.affixes||[]).filter(a=>a.kind==='temper');
-  for(const t of tempers.filter(t=>!haveTemper.some(a=>affixNameMatch(a.name,t.name)))){
+  // 5. Blacksmith: tempers. The guide's affix list is a priority order (0.78.0, Nick 2026-12-14): the temper is the 5th
+  // line after the top four affixes, whichever ring target asks for it, so it comes only once every top affix is on
+  // the item (a tempered affix counts). Rings also go for the other ring's temper (target.pairTempers).
+  const haveTemper=(item.affixes||[]).filter(a=>a.kind==='temper');
+  const ownTempers=temperTargets(target);
+  const tempers=[...ownTempers,...temperTargets({tempers:target.pairTempers}).filter(t=>!ownTempers.some(o=>affixNameMatch(o.name,t.name)))];
+  const wantTempers=tempers.filter(t=>!haveTemper.some(a=>affixNameMatch(a.name,t.name)));
+  const topRows=grade.affixRows.filter(r=>r.target&&r.status!=='not in guide'&&r.target.primary!==false&&r.target.alternative!==true&&(!Number.isFinite(Number(r.target.priorityRank))||Number(r.target.priorityRank)<=4));
+  const topMissing=topRows.filter(r=>r.status==='missing'&&!r.substitute&&!haveTemper.some(a=>affixNameMatch(a.name,r.target.name))&&!(enchantAdds&&affixNameMatch(enchantAdds,r.target.name))).map(r=>r.target.name);
+  const held=[];
+  if(wantTempers.length&&topMissing.length){
+    for(const t of wantTempers){sim.affixes.push({name:t.name,value:null,kind:'temper',assumed:'best'});held.push({what:'Tempering: '+t.name,why:'Later, once the top affixes are on the item. Still missing: '+topMissing.join(', ')+'.'})}   // held back from the steps, but the ceiling still counts it
+  }else for(const t of wantTempers){
     sim.affixes.push({name:t.name,value:null,kind:'temper',assumed:'best'});
     add('Blacksmith','Tempering',[t.recipe?'Use the **'+t.recipe+'** manual.':'Use a manual that rolls '+t.name+'.','Aim for **'+(t.value!=null?'+'+fmtNum(t.value)+' ':'')+t.name+'**.'+(haveTemper.length>=2?' Check it still has temper charges.':'')],true,{kind:'temper',to:t.name,goal:t.value??null});
   }
@@ -410,7 +420,7 @@ export function improvementPlan(item,target,grade,ctx={}){
   if(!steps.length)verdict={kind:'done',title:'Finished',text:'Nothing left to craft on this item for this build.'};
   else if(affixGaps)verdict={kind:'rework',title:affixGaps+' target affix'+(affixGaps>1?'es':'')+' out of reach',text:(reroll&&!unique?'Only a '+reroll.name+' (random) or a better base can add '+(affixGaps>1?'them':'it')+'. ':'A better base is the way to get '+(affixGaps>1?'them':'it')+'. ')+'The steps below still help in the meantime.'};
   else verdict={kind:'keep',title:'Keep this item',text:'Every missing piece can be crafted'+(reroll&&!unique?', so don’t '+reroll.name+' it again':'')+'.'};
-  return {steps,potential,notReachable,verdict,reroll:avrOdds};
+  return {steps,potential,notReachable,held,verdict,reroll:avrOdds};
 }
 
 /** Compare a candidate with the equipped item for the same slot. */

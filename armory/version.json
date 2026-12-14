@@ -1,8 +1,24 @@
 {
- "version": "0.77.8",
+ "version": "0.78.0",
  "date": "2026-12-14",
- "summary": "Affix order follows the guide top to bottom",
+ "summary": "Tempers come after the top affixes, whichever ring asks for them",
  "entries": [
+  {
+   "version": "0.78.0",
+   "date": "2026-12-14",
+   "summary": "Tempers come after the top affixes, whichever ring asks for them",
+   "details": [
+    "Nick (2026-12-14): the guide's affix list is a priority order and the temper is just the 5th line, so it doesn't matter which ring asks for which temper; go for Restore Primary Resource only once all the top affixes are on the item. The Tempering step now waits until every top-ranked guide affix (#1-4) is on the item (a tempered affix counts, and an affix the Enchant step is about to add counts). While one is missing the temper is listed under \"Held back\" with what's missing, instead of as a step. Rings also go for the other ring's guide temper (pairTempers, set in effectiveBuild), so once the top affixes are there the plan offers whichever guide temper the ring doesn't have. The score and the best-possible score are unchanged (the held temper still counts toward the ceiling). On Nick's ring (Critical Strike Damage Multiplier temper, Physical Damage Multiplier missing) the plan no longer offers Restore Primary Resource. Tests in tests/ring-temper-target.test.mjs and tests/item-scan.test.mjs."
+   ]
+  },
+  {
+   "version": "0.77.9",
+   "date": "2026-12-14",
+   "summary": "A ring keeps the target whose temper it already has",
+   "details": [
+    "Nick (2026-12-14): still told to temper for Lucky Hit: Restore Primary Resource after tempering Critical Strike Damage Multiplier. Found in his synced data (armory-data): ring 1's target wants the Critical Strike Damage Multiplier temper and the Envenomed aspect, ring 2's wants the Restore temper and the Crushing aspect. His ring has ring 1's temper but Crushing, so ring 2's target scored higher on aspect and the 0.77.7 pick (best score) chose it. A temper can't be undone, so the ring pair and ringTargetSlot (src/ring-pair.mjs) now count tempers the ring already has first, then the score. This ring is now judged against ring 1's target: the plan no longer offers a Tempering step and asks for the Envenomed aspect imprint instead. Test in tests/ring-temper-target.test.mjs."
+   ]
+  },
   {
    "version": "0.77.8",
    "date": "2026-12-14",
@@ -49,22 +65,6 @@
    "summary": "Talisman: collapsible Seals and Charms groups",
    "details": [
     "Nick (2026-12-13): the Seals group inside Talisman can be collapsed, and the Charms group holds the Uniques and all the sets. Both groups fold like the other stash sections (remembered on the device, ids charm:talisman-seals / charm:talisman-charms); the Charms group nests the existing Uniques, set and piece sub-sections. \"+N equipped\" stays on each group heading. Test in tests/stash-sort.test.mjs."
-   ]
-  },
-  {
-   "version": "0.77.2",
-   "date": "2026-12-13",
-   "summary": "Stash Talisman section; equipped count follows worn slots",
-   "details": [
-    "Nick (2026-12-13): the stash showed \"+4 EQUIPPED\" Charms while NerZhul wears 6 Charms and a Seal; Seals and Charms should sit together under Talisman. Two of his worn Charms (Phoba and Linta of the Red Wolf Moon) sit in his equipment slots but their own saved location said stash, so they were listed as ordinary stash rows. Worn now means \"held by a character's equipment slot\" (wornItems), never the item's own flag, and those items are taken out of the plain stash list. Seals and Charms now share one Talisman section with a Seals and a Charms subsection (Seals first), each with its own \"+N equipped\" count. For NerZhul that is Seals +1, Charms +6. Tests in tests/equip-plan.test.mjs and tests/stash-sort.test.mjs."
-   ]
-  },
-  {
-   "version": "0.77.1",
-   "date": "2026-12-13",
-   "summary": "Stash equipped rows only for worn gear",
-   "details": [
-    "Nick (2026-12-13): the stash Charms section showed \"+10 EQUIPPED\" when a character has only 6 Charm slots. The 0.74.0 equipped rows listed every saved item flagged location 'equipped' for the character, and replaced Charms keep that stale flag. They now come only from what the character's equipment slots point at (wornItems in src/equip-plan.mjs), so the count can never pass the slots worn. Test in tests/equip-plan.test.mjs."
    ]
   }
  ]
