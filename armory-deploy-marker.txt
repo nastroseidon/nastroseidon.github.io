@@ -1,0 +1,1 @@
+Deploy marker 2026-12-13: re-trigger Pages for armory 0.77.4 after a stuck run.

@@ -6,6 +6,7 @@
 // again). A later re-scan that disagrees with an entry is shown for confirmation, never applied silently.
 // Pure functions (browser + Node).
 import {affixNameMatch} from './item-grade.mjs';
+import {noteFormerName} from './item-match.mjs';
 
 export const CRAFT_KINDS={
   enchant:'Enchant Item',reroll:'Affix Value Reroll',cube:'Horadric Cube',imprint:'Imprint Aspect',
@@ -33,7 +34,7 @@ function clManualAffix(base,{name,value,min,max,unit},at){
   delete out.assumed;delete out.sourceText;
   return out;
 }
-const clSnapshot=item=>({affixes:structuredClone(item.affixes||[]),power:item.power?structuredClone(item.power):null,crafted:item.crafted?structuredClone(item.crafted):null,name:item.name??null,rarity:item.rarity??null});
+const clSnapshot=item=>({affixes:structuredClone(item.affixes||[]),power:item.power?structuredClone(item.power):null,crafted:item.crafted?structuredClone(item.crafted):null,name:item.name??null,formerNames:item.formerNames?structuredClone(item.formerNames):null,rarity:item.rarity??null});
 
 /**
  * Record one crafting step on an item. Returns a new item; throws on a change the game doesn't allow.
@@ -84,6 +85,8 @@ export function recordCraft(item,entry){
     next.power={...old,name:clClean(p.name)||old.name||null,description:clClean(p.description)||(clClean(p.name)&&clClean(p.name)!==old.name?'':old.description||''),value:clNum(p.value),...clRangeOf(p.min,p.max),unit:p.unit||old.unit||'%',imprinted:true,manual:{at}};
     delete next.power.assumed;
     if(/rare/i.test(next.rarity||''))next.rarity='Legendary';
+    const newName=clClean(entry.newName);
+    if(newName&&clClean(newName).toLowerCase()!==clClean(next.name).toLowerCase()){const was=next.name;next.name=newName;noteFormerName(next,was,at);changes.push('Renamed '+was+' → '+newName)}
     changes.push('Imprinted '+(next.power.name||'aspect')+(next.power.value!=null?' '+next.power.value+(next.power.unit&&next.power.unit!=='flat'?next.power.unit.replace(/\[.\]/,''):''):'')+(old.name&&old.name!==next.power.name?' (was '+old.name+')':''));
   }
   if(['reroll','cube','other','masterwork'].includes(kind)||(entry.affixes&&kind!=='enchant'&&kind!=='temper')){
@@ -118,10 +121,66 @@ export function undoLastCraft(item){
   if(last.before.power)next.power=structuredClone(last.before.power);else delete next.power;
   if(last.before.crafted)next.crafted=structuredClone(last.before.crafted);else delete next.crafted;
   if(last.before.rarity)next.rarity=last.before.rarity;
+  if(last.before.name)next.name=last.before.name;
+  if(last.before.formerNames)next.formerNames=structuredClone(last.before.formerNames);else delete next.formerNames;
   next.masterwork=next.crafted?.masterwork?.rank??next.masterwork;
   next.craftLog=rest;next.updatedAt=clNow();
   next.manualEditedAt=rest[0]?.at||null;
   return next;
+}
+
+// Which parts of an item a crafting entry changed: affix positions, aspect, rarity and the crafted flags.
+const clSlots=(a,b)=>{
+  const out=new Set(),n=Math.max((a.affixes||[]).length,(b.affixes||[]).length),j=v=>JSON.stringify(v??null);
+  for(let i=0;i<n;i++)if(j(a.affixes?.[i])!==j(b.affixes?.[i]))out.add('a:'+i);
+  if(j(a.power)!==j(b.power))out.add('power');
+  if(j(a.rarity)!==j(b.rarity))out.add('rarity');
+  if(j(a.name)!==j(b.name))out.add('name');
+  for(const k of new Set([...Object.keys(a.crafted||{}),...Object.keys(b.crafted||{})]))if(j(a.crafted?.[k])!==j(b.crafted?.[k]))out.add('c:'+k);
+  return out;
+};
+function clSetSlot(t,slot,from){
+  if(slot.startsWith('a:')){const i=Number(slot.slice(2));t.affixes=[...(t.affixes||[])];if(from.affixes?.[i]!==undefined)t.affixes[i]=structuredClone(from.affixes[i]);else if(i<t.affixes.length)t.affixes.splice(i,1)}
+  else if(slot==='power'){if(from.power)t.power=structuredClone(from.power);else t.power=null}
+  else if(slot==='rarity'){if(from.rarity)t.rarity=from.rarity}
+  else if(slot==='name'){if(from.name)t.name=from.name;if(from.formerNames)t.formerNames=structuredClone(from.formerNames);else delete t.formerNames}
+  else{const k=slot.slice(2);t.crafted={...(t.crafted||{})};if(from.crafted?.[k]!==undefined)t.crafted[k]=structuredClone(from.crafted[k]);else delete t.crafted[k]}
+}
+/**
+ * Untick any entry in the crafting record (0.59.0): that step's changes (the roll/range it recorded, the affix
+ * it swapped, the aspect, masterwork rank, tempers) go back to how they were before it; everything else stays.
+ * A newer entry that built on the same affix/aspect (or came after an added temper) is undone with it, since
+ * its result depended on this one. Returns {item, undone: [labels removed]}.
+ */
+export function uncheckCraft(item,id){
+  const log=item?.craftLog||[],idx=log.findIndex(e=>e.id===id);
+  if(idx<0)throw new Error('That entry is not in the record any more');
+  const snap=clSnapshot(item);
+  const after=j=>j===0?snap:log[j-1].before;
+  const diffs=log.map((e,j)=>clSlots(e.before,after(j)));
+  const remove=new Set([idx]),slots=new Set(diffs[idx]);
+  const grows=j=>(after(j).affixes||[]).length>(log[j].before.affixes||[]).length;
+  let again=true;
+  while(again){again=false;
+    for(let j=idx-1;j>=0;j--){
+      if(remove.has(j))continue;
+      const dep=[...diffs[j]].some(s=>slots.has(s))||[...remove].some(r=>r>j&&grows(r));
+      if(dep){remove.add(j);diffs[j].forEach(s=>slots.add(s));again=true}
+    }
+  }
+  const next=structuredClone(item);
+  for(const j of [...remove].sort((a,b)=>a-b)){ // newest first
+    const order=[...diffs[j]].sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}));
+    for(const s of order)clSetSlot(next,s,log[j].before);
+  }
+  next.craftLog=log.filter((_,j)=>!remove.has(j)).map(e=>{
+    const b=structuredClone(e.before);
+    for(const s of slots)clSetSlot(b,s,next);
+    return {...e,before:b};
+  });
+  if(slots.has('c:masterwork')){if(next.crafted?.masterwork)next.masterwork=next.crafted.masterwork.rank;else delete next.masterwork}
+  next.updatedAt=clNow();next.manualEditedAt=next.craftLog[0]?.at||null;
+  return {item:next,undone:[...remove].sort((a,b)=>a-b).map(j=>log[j].label||CRAFT_KINDS[log[j].kind])};
 }
 
 /**
@@ -218,5 +277,5 @@ export const craftValueText=clFmt;
 
 /** Plain lines for the item's crafting record, newest first. */
 export function craftLogLines(item){
-  return (item?.craftLog||[]).map(e=>({at:e.at,label:e.label||CRAFT_KINDS[e.kind]||e.kind,changes:e.changes||[]}));
+  return (item?.craftLog||[]).map(e=>({id:e.id,at:e.at,label:e.label||CRAFT_KINDS[e.kind]||e.kind,changes:e.changes||[]}));
 }

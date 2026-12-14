@@ -559,6 +559,7 @@ body{background:radial-gradient(ellipse at 50% -12%,#1b0b0d 0,transparent 52%),v
 /* Upgrade queue */
 .queuehead{font:600 .7rem var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin:18px 2px 4px}
 .qlabel{display:flex;justify-content:space-between;font:700 .68rem var(--mono);letter-spacing:.14em;text-transform:uppercase;margin:14px 0 6px;padding:0 8px}
+.qlabel{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;width:100%;min-height:36px;font:700 .68rem var(--mono);letter-spacing:.14em;text-transform:uppercase;margin:6px 0 2px;padding:0 8px;cursor:pointer;-webkit-tap-highlight-color:transparent}.qlabel:hover,.qlabel:focus-visible{filter:brightness(1.25)}.qlabel:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:4px}.qchev{font-style:normal}
 .q-own .qlabel{color:var(--green)}.q-craft .qlabel{color:var(--amber)}.q-farm .qlabel{color:var(--rose)}.q-goal .qlabel{color:var(--muted)}
 .qtask{display:block;width:100%;text-align:left;background:#0d0a0a;border:1px solid transparent;color:var(--text);padding:9px 9px;margin-bottom:4px}
 .qtask strong{display:block;font-size:.86rem;font-weight:600;line-height:1.3}
@@ -823,6 +824,9 @@ details.dcard[open]>summary{border-bottom:1px solid var(--line)}
 .stepbox{display:inline-block;width:15px;height:15px;border:1.5px solid var(--amber);border-radius:2px;flex:0 0 15px}
 .stepbox.on{background:var(--green);border-color:var(--green);position:relative}
 .stepbox.on::after{content:"";position:absolute;left:4px;top:0;width:4px;height:9px;border:solid #0d0b0b;border-width:0 2px 2px 0;transform:rotate(45deg)}
+button.stepbox{padding:0;background:transparent;cursor:pointer;min-width:0}
+button.stepbox.on{background:var(--green)}
+.craftdone .stepbox{margin-top:2px;box-shadow:0 0 0 8px transparent}
 .enchantmark{margin:0 0 14px;padding:8px 10px;border:1px dashed var(--line2);line-height:1.5}
 .enchtag,.tmptag,.gatag{display:inline-block;font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;padding:1px 6px;border-radius:2px;vertical-align:1px}
 .enchtag{background:#2a1838;color:#d9b8f2;border:1px solid #6b4a8a}.tmptag{background:#1a2420;color:var(--green);border:1px solid #3d5a49}.gatag{background:#2a200c;color:var(--amber2);border:1px solid #9a6a2a}
@@ -1145,7 +1149,7 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
   .stashlist>.empty{grid-column:1/-1}
   .stashlist .row{height:224px;margin:0;padding:10px 11px 8px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:6px;overflow:hidden}
   .stashlist .row .rowinfo,.stashlist .selrow>div{display:flex;flex-direction:column;min-width:0;flex:1 1 auto;overflow:hidden}
-  .stashlist .row strong{font-size:.9rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .stashlist .row strong{flex:none;font-size:.9rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .stashlist .row small{font-size:.72rem;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .stashlist .row .itemid{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .stashlist .rowtier{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.64rem}
@@ -1285,3 +1289,84 @@ dialog{border:40px solid transparent;border-image:url("assets/ui/frame-iron-9sli
 .toolbar.sticky:has(#bulkSave){flex-wrap:nowrap;align-items:stretch}
 .toolbar.sticky:has(#bulkSave) #bulkBack{flex:0 0 auto;padding:9px 10px;font-size:.78rem}
 .toolbar.sticky:has(#bulkSave) #bulkSave{flex:1 1 0;min-width:0;padding-left:6px;padding-right:6px;font-size:.68rem;letter-spacing:0}
+
+/* 0.63.0 same-type stash list and the Equip character picker */
+.sametypebox{margin-top:12px}
+.sametypebox>summary{cursor:pointer;font-weight:600}
+.sametypebox>summary span{opacity:.7;margin-left:6px;font-weight:400}
+.sametype .rowactions,.equipchoice .rowactions{flex-wrap:wrap;gap:6px}
+.equipchoice .rowinfo small{display:block}
+.equipchoice button[disabled]{opacity:.45}
+.formername,.row small.formername{display:block;color:var(--muted);font-style:italic;font-size:.72rem;text-transform:none;letter-spacing:0;overflow-wrap:anywhere}
+
+/* 0.68.0 Stash: a tick box on every row, a bar that appears while items are ticked, and the two grouping checkboxes. */
+.selectbar[hidden]{display:none}
+.rowpick{position:absolute;top:2px;left:2px;z-index:3;width:44px;height:44px;display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.rowpick input,.grouppick input{width:22px;height:22px;margin:0;accent-color:#b8544c;cursor:pointer}
+.list .row:has(>.rowpick) .rowinfo strong{display:block;padding-left:34px}
+.list .row.picked{border-color:#c97862;background:#3a2321}
+.list .row.ingroup{border-left:3px solid var(--gold,#c9a24a)}
+.listgroup.namegroup{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 4px;padding:2px 2px 2px 8px;border-left:3px solid var(--gold,#c9a24a);font-size:.82rem;letter-spacing:.04em;color:var(--gold2,#e2c27a)}
+.namegroup .nametitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grouppick{flex:0 0 auto;width:44px;height:36px;display:grid;place-items:center;cursor:pointer;margin-left:auto}
+.listgroup.stashtype{display:flex;align-items:center}
+.listgroup.stashtype .typetoggle{flex:1 1 auto;width:auto;min-width:0}
+.stashchecks{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0}
+.stashcheck{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-size:.85rem;color:var(--text)}
+.stashcheck input{width:22px;height:22px;margin:0;accent-color:#b8544c}
+.stashchecks{grid-column:1/-1}
+@media(min-width:760px){
+  .stashlist .row .rowinfo strong{padding-left:34px}
+  .stashlist>.namegroup{grid-column:1/-1}
+}
+.selectbar .selhead{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%}
+.selectbar .selhead .danger{padding:8px 16px;font-size:.9rem}
+@media(max-width:1100px){.selectbar{padding:8px 10px;gap:8px}.selbtns{gap:6px}.selbtns select{flex:1.4}}
+
+/* 0.69.0 stash items to scrap: grey, with a tag, and an "only items to scrap" filter */
+.row.rowscrap{filter:grayscale(1);opacity:.55;box-shadow:inset 3px 0 0 #8a8a8a}
+.row.rowscrap:hover,.row.rowscrap.picked{opacity:.8}
+.scraptag{display:block;width:fit-content;font-size:.68rem;font-weight:600;padding:0 6px;border-radius:3px;margin-top:3px;color:#c9c9c9;background:#ffffff14;border:1px solid #ffffff40}
+.stashscraprow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:6px 0}
+.stashscraprow small{flex:1 1 220px}
+.listgroup.namegroup.charmset{margin:14px 0 4px;font-size:.9rem}
+.listgroup.namegroup.charmpiece{margin:6px 0 2px 14px;border-left-color:#ffffff40;font-size:.78rem;color:#d8cfc2}
+
+/* 0.71.0 stash role tags: Equip / Craft / Keep */
+.roletag{display:block;width:fit-content;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.68rem;font-weight:600;padding:0 6px;border-radius:3px;margin-top:3px;border:1px solid #ffffff40}
+.roletag.role-equip{color:#bff0c4;background:#2f9e4433;border-color:#2f9e4488}
+.roletag.role-craft{color:#ffd29a;background:#e08a2e33;border-color:#e08a2e80}
+.roletag.role-keep{color:#cfe6ff;background:#4a5bd033;border-color:#8fa8ff66}
+.charmtoggle.typetoggle{min-height:32px;width:auto;flex:1 1 auto;min-width:0}
+.listgroup.namegroup .typechev{margin:0;padding:0;background:none;border-radius:0;width:1em;text-align:center}
+.listgroup.namegroup.shut{opacity:.85}
+.charmtoggle .nametitle{background:none;padding:0;margin:0;border-radius:0;font-size:inherit}
+.charmtoggle .nametitle .typecount{margin-left:6px}
+.charmtoggle{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0;min-height:34px;padding:2px 2px;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
+.charmtoggle:hover,.charmtoggle:focus-visible{color:var(--gold2)}
+.charmtoggle:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:4px}
+.listgroup.namegroup .charmtoggle .typechev{font-size:.85rem;width:1em}
+
+/* 0.73.0 later progression stage: solid gold banner across the top; bright green border for better potential */
+.futurebanner{position:absolute;top:0;left:0;right:0;z-index:2;padding:3px 10px;background:#e8b923;color:#1a1204;font-weight:800;font-size:.76rem;letter-spacing:.02em;line-height:1.35;text-align:center;border-radius:6px 6px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tcard.tfuture{padding-top:34px;overflow:hidden}.tcard.tfuture .futurebanner{top:0;border-radius:0}
+.row.rowfuture{padding-top:28px!important;position:relative;overflow:hidden}
+.tcard.tbetter,.row.rowbetter{border-color:#39ff6a!important;box-shadow:0 0 0 1px #39ff6a,0 0 12px #39ff6a66}
+.row.rowbetter{outline:2px solid #39ff6a;outline-offset:-2px}
+.tcard.tbetter.tfuture{border-color:#39ff6a}
+.futurebanner.inline{position:static;border-radius:6px;margin:0 0 8px}
+
+/* 0.74.0 worn gear in the stash: bright Diablo red border, label, never ticked */
+.row.rowequipped{position:relative;border:2px solid #e0201c;box-shadow:0 0 0 1px #5a0907,0 0 14px #e0201c80,inset 0 0 18px #b3120f40;background:linear-gradient(180deg,#2a0b0a,#140707)}
+.row.rowequipped:hover{box-shadow:0 0 0 1px #5a0907,0 0 20px #ff3a2f,inset 0 0 22px #b3120f60}
+.equippedtag{display:block;width:fit-content;margin:0 0 4px;padding:1px 9px;font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#fff1ee;background:linear-gradient(180deg,#c1221d,#7d0f0c);border:1px solid #ff6a5e;border-radius:3px;text-shadow:0 1px 0 #3a0504;position:relative;z-index:2}
+.typecount.wearcount{background:#7d0f0c;color:#ffd9d4;border:1px solid #c1221d}
+
+/* 0.77.3: Seals and Charms are collapsible groups inside Talisman; the Charms group holds Uniques and the sets */
+.listgroup.namegroup.talismansub{margin:12px 0 4px;font-size:1rem;border-left-width:3px}
+.talcharms .listgroup.namegroup.charmset{margin-left:14px;font-size:.86rem}
+.talcharms .listgroup.namegroup.charmpiece{margin-left:28px}
+
+/* 0.77.4 (Nick, 2026-12-13): Talisman groups lay their cards out in the same grid as the rest of the stash */
+.stashlist>.talisman-body,.stashlist .talcharms{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:8px;align-items:stretch;grid-column:1/-1;min-width:0}
+.stashlist .talisman-body>.listgroup,.stashlist .talcharms>.listgroup,.stashlist .talisman-body>.talcharms,.stashlist .talisman-body>.empty{grid-column:1/-1}

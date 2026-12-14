@@ -411,7 +411,9 @@ export function talHoradricLink(item,catalog){
   const sa=item?.setAspect;if(!sa?.set)return null;
   const affix=sa.key&&catalog?.affixes?.[sa.key];
   const set=(affix?.setKey&&catalog?.sets?.[affix.setKey])||talSetByName(catalog,sa.set);
-  const countBonus=/set (bonus )?count|to .*set count/i.test(String(sa.stat||sa.description||sa.name||''))?1:0;
+  // Jewelry reads "+1 Set count to <Set>" (stat "Set count", value 1): the item is that many pieces of the set
+  const countText=String(sa.stat||sa.description||sa.name||'');
+  const countBonus=/set (bonus )?count|to .*set count/i.test(countText)?Math.max(1,Math.round(Number(sa.value)||Number(String(sa.description||'').match(/\+\s*(\d+)\s*set count/i)?.[1])||1)):0;
   return {set,setName:set?.name||sa.set,needs:Number(affix?.setNeeds)||2,countBonus};
 }
 
@@ -450,6 +452,44 @@ export function talTierRelevance(set,tier,{wanted,words}){
   if(TAL_GENERIC_STAT.test(text))return 0.5;
   return 0.25;
 }
+// 0.78.0 (Nick, 2026-12-14): "+# to Werewolf / Shapeshifting Skills" on a Charm outranks resistances when the build wants it.
+// The guide's Charm targets often carry no affixes at all (Mobalytics) or a plain presence check, so a Charm with the skill
+// bonus the build is built around scored the same as one with a resistance. A skill line the build wants is worth more
+// than the best resist-only Charm (10), per line.
+export const TAL_SKILL_BONUS=6;
+const SKILL_LINE=/\bskills?\b|^ranks? (of|to)\b/i;
+const SKILL_NOT=/damage|cost|cooldown|resource|duration|crit|lucky|chance|speed|rating/i;
+// Druid's werewolf and werebear skills are all Shapeshifting skills, so a build for one wants the other's category line too
+const SKILL_FAMILY=[['werewolf','werebear','shapeshifting','shapeshift']];
+export const talIsSkillLine=name=>{const n=String(name||'');return SKILL_LINE.test(n)&&!SKILL_NOT.test(n)};
+const skillWords=name=>String(name||'').toLowerCase().replace(/\b(ranks?|of|to|all|skills?|the|\+|#)\b/g,' ').split(/[^a-z]+/).filter(w=>w.length>2);
+const WANTED_CACHE=new WeakMap();
+/** Words naming the skill groups the build wants (from its affix targets, skill list and name). */
+function talWantedSkillWords(build){
+  if(!build||typeof build!=='object')return new Set();
+  const hit=WANTED_CACHE.get(build);if(hit)return hit;
+  const w=new Set();
+  const addFamily=x=>{w.add(x);for(const f of SKILL_FAMILY)if(f.includes(x))for(const y of f)w.add(y)};
+  const targets=[...Object.values(build.slots||{}),...(build.lockedSlots||[]).map(l=>l?.target)];
+  for(const t of targets){if(!t||typeof t!=='object')continue;for(const a of t.affixes||[])if(talIsSkillLine(a.name))for(const x of skillWords(a.name))addFamily(x)}
+  for(const x of skillWords([build.name,build.title,build.variantName].filter(Boolean).join(' ')))addFamily(x);
+  for(const sk of build.skills?.list||build.skills?.items||build.skills?.entries||[])for(const x of skillWords(sk?.name||sk))addFamily(x);
+  WANTED_CACHE.set(build,w);
+  return w;
+}
+/** Skill lines on a Charm that the build is built around (+# to Werewolf Skills, All Skills, ...). */
+export function talWantedSkillLines(item,build){
+  const wanted=talWantedSkillWords(build);
+  const out=[];
+  for(const a of item?.affixes||[]){
+    if(a.kind==='temper'||!talIsSkillLine(a.name))continue;
+    const words=skillWords(a.name);
+    // "All Skills" helps every build; a named group counts when the build uses it
+    if(!words.length||words.some(x=>wanted.has(x)))out.push(a);
+  }
+  return out;
+}
+
 /** One Charm on its own: affixes against the build's Charm targets (0-10), +3 when the guide names this Charm. */
 export function talCharmValue(item,build){
   const targets=talCharmTargets(build);
@@ -461,14 +501,16 @@ export function talCharmValue(item,build){
   }
   // Every Charm adds some stats, so even one the guide's affixes don't match is worth 1 (better than an empty slot)
   const affix=best==null?3:1+best*0.09;
-  return {value:talRound(affix+(named?3:0)),affix:talRound(affix),named,score:best};
+  const skills=talWantedSkillLines(item,build);
+  const skillPts=skills.length*TAL_SKILL_BONUS;
+  return {value:talRound(affix+skillPts+(named?3:0)),affix:talRound(affix),named,score:best,skills:skills.map(a=>a.name),skillPts};
 }
 
 /** What a set of chosen Charms is worth: per-Charm values, active set tiers, Horadric set aspects switched on. */
 function talEvaluate(chosen,ctx){
   const {limits,wanted,words,horadric,sets}=ctx;
-  let total=0;
-  for(const c of chosen)total+=c.value;
+  let total=0,wantedPts=0,anySetPts=0,namedVal=0;
+  for(const c of chosen){total+=c.value;if(c.named&&!c.duplicate)namedVal+=c.value}
   const counts=new Map(),pieces=new Map();
   for(const c of chosen)if(c.set&&!c.duplicate){counts.set(c.set.key,(counts.get(c.set.key)||0)+1);(pieces.get(c.set.key)||pieces.set(c.set.key,[]).get(c.set.key)).push(c)}
   for(const h of horadric)if(h.link.set&&h.link.countBonus)counts.set(h.link.set.key,(counts.get(h.link.set.key)||0)+h.link.countBonus);
@@ -479,7 +521,7 @@ function talEvaluate(chosen,ctx){
     const isWanted=wanted.has(key);
     const tiers=set.tiers.map((t,i)=>{const need=sealSetTier(t.required,limits);const rk=key+'|'+i+'|'+isWanted,rc=ctx.relCache||(ctx.relCache=new Map());let rel=rc.get(rk);if(rel===undefined){rel=talTierRelevance(set,t,{wanted:isWanted,words});rc.set(rk,rel)}return {...t,need,active:count>=need,points:talRound((pts[i]??pts.at(-1))*rel),relevance:rel}});
     const active=tiers.filter(t=>t.active);
-    for(const t of active)total+=t.points;
+    for(const t of active){total+=t.points;anySetPts+=t.points;if(isWanted)wantedPts+=t.points}
     setRows.push({set,count,wanted:isWanted,tiers,active,next:tiers.find(t=>!t.active)||null,pieces:pieces.get(key)||[]});
   }
   const hRows=horadric.map(h=>{
@@ -490,10 +532,13 @@ function talEvaluate(chosen,ctx){
     const hp=ctx.horadricPts||(ctx.horadricPts=new Map());
     let pts=hp.get(stat);
     if(pts===undefined){pts=[...talCharmTargets(ctx.build),...Object.values(ctx.build?.slots||{})].some(t=>(t?.affixes||[]).some(a=>affixNameMatch(a.name,stat)))?TAL_HORADRIC_POINTS.wanted:TAL_HORADRIC_POINTS.other;hp.set(stat,pts)}
-    if(active)total+=pts;
+    // A "+1 Set count" line is the piece itself, not an aspect that switches on: it earns its worth through the set tiers it reaches
+    if(h.link.countBonus)pts=0;
+    if(active&&!h.link.countBonus){total+=pts;anySetPts+=pts}
     return {item:h.item,set:h.link.set,setName:h.link.setName,count,needs,active,points:pts,countBonus:h.link.countBonus};
   });
-  return {total:talRound(total),sets:setRows.sort((a,b)=>b.count-a.count||a.set.name.localeCompare(b.set.name)),horadric:hRows};
+  // Nick's order: 1) the guide's set bonuses, then any other set bonus that is active, 2) Charms the guide names (best-affix copy of each name), 3) everything else
+  return {total:talRound(total),wantedPts:talRound(wantedPts),setPts:talRound(anySetPts),namedVal:talRound(namedVal),sets:setRows.sort((a,b)=>b.count-a.count||a.set.name.localeCompare(b.set.name)),horadric:hRows};
 }
 
 const talByValue=(a,b)=>b.value-a.value||(b.equipped?1:0)-(a.equipped?1:0)||String(a.item.name).localeCompare(String(b.item.name))||String(a.item.id).localeCompare(String(b.item.id));
@@ -519,7 +564,7 @@ function talSearch(cands,ctx){
       const ev=talEvaluate(out,ctx);
       // Ties keep what is equipped, then lean toward the guide's sets
       const tie=out.filter(c=>c.equipped).length*0.01+out.filter(c=>c.set&&ctx.wanted.has(c.set.key)).length*0.005;
-      const score=ev.total+tie+(ctx.boost&&out.some(c=>c.item.id===ctx.boost)?1e6:0);
+      const score=ev.wantedPts*1e8+ev.setPts*1e5+ev.namedVal*1e3+ev.total+tie+(ctx.boost&&out.some(c=>c.item.id===ctx.boost)?1e6:0);
       if(!best||score>best.score+1e-9)best={score,chosen:out,ev};
       return;
     }
@@ -537,7 +582,7 @@ function talSearch(cands,ctx){
  * @returns {plan:[{item,value,set,equipped,duplicate}], current, value, currentValue, gain, changed, sets, horadric,
  *   equip:[items], remove:[items], steps:[text], skipped:[{item, why}], next:[{set, missing, tier}], limits}
  */
-export function talCharmPlan({character,build,items=[],characters=[],catalog=null,extra=[],candidates=null,owned:ownedIn=null}={}){
+export function talCharmPlan({character,build,items=[],characters=[],catalog=null,extra=[],candidates=null,owned:ownedIn=null,horadric:horadricIn=null}={}){
   if(!character||!catalog?.sets)return null;
   const limits=build?.talismanLimits||talismanLimits(character,items);
   const equipment=character.equipment||{};
@@ -562,7 +607,8 @@ export function talCharmPlan({character,build,items=[],characters=[],catalog=nul
   for(const [k,w] of wantedRaw){const own=cands.find(c=>c.set&&c.set.key!==k&&sameSetName(c.set,w));const use=own?own.set:w;wanted.set(use.key,use)}
   const ownedCounts=new Map();
   for(const c of cands)if(c.set){const m=ownedCounts.get(c.set.key)||new Set();m.add(talPieceKey(c.item));ownedCounts.set(c.set.key,m)}
-  const horadric=Object.entries(equipment).filter(([s,id])=>id&&!/^charm\d$/.test(s)&&s!=='seal').map(([,id])=>items.find(i=>i.id===id)).filter(i=>i?.setAspect).map(item=>({item,link:talHoradricLink(item,catalog)})).filter(h=>h.link);
+  // horadricIn: the Horadric items to count instead of the worn ones ("what if this ring were on", src/set-count.mjs)
+  const horadric=(horadricIn||Object.entries(equipment).filter(([s,id])=>id&&!/^charm\d$/.test(s)&&s!=='seal').map(([,id])=>items.find(i=>i.id===id))).filter(i=>i?.setAspect).map(item=>({item,link:talHoradricLink(item,catalog)})).filter(h=>h.link);
   const ctx={limits,wanted,words:talBuildWords(build),horadric,sets:catalog.sets,build};
   const best=talSearch(cands,ctx);
   const currentChosen=cands.filter(c=>c.equipped).sort(talByValue);
@@ -625,6 +671,7 @@ export function talPlanSteps(r,label=i=>i.name){
   for(const h of r.horadric){
     const before=r.currentHoradric.find(x=>x.item.id===h.item.id);
     const what=label(h.item)+' ('+h.setName+': '+(h.item.setAspect.stat||h.item.setAspect.name||'')+')';
+    if(h.countBonus){if(h.set||h.setName)steps.push('Keep '+label(h.item)+': +'+h.countBonus+' Set count to '+(h.set?.name||h.setName)+', so it counts as '+h.countBonus+' '+(h.set?.name||h.setName)+' Charm'+(h.countBonus===1?'':'s')+' ('+h.count+' of the set in this plan).');continue}
     if(h.active)steps.push((before?.active?'The set aspect on '+what+' stays active':'Switches on the set aspect on '+what)+': '+h.count+' '+(h.set?.name||h.setName)+' Charm'+(h.count===1?'':'s')+' worn, '+h.needs+' needed.');
     else steps.push('The set aspect on '+what+' stays off: it needs '+h.needs+' '+(h.set?.name||h.setName)+' Charms, '+h.count+' in this plan. Its 2nd aspect still works.');
   }

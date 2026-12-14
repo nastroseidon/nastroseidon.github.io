@@ -19,7 +19,7 @@ const SYNONYMS=[
 // 0.52.4: affixKey is a pure function of the name and is called many thousands of times per screen (every Talisman and
 // charm comparison matches every affix against every other); on Nick's armory a single tap spent 8 s in it. Cached by name.
 const KEY_CACHE=new Map();
-import {sealCapacity} from './talisman.mjs';
+import {sealCapacity,talIsTalismanSlot} from './talisman.mjs';
 export function affixKey(name){
   const raw=typeof name==='string'?name:String(name||'');
   let hit=KEY_CACHE.get(raw);
@@ -40,6 +40,17 @@ export function affixNameMatch(a,b){
   if(x===y)return true;
   const short=x.length<y.length?x:y,long=x.length<y.length?y:x;
   return short.split(' ').length>=2&&long.includes(short);
+}
+/**
+ * How much one guide affix counts (0.77.8, Nick 2026-12-14: "the guide ranks affixes top to bottom, the app must follow
+ * that"). A ranked affix (the guide's 1., 2., 3. ...) is weighted by its place: #1-2 best, #3-4 good, the rest useful,
+ * and a small bonus inside each band so #1 always outweighs #2, #2 outweighs #3 and so on. The arrow (Greater Affix /
+ * masterwork) no longer lifts a low rank. Unranked targets keep their colour-band weight.
+ */
+export function affixWeight(t){
+  const r=Number(t?.priorityRank);
+  if(t&&t.primary!==false&&t.alternative!==true&&Number.isFinite(r)&&r>=1&&r<99)return (r<=2?3:r<=4?2:1)+(10-Math.min(r,10))/40;
+  return Number(t?.weight)||1;
 }
 const ASSUMED_NEW_ROLL=0.75; // quality assumed for an affix added by crafting (average roll)
 const parseNumber=v=>{if(v==null||v==='')return null;const m=String(v).replace(/,/g,'').match(/-?\d+(?:\.\d+)?/);return m?Number(m[0]):null};
@@ -120,7 +131,7 @@ export function gradeItem(item,target){
   const used=new Set(),rows=[];
   let earned=0,total=0;
   for(const t of primaryTargets(target)){
-    const w=Number(t.weight)||1;total+=w;
+    const w=affixWeight(t);total+=w;
     const found=itemAffixes.find((a,i)=>!used.has(i)&&affixNameMatch(a.name,t.name)&&(used.add(i),true));
     if(found){const q=affixQuality(found,t);earned+=w*q.q;rows.push({target:t,item:found,status:'present',quality:q})}
     else rows.push({target:t,item:null,status:'missing'});
@@ -128,7 +139,7 @@ export function gradeItem(item,target){
   // An alternative the guide lists can stand in for a missing primary at half credit
   for(const t of alternativeTargets(target)){
     const i=itemAffixes.findIndex((a,ix)=>!used.has(ix)&&affixNameMatch(a.name,t.name));
-    if(i>=0){used.add(i);const missing=rows.find(r=>r.status==='missing'&&!r.substitute);if(missing){earned+=0.5*(Number(missing.target.weight)||1)*affixQuality(itemAffixes[i],t).q;missing.substitute=itemAffixes[i]}rows.push({target:t,item:itemAffixes[i],status:'alternative',quality:affixQuality(itemAffixes[i],t)})}
+    if(i>=0){used.add(i);const missing=rows.find(r=>r.status==='missing'&&!r.substitute);if(missing){earned+=0.5*affixWeight(missing.target)*affixQuality(itemAffixes[i],t).q;missing.substitute=itemAffixes[i]}rows.push({target:t,item:itemAffixes[i],status:'alternative',quality:affixQuality(itemAffixes[i],t)})}
   }
   const extras=itemAffixes.filter((a,i)=>!used.has(i));
   for(const a of extras)rows.push({target:null,item:a,status:'not in guide'});
@@ -149,12 +160,18 @@ export function gradeItem(item,target){
   // A Seal's Charm slots (3 to 6) decide how many Charms it can hold; rarity doesn't fix that, a Legendary can roll 6
   if(/^seal$/i.test(item.slot||'')){
     const cap=sealCapacity(item);
-    if(cap)comps.push({key:'slots',label:'Charm slots',max:20,points:20*cap.charms/6,detail:cap.charms+' of 6 Charm slots'});
+    // 0.77.5 (Nick): a 6-slot Seal is worth clearly more than a 5-slot one: each missing slot costs 30% of this component
+    if(cap)comps.push({key:'slots',label:'Charm slots',max:30,points:30*Math.max(0,1-0.3*(6-cap.charms)),detail:cap.charms+' of 6 Charm slots'});
   }
   const tip=parseNumber(target.itemPower),ip=parseNumber(item.itemPower);
   if(tip&&ip)comps.push({key:'power',label:'Item power',max:5,points:5*Math.min(1,ip/tip),detail:ip+' of '+tip});
   const max=comps.reduce((s,c)=>s+c.max,0),pts=comps.reduce((s,c)=>s+c.points,0);
-  return {score:max?Math.round(100*pts/max):null,raw:max?100*pts/max:null,components:comps.map(c=>({...c,points:Math.round(c.points*10)/10})),affixRows:rows,aspect,identity,extras};
+  let raw=max?100*pts/max:null;
+  // Set-count jewelry (0.67.0, src/set-count.mjs): "+N Set count to <set>" is worth what it adds to the best Charm
+  // combination, as score points on top of the item's own fit. It is a line the game gives, not a craft: the same now and as potential.
+  const perk=raw!=null&&typeof target.setCountPerk==='function'?target.setCountPerk(item):null;
+  if(perk?.points>0){raw=Math.min(100,raw+perk.points);comps.push({key:'setcount',label:'Set count +'+perk.bonus+' ('+perk.setName+')',max:0,points:perk.points,detail:perk.detail,perk:true})}
+  return {score:raw!=null?Math.round(raw):null,raw,components:comps.map(c=>({...c,points:Math.round(c.points*10)/10})),affixRows:rows,aspect,identity,extras,setCount:perk||null};
 }
 
 // ---------------------------------------------------------------- improvement plan
@@ -222,6 +239,18 @@ function rerollOddsCalc(item,target,grade=gradeItem(item,target),{protect=null}=
   return {affixes:list.map(({weight,...a})=>a),chanceBetter:better/REROLL_SAMPLES,chanceWorse:worse/REROLL_SAMPLES,averageGain:r1(sum/REROLL_SAMPLES),goodRoll:r1(gains[Math.floor(REROLL_SAMPLES*0.9)]),current:r1(base)};
 }
 
+/** Charms and Seals: items in a Talisman slot (seal, charm1-6, charms). */
+export function isTalismanItem(item){return Boolean(item)&&talIsTalismanSlot(item.slot)}
+/**
+ * The plan for a Charm or Seal (0.68.0, Nick 2026-12-12): none. They can't be enchanted, tempered or upgraded in place,
+ * so there is no potential beyond the score now, and the Cube's 3 to 1 Transmutation and Horadric-item fodder are not
+ * steps to tick off one by one (0.66.0 listed them; Nick doesn't want to record the 3 used or the 5 Set Charms).
+ * The score ("general / build") and the general value stay; Charm/Seal advice lives on the Talisman tab.
+ */
+function talismanPlan(item,grade){
+  return {steps:[],potential:grade.score,notReachable:[],verdict:null,reroll:null};
+}
+
 /**
  * The upgrade path for an item as an ordered crafting plan: only what this item still needs, in the order the
  * work has to happen so a later step never undoes an earlier one.
@@ -249,20 +278,28 @@ export function improvementPlan(item,target,grade,ctx={}){
     add('Drops','Find '+target.name,['The guide uses **'+target.name+'** here. Crafting can’t turn '+(item.name||'this item')+' into it.'],false,{kind:'drops'});
     return {steps,potential:grade.score,notReachable,verdict:{kind:'replace',title:'Replace this item',text:'It isn’t the guide’s '+target.name+', so don’t spend materials on it for this build.'}};
   }
+  // Charms and Seals (0.66.0): nothing can be enchanted, tempered, imprinted or upgraded in place. They change only
+  // by the Horadric Cube: three of the same kind become one different one, and a junk Charm can be spent on a Horadric item.
+  if(isTalismanItem(item))return talismanPlan(item,grade);
   const rarity=item.rarity||'';
   const mythic=/mythic/i.test(rarity),unique=/unique|mythic/i.test(rarity);
   // Guide gear is endgame gear: a lower item power can't roll the guide's top values yet (0.46.0)
   const ip=parseNumber(item.itemPower),tip=parseNumber(target.itemPower);
   const lowPower=ip&&tip&&ip<tip-10?'The guide’s value is for item power '+tip+'; at '+ip+' the top roll is lower.':null;
   // 1. Occultist: enchant one affix (an item keeps one enchanted affix; only that one can be changed again)
-  const missing=grade.affixRows.filter(r=>r.status==='missing'&&!r.substitute).sort((a,b)=>(Number(b.target.weight)||1)-(Number(a.target.weight)||1));
+  const missing=grade.affixRows.filter(r=>r.status==='missing'&&!r.substitute).sort((a,b)=>affixWeight(b.target)-affixWeight(a.target));
   const enchanted=(item.affixes||[]).find(a=>a.enchanted);
   const enchantedRow=enchanted?grade.affixRows.find(r=>r.item===enchanted&&(r.status==='present'||r.status==='alternative')):null;
-  let enchantedNow=enchanted||null;
+  let enchantedNow=enchanted||null,enchantAdds=null;
   const reEnchantRoll=()=>{
     // No affix worth swapping: re-enchanting the enchanted affix can still raise its roll
     const row=grade.affixRows.find(r=>r.item===enchanted&&r.status==='present');
-    if(row&&row.quality?.roll!=null&&row.quality.roll<0.95){
+    // Still short of its goal (0.60.0): a roll the player recorded as a stopgap (goal 1000, rolled 750, out of
+    // materials) keeps its potential at the goal until it is reached. Judged by the range when there is one,
+    // else by the value against the goal, so an entry typed without a range doesn't lose its potential either.
+    const goalNum=parseNumber(wantedValue(row?.target,enchanted)),valNum=parseNumber(enchanted.value);
+    const short=row&&(row.quality?.roll!=null?row.quality.roll<0.95:goalNum!=null&&valNum!=null&&valNum<goalNum*0.95);
+    if(short){
       const idx=sim.affixes.indexOf(sim.affixes.find(a=>a.name===enchanted.name&&a.value===enchanted.value));
       if(idx>=0)sim.affixes[idx]={...sim.affixes[idx],assumed:'best'};
       const goal=wantedValue(row.target,enchanted);
@@ -272,11 +309,11 @@ export function improvementPlan(item,target,grade,ctx={}){
   if(!mythic&&missing.length){
     // The enchanted affix is the only one that can change. When it's already a target affix, swap it only for a
     // more important one; otherwise keep it and the missing ones are out of reach.
-    const enchantedWeight=enchantedRow?Number(enchantedRow.target?.weight)||1:0;
-    const swapEnchanted=enchanted&&(!enchantedRow||(Number(missing[0].target.weight)||1)>enchantedWeight);
+    const enchantedWeight=enchantedRow?affixWeight(enchantedRow.target):0;
+    const swapEnchanted=enchanted&&(!enchantedRow||affixWeight(missing[0].target)>enchantedWeight);
     const replace=enchanted?(swapEnchanted?enchanted:null):grade.extras.filter(a=>a.kind!=='temper'&&a.kind!=='implicit').sort((a,b)=>(a.greaterAffix?1:0)-(b.greaterAffix?1:0))[0]||null;
     if(replace){
-      const want=missing[0].target,goal=want.idealValue!=null?'+'+fmtNum(want.idealValue)+' '+want.name:want.name+' (a high roll)';
+      const want=missing[0].target;enchantAdds=want.name;const goal=want.idealValue!=null?'+'+fmtNum(want.idealValue)+' '+want.name:want.name+' (a high roll)';
       const idx=sim.affixes.findIndex(a=>a.name===replace.name&&a.value===replace.value);
       if(idx>=0){sim.affixes[idx]={name:want.name,value:null,kind:'base',enchanted:true,assumed:'best'};enchantedNow=sim.affixes[idx]}
       add('Occultist','Enchant Item',['Select **'+replace.name+'**.'+(enchanted?' It’s already the enchanted affix, the only one you can change.':''),'Reroll until you get **'+goal+'**.',enchantedRow?'You lose '+enchanted.name+', which the guide uses less.':null,lowPower],true,{kind:'enchant',from:replace.name,to:want.name,goal:want.idealValue??null});
@@ -327,9 +364,30 @@ export function improvementPlan(item,target,grade,ctx={}){
     const ideal=target.aspectValue??((target.aspectText||'').match(/\[\s*[\d.]+\s*[-–]\s*([\d.]+)\s*\]\s*%/)||[])[1];
     add('Occultist','Imprint Aspect',['Select **'+target.aspect+'**.',!entry?'Not in your Codex of Power yet: find it on a drop first.':!ready?'Unlock it in your Codex of Power first.':entry.actualRoll!=null?'Your Codex has '+entry.actualRoll+'%'+(ideal?' (ideal '+ideal+'%)':'')+'.':ideal?'Ideal is '+ideal+'%.':null],true,{kind:'imprint',aspect:target.aspect,ideal:ideal??null});
   }
-  // 5. Blacksmith: tempers the guide uses
-  const tempers=temperTargets(target),haveTemper=(item.affixes||[]).filter(a=>a.kind==='temper');
-  for(const t of tempers.filter(t=>!haveTemper.some(a=>affixNameMatch(a.name,t.name)))){
+  // 4b. An imprinted aspect that still rolled low (0.60.0): imprinting again can raise it, so it keeps its potential
+  if(grade.aspect?.matched&&!unique&&item.power&&(item.power.imprinted||item.power.manual)&&!steps.some(x=>x.kind==='imprint')){
+    const pv=item.power,lo=parseNumber(pv.min),hi=parseNumber(pv.max),val=parseNumber(pv.value);
+    const ideal=target.aspectValue??((target.aspectText||'').match(/\[\s*[\d.]+\s*[-–]\s*([\d.]+)\s*\]\s*%/)||[])[1];
+    const idealNum=parseNumber(ideal);
+    const lowRoll=val!=null&&(lo!=null&&hi!=null&&hi>lo?(val-lo)/(hi-lo)<0.95:idealNum!=null&&val<idealNum*0.95);
+    if(lowRoll){
+      sim.power={...pv,assumed:'best'};
+      add('Occultist','Imprint Aspect',['Imprint **'+(pv.name||target.aspect)+'** again for a higher roll (now '+fmtNum(val,pv.unit)+(ideal?', ideal '+ideal+'%':hi!=null?', up to '+fmtNum(hi,pv.unit):'')+').'],true,{kind:'imprint',aspect:pv.name||target.aspect,ideal:ideal??null});
+    }
+  }
+  // 5. Blacksmith: tempers. The guide's affix list is a priority order (0.78.0, Nick 2026-12-14): the temper is the 5th
+  // line after the top four affixes, whichever ring target asks for it, so it comes only once every top affix is on
+  // the item (a tempered affix counts). Rings also go for the other ring's temper (target.pairTempers).
+  const haveTemper=(item.affixes||[]).filter(a=>a.kind==='temper');
+  const ownTempers=temperTargets(target);
+  const tempers=[...ownTempers,...temperTargets({tempers:target.pairTempers}).filter(t=>!ownTempers.some(o=>affixNameMatch(o.name,t.name)))];
+  const wantTempers=tempers.filter(t=>!haveTemper.some(a=>affixNameMatch(a.name,t.name)));
+  const topRows=grade.affixRows.filter(r=>r.target&&r.status!=='not in guide'&&r.target.primary!==false&&r.target.alternative!==true&&(!Number.isFinite(Number(r.target.priorityRank))||Number(r.target.priorityRank)<=4));
+  const topMissing=topRows.filter(r=>r.status==='missing'&&!r.substitute&&!haveTemper.some(a=>affixNameMatch(a.name,r.target.name))&&!(enchantAdds&&affixNameMatch(enchantAdds,r.target.name))).map(r=>r.target.name);
+  const held=[];
+  if(wantTempers.length&&topMissing.length){
+    for(const t of wantTempers){sim.affixes.push({name:t.name,value:null,kind:'temper',assumed:'best'});held.push({what:'Tempering: '+t.name,why:'Later, once the top affixes are on the item. Still missing: '+topMissing.join(', ')+'.'})}   // held back from the steps, but the ceiling still counts it
+  }else for(const t of wantTempers){
     sim.affixes.push({name:t.name,value:null,kind:'temper',assumed:'best'});
     add('Blacksmith','Tempering',[t.recipe?'Use the **'+t.recipe+'** manual.':'Use a manual that rolls '+t.name+'.','Aim for **'+(t.value!=null?'+'+fmtNum(t.value)+' ':'')+t.name+'**.'+(haveTemper.length>=2?' Check it still has temper charges.':'')],true,{kind:'temper',to:t.name,goal:t.value??null});
   }
@@ -362,7 +420,7 @@ export function improvementPlan(item,target,grade,ctx={}){
   if(!steps.length)verdict={kind:'done',title:'Finished',text:'Nothing left to craft on this item for this build.'};
   else if(affixGaps)verdict={kind:'rework',title:affixGaps+' target affix'+(affixGaps>1?'es':'')+' out of reach',text:(reroll&&!unique?'Only a '+reroll.name+' (random) or a better base can add '+(affixGaps>1?'them':'it')+'. ':'A better base is the way to get '+(affixGaps>1?'them':'it')+'. ')+'The steps below still help in the meantime.'};
   else verdict={kind:'keep',title:'Keep this item',text:'Every missing piece can be crafted'+(reroll&&!unique?', so don’t '+reroll.name+' it again':'')+'.'};
-  return {steps,potential,notReachable,verdict,reroll:avrOdds};
+  return {steps,potential,notReachable,held,verdict,reroll:avrOdds};
 }
 
 /** Compare a candidate with the equipped item for the same slot. */

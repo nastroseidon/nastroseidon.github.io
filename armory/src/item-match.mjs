@@ -5,12 +5,13 @@
 //   can change: one base affix (enchant), the aspect and so the legendary's name (imprint), tempered affixes,
 //               affix values going up (masterwork), sockets and gems
 //   can't change: the slot, item power, Greater Affixes, the other base affixes, a unique's name
-import {cloneState} from './core.mjs';
+import {cloneStateSharingBuilds as cloneState} from './core.mjs';
 import {affixNameMatch} from './item-grade.mjs';
 
 export const MATCH_STRONG=70;     // offer "Update" as the default choice
 export const MATCH_POSSIBLE=50;   // list it as "might be"
 export const MAX_ITEM_VERSIONS=5; // earlier versions kept on each item
+export const MAX_FORMER_NAMES=6;  // earlier in-game names kept on each item
 export const MAX_REMOVED=40;      // recently removed items kept for restore
 
 const imName=s=>String(s||'').toLowerCase().replace(/[’'`]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
@@ -19,6 +20,21 @@ const imIsTemper=a=>a?.kind==='temper';
 const imSlotFamily=s=>{const x=String(s||'');return /^ring\d?$/.test(x)?'ring':/^charms?\d*$/.test(x)?'charm':x};
 const imNamed=r=>/unique|mythic/i.test(r||'');
 const imVal=a=>a?.value==null?'?':String(a.value)+(a.unit&&a.unit!=='flat'?a.unit.replace(/\[.\]/,''):'');
+/**
+ * An imprint (or any new Aspect) renames a legendary in game. When a saved item takes a new name, the old one is
+ * kept on `item.formerNames` (newest first, no photos) so the item can still be traced from what it used to be.
+ * Mutates `item`. Returns true when a name was added.
+ */
+export function noteFormerName(item,oldName,at=null){
+  const old=String(oldName||'').trim();
+  if(!item||!old||imName(old)===imName(item.name))return false;
+  const rest=(item.formerNames||[]).filter(f=>imName(f?.name)!==imName(old));
+  item.formerNames=[{name:old,at:at||new Date().toISOString()},...rest].slice(0,MAX_FORMER_NAMES);
+  return true;
+}
+/** Earlier in-game names of a saved item, newest first. */
+export const formerNameList=item=>(item?.formerNames||[]).map(f=>f?.name).filter(n=>n&&imName(n)!==imName(item.name));
+const imKnownAs=(item,name)=>imName(name)&&(imName(item?.name)===imName(name)||formerNameList(item).some(f=>imName(f)===imName(name)));
 const IM_GONE=new Set(['salvaged','ignore','ignored','removed']);
 
 function imPairAffixes(oldList,newList){
@@ -58,7 +74,7 @@ export function upgradeConfidence(saved,scanned){
   const reasons=[];
   if(!saved||!scanned)return {confidence:0,reasons:['Nothing to compare']};
   if(imSlotFamily(saved.slot)!==imSlotFamily(scanned.slot))return {confidence:0,reasons:['Different slot']};
-  const sameName=imName(saved.name)&&imName(saved.name)===imName(scanned.name);
+  const sameName=Boolean(imName(saved.name)&&(imName(saved.name)===imName(scanned.name)||imKnownAs(saved,scanned.name)||imKnownAs(scanned,saved.name)));
   if((imNamed(saved.rarity)||imNamed(scanned.rarity))&&!sameName)return {confidence:0,reasons:['A different unique']};
   if(/mythic/i.test(saved.rarity||'')!==/mythic/i.test(scanned.rarity||'')&&saved.rarity&&scanned.rarity)return {confidence:0,reasons:['Different rarity']};
   let score=0;
@@ -99,7 +115,20 @@ export function findUpgradeMatches(scanned,items,{scope=null,min=MATCH_POSSIBLE,
     const m=upgradeConfidence(item,scanned);
     if(m.confidence>=min)out.push({item,...m,changes:describeItemChanges(item,scanned)});
   }
-  return out.sort((a,b)=>b.confidence-a.confidence).slice(0,limit);
+  // Equal confidence (two copies of one Charm, both "no value went down") ranks the unchanged copy first, then the
+  // copy whose values are closest, so a re-scan names the right copy and the cut at `limit` never drops it.
+  for(const m of out){m.exact=isSameItem(m.item,scanned);m.gap=imValueGap(m.item,scanned)}
+  return out.sort((a,b)=>b.confidence-a.confidence||(b.exact-a.exact)||a.gap-b.gap).slice(0,limit);
+}
+
+/** How far apart the paired affix values are (relative), so the closest saved copy sorts first. */
+function imValueGap(saved,scanned){
+  let gap=0;
+  for(const [o,n] of classifyAffixChanges(saved,scanned).pairs){
+    const a=imNum(o.value),b=imNum(n.value);
+    if(a!=null&&b!=null)gap+=Math.abs(a-b)/Math.max(1,Math.abs(a),Math.abs(b));
+  }
+  return gap;
 }
 
 /**
@@ -154,7 +183,7 @@ export function describeItemChanges(before,after){
 }
 
 // Fields a re-scan replaces. Where the item lives, who wears it, its stash and its history stay.
-const IM_SCANNED_FIELDS=['name','rarity','itemPower','affixes','power','sockets','stats','armor','label','itemType','tempersRemaining','tempersMaximum','masterwork','ancestral','rawText','ocrLines','sourceStatus','grade','imageHash','typeName','catalogId','runeword','classRestriction','slotsUnlocked'];
+const IM_SCANNED_FIELDS=['name','rarity','itemPower','affixes','power','sockets','stats','armor','label','itemType','tempersRemaining','tempersMaximum','masterwork','ancestral','rawText','ocrLines','sourceStatus','grade','imageHash','typeName','catalogId','runeword','classRestriction','slotsUnlocked','formerNames'];
 const imWithoutImages=item=>{const {images,versions,...rest}=item;return {...rest,imageCount:Array.isArray(images)?images.length:0}};
 const imNow=()=>new Date().toISOString();
 const imId=()=>globalThis.crypto?.randomUUID?.()||'id-'+Date.now()+'-'+Math.random().toString(36).slice(2);
@@ -169,9 +198,11 @@ export function applyItemUpgrade(state,itemId,scanned,{images=null}={}){
   if(!item)throw new Error('Item not found');
   const changes=describeItemChanges(item,scanned),at=imNow();
   item.versions=[{at,changes:changes.map(c=>c.text),snapshot:imWithoutImages(item)},...(item.versions||[])].slice(0,MAX_ITEM_VERSIONS);
+  const oldName=item.name;
   const cls=classifyAffixChanges(item,scanned),tempers=new Set(cls.tempers),wasTemper=new Set(cls.pairs.filter(([o])=>imIsTemper(o)).map(([,n])=>n));
   const keepFlags=new Map(cls.pairs.map(([o,n])=>[n,o]));
   for(const k of IM_SCANNED_FIELDS)if(k in scanned)item[k]=structuredClone(scanned[k]);
+  noteFormerName(item,oldName,at); // the loop above already gave the item its new name
   // Carry what the tooltip doesn't show: which affix is enchanted, which are tempers
   item.affixes=(scanned.affixes||[]).map(a=>{
     const out=structuredClone(a),o=keepFlags.get(a);

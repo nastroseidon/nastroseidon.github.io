@@ -26,7 +26,7 @@ export const SEASON_RULES={
       "cost": "1 Attuned + 100 Raw Primordial Dust",
       "scarce": "Attuned Primordial Dust",
       "scarceNote": "Attuned Primordial Dust drops far less in Season 16 than before. Uber Tristram is the steadiest source; Nightmare Dungeon chests drop it now and then.",
-      "items": "Rare or better, not Mythic; also works on Talisman items (Charms)",
+      "items": "Rare or better, not Mythic (Charms and Seals can’t be rerolled this way)",
       "keeps": "Greater, tempered and enchanted affixes, Transfigured affixes, and Legendary or Unique powers",
       "text": "Rerolls the values of every base affix; the affix types stay."
      },
@@ -60,15 +60,6 @@ export const SEASON_RULES={
       "cost": "1 Set Charm + 25 Raw Primordial Dust + 50 Infused Horadric Resin",
       "items": "A Set Charm",
       "text": "Turns a Set Charm into a different Charm of the same set. An Ancestral Charm stays Ancestral; a Charm that isn't Ancestral can't become one.",
-      "source": "Maxroll Horadric Cube page (checked 2026-12-11)"
-     },
-     {
-      "key": "horadric-reroll",
-      "scope": "talisman",
-      "name": "Horadric Reroll",
-      "cost": "1 Pure + 100 Raw Primordial Dust + 100 Infused Horadric Resin",
-      "items": "A Legendary, Set, Unique or Mythic Talisman item (Charms count)",
-      "text": "Rerolls which base affixes the Charm has. Charm set bonuses, Unique powers, Seal affixes and Seal Mythic powers don't change.",
       "source": "Maxroll Horadric Cube page (checked 2026-12-11)"
      }
     ]

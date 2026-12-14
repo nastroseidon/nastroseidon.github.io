@@ -530,6 +530,44 @@ function aspectNamePart(name){
   if(/ aspect$/.test(n))return {prefix:n.slice(0,-' aspect'.length)};
   return null;
 }
+/** The game's own name part for an aspect: {prefix:"Juggernaut's"} or {suffix:"of the Expectant"}, original casing. */
+function aspectNameWords(name){
+  const t=String(name||'').replace(/\s+/g,' ').trim();
+  if(!t||/\(dns\)|\(redesign\)/i.test(t))return null;
+  if(/^aspect of /i.test(t))return {suffix:t.slice('aspect '.length)};
+  if(/ aspect$/i.test(t))return {prefix:t.slice(0,-' aspect'.length)};
+  return null;
+}
+/** Every catalog entry called `name` must agree on one name part, or the aspect is not trusted. */
+function uniqueNameWords(catalog,name){
+  const want=norm(name);if(!want)return null;
+  const parts=new Set(),found=[];
+  for(const a of catalog?.aspects||[]){
+    if(norm(a.name)!==want)continue;
+    const w=aspectNameWords(a.name);if(!w)return null;
+    parts.add(JSON.stringify(w));found.push(w);
+  }
+  return parts.size===1?found[0]:null;
+}
+/**
+ * 0.76.0 The in-game name a Legendary takes after a new Aspect is imprinted: the game's name for the aspect is a
+ * prefix ("Juggernaut's Aspect" → "Juggernaut's Warlord Leg Plates") or a suffix ("Aspect of the Expectant" →
+ * "Gloves of the Expectant") on the base item's name. The base is found by taking the old aspect's words off the
+ * old name, so it is only worked out when both aspects are in the game data once, the item is a plain Legendary and
+ * the old name really carries the old aspect's words. Anything else returns null and the player types the name.
+ */
+export function imprintedItemName(catalog,item,newAspectName){
+  if(!item?.name||!item.power?.name||!newAspectName)return null;
+  if(!/^legendary$/i.test(String(item.rarity||'').trim())||item.setAspect||item.horadric)return null;
+  const oldW=uniqueNameWords(catalog,item.power.name),newW=uniqueNameWords(catalog,newAspectName);
+  if(!oldW||!newW||norm(item.power.name)===norm(newAspectName))return null;
+  const name=String(item.name).replace(/\s+/g,' ').trim();let base=null;
+  if(oldW.prefix){const w=oldW.prefix;if(norm(name).startsWith(norm(w)+' ')&&name.length>w.length+1&&norm(name.slice(0,w.length))===norm(w))base=name.slice(w.length).trim()}
+  else{const w=oldW.suffix;if(norm(name).endsWith(' '+norm(w))&&name.length>w.length+1&&norm(name.slice(-w.length))===norm(w))base=name.slice(0,-w.length).trim()}
+  if(!base||/^(of|the)\b/i.test(base))return null;
+  return newW.prefix?newW.prefix+' '+base:base+' '+newW.suffix;
+}
+
 /**
  * A typed Legendary name: the aspect it names (from the game's aspect list) and the slot its base item points to.
  * Returns null when the name names no aspect and no base item.
@@ -547,4 +585,74 @@ export function legendaryNameHint(catalog,name,{classIndex=null}={}){
   const slot=slotFromBaseName(n);
   if(!best&&!slot)return null;
   return {aspect:best?.aspect||null,slot,offClass:best&&!best.own?classNames(catalog,best.aspect.cls):''};
+}
+
+// ----- 0.63.0 Roll ranges come from the game data, not from the player ------------------------------------------
+// The catalog already holds every affix's [min - max] (at the top item power, catalog.rangePower) and each unique
+// power's ranges. These helpers give any form a range to start from; the player only types the rolled value.
+
+/** The catalog affix keys an item can carry: its own fixed/implicit lines, then its type's pool. */
+function itemAffixKeys(item,catalog){
+  const entry=item?.catalogKey?(catalog?.items||[]).find(i=>i.key===item.catalogKey):null;
+  const typeName=resolveTypeName(catalog,item?.itemType||entry?.typeName);
+  const type=typeName?typeByName(catalog,typeName,item?.slot):null;
+  const keys=[...(entry?.implicits||[]),...(entry?.fixed||[]),...(catalog?.pools?.[type?.type||entry?.type]||[])];
+  return {keys,known:keys.length>0};
+}
+
+/**
+ * The game-data range of an affix on an item: {min,max,unit,rangePower,atPower}. atPower is true when the item is at
+ * the item power the catalog quotes (so the range is exact); a lower item power has a lower range the catalog does
+ * not hold, so it is reported but not exact. Null when the catalog has no range for that affix.
+ * With no item type known, a label whose ranges differ between types is not guessed.
+ */
+export function affixRangeFor(catalog,item,name){
+  if(!catalog?.affixes||!name)return null;
+  const want=norm(name);if(!want)return null;
+  const {keys,known}=itemAffixKeys(item,catalog);
+  let hits=(known?keys:Object.keys(catalog.affixes)).map(k=>catalog.affixes[k]).filter(a=>a&&!a.horadric&&a.min!=null&&a.max>a.min&&norm(a.label)===want);
+  if(!hits.length)return null;
+  if(new Set(hits.map(a=>a.min+'|'+a.max)).size>1){
+    if(!known)return null;
+    hits=hits.slice(0,1);
+  }
+  const a=hits[0],top=Number(catalog.rangePower)||null,power=Number(item?.itemPower);
+  return {min:a.min,max:a.max,unit:a.unit||'flat',rangePower:top,atPower:!!top&&power>=top};
+}
+
+/** The roll range of a unique's power (or a Codex aspect's text) whose value is `value`, from the catalog text. */
+export function powerRangeFor(catalog,item,value=null){
+  const entry=item?.catalogKey?(catalog?.items||[]).find(i=>i.key===item.catalogKey):null;
+  let text=entry?.powerRange;
+  if(!text&&item?.power?.name&&!/unique|mythic/i.test(item?.rarity||'')){
+    const asp=(catalog?.aspects||[]).find(a=>norm(a.name)===norm(item.power.name));text=asp?.text;
+  }
+  if(!text)return null;
+  const ranges=[...String(text).matchAll(/(\d[\d,]*(?:\.\d+)?)\s*[–-]\s*(\d[\d,]*(?:\.\d+)?)/g)].map(m=>({min:Number(m[1].replace(/,/g,'')),max:Number(m[2].replace(/,/g,''))})).filter(r=>r.max>r.min);
+  if(!ranges.length)return null;
+  const v=Number(value);
+  const pick=Number.isFinite(v)&&value!=null&&value!==''?ranges.find(r=>v>=r.min&&v<=r.max):ranges.length===1?ranges[0]:null;
+  if(!pick)return null;
+  const top=Number(catalog.rangePower)||null;
+  return {...pick,rangePower:top,atPower:!!top&&Number(item?.itemPower)>=top};
+}
+
+/**
+ * Fill every blank range on an item from the game data: affixes and the unique/aspect power. Only an exact range
+ * (the item is at the catalog's item power) is written; anything the player or the tooltip already gave is kept.
+ */
+export function fillBlankRanges(item,catalog){
+  if(!item||!catalog)return item;
+  const blank=x=>x==null||x==='';
+  item.affixes=(item.affixes||[]).map(a=>{
+    if(!a?.name||a.kind==='temper'||(!blank(a.min)&&!blank(a.max)))return a;
+    const r=affixRangeFor(catalog,item,a.name);
+    return r?.atPower?{...a,min:r.min,max:r.max,rangeSource:'game data'}:a;
+  });
+  const p=item.power;
+  if(p&&blank(p.min)&&blank(p.max)){
+    const r=powerRangeFor(catalog,item,p.value);
+    if(r?.atPower)item.power={...p,min:r.min,max:r.max,rangeSource:'game data'};
+  }
+  return item;
 }

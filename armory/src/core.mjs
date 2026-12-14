@@ -1,5 +1,6 @@
 import {talismanLimits,limitTalisman} from './talisman.mjs';
 import {limitHands} from './weapon-hands.mjs';
+import {limitRings} from './ring-pair.mjs';
 import {buildStub} from './history-trim.mjs';
 const now = () => new Date().toISOString();
 const id = () => globalThis.crypto?.randomUUID?.() || 'id-'+Date.now()+'-'+Math.random().toString(36).slice(2);
@@ -16,7 +17,25 @@ export function cloneState(value){
   if(proto!==Object.prototype&&proto!==null)return structuredClone(value);
   const out={};for(const key of Object.keys(value))out[key]=cloneState(value[key]);return out;
 }
-const copy = state => cloneState(state);
+/**
+ * Copy of the armory for an edit. The builds are ~90% of a synced armory (Nick's: 9 of 10 MB) and almost no edit
+ * touches them, so the copy shares the build objects with the original (a new array, the same builds); the rest
+ * (items, characters, history...) is cloned as before. Whoever changes a build in place must first take its own
+ * copy of that build: see ownBuild. Before 0.73.4 every addItem cloned all 10 MB, so saving 10 scanned items made
+ * ten full copies at once, which iPhone Safari did not survive.
+ */
+export function cloneStateSharingBuilds(state){
+  if(state===null||typeof state!=='object'||Array.isArray(state)||Object.getPrototypeOf(state)!==Object.prototype)return cloneState(state);
+  const out={};
+  for(const key of Object.keys(state))out[key]=key==='builds'&&Array.isArray(state.builds)?state.builds.slice():cloneState(state[key]);
+  return out;
+}
+/** Give `next` its own deep copy of a build (it may be shared with the state it was copied from), and return it. */
+export function ownBuild(next,buildId){
+  const at=next.builds.findIndex(b=>b.id===buildId);if(at<0)return null;
+  next.builds[at]=cloneState(next.builds[at]);return next.builds[at];
+}
+const copy = state => cloneStateSharingBuilds(state);
 const updateCharacter = (state, characterId, update) => {
   const next=copy(state), c=next.characters.find(x=>x.id===characterId);
   if(!c) throw new Error('Character not found');
@@ -279,11 +298,14 @@ export function effectiveBuild(build){
   const effective={...build,...variant,id:build.id,name:build.name,variantId:variant.id,variantName:variant.name,stage:variant.name,variant:variant.name,variants:build.variants};
   for(const section of ['slots','skills','paragon','mercenaries','warplans','primeEvilPowers','talisman','stats','classMechanics'])effective[section]=variant[section]||{};
   effective.priorityQueue=variant.priorityQueue||[];
+  // Rings share their temper wishes (0.78.0): the guide's other ring temper is the next one to go for on either ring
+  const r1=effective.slots?.ring1,r2=effective.slots?.ring2,tn=t=>t?.tempers?.length?t.tempers:t?.temper?String(t.temper).split('/').map(x=>({name:x.trim()})).filter(x=>x.name):[];
+  if(r1&&r2)effective.slots={...effective.slots,ring1:{...r1,pairTempers:tn(r2)},ring2:{...r2,pairTempers:tn(r1)}};
   return effective;
 }
 export function saveVariant(state,buildId,variant){
   if(!variant?.name?.trim())throw new Error('Variant name required');
-  const next=copy(state),build=next.builds.find(b=>b.id===buildId);
+  const next=copy(state),build=ownBuild(next,buildId);
   if(!build)throw new Error('Build not found');
   build.variants||=[];
   const previous=build.variants.find(v=>v.id===variant.id),saved={...copy(variant),id:variant.id||id(),updatedAt:now()};
@@ -294,7 +316,7 @@ export function saveVariant(state,buildId,variant){
 }
 export function activateVariant(state,characterId,buildId,variantId){
   let next=switchBuild(state,characterId,buildId);
-  const build=next.builds.find(b=>b.id===buildId),variant=build.variants?.find(v=>v.id===variantId);
+  const build=ownBuild(next,buildId),variant=build.variants?.find(v=>v.id===variantId);
   if(!variant)throw new Error('Variant not found');
   const oldVariantId=build.activeVariantId;build.activeVariantId=variantId;
   next.history.push({id:id(),at:now(),type:'variant_switched',characterId,buildId,oldVariantId,variantId});return next;
@@ -314,7 +336,7 @@ export function assessProgression(build,character,items=[]){
       const expected=variant[section]||{},recorded=actual[section]||{};
       if(section==='gear'){
         // Charm targets past the Seal's slots, and the offhand under a two-handed weapon, are locked, not missing
-        const slots=limitHands(limitTalisman({slots:variant.slots||{}},talismanLimits(character,items)),character,items).slots;
+        const slots=limitRings(limitHands(limitTalisman({slots:variant.slots||{}},talismanLimits(character,items)),character,items),character,items).slots;
         if(!Object.keys(slots).length){add(section,'Import or enter equipment targets','unknown');continue}
         for(const [slot,target] of Object.entries(slots)){
           if(slot==='charms'){
@@ -428,9 +450,8 @@ export function applyPlannerAffixWeights(target){
     const alternative=a.alternative===true||a.sourceAffix?.hidden===true||a.primary===false;
     if(!alternative)rank++;
     if(a.weight!=null)continue;
-    const marked=a.greaterAffix===true||a.masterworkTarget===true||Number(a.plannerUpgrade)>0;
-    const weight=alternative?1:marked||rank<=2?3:rank<=4?2:1;
-    Object.assign(a,{weight,tier:alternative?'alternative':({3:'best',2:'good',1:'useful'})[weight],priorityRank:alternative?null:rank,weightSource:'Maxroll stat priority'+(alternative?' (alternative)':' #'+rank)+(marked&&rank>2?'; Greater Affix / masterwork target':'')});
+    const weight=alternative?1:rank<=2?3:rank<=4?2:1;
+    Object.assign(a,{weight,tier:alternative?'alternative':({3:'best',2:'good',1:'useful'})[weight],priorityRank:alternative?null:rank,weightSource:'Maxroll stat priority'+(alternative?' (alternative)':' #'+rank)});
   }
   target.affixes=ordered;
   return true;

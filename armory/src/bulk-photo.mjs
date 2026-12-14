@@ -29,3 +29,33 @@ export function isPhotoReadError(message){
 }
 
 export const LOST_PHOTO_MESSAGE='This phone let go of the photo, so it can’t be read again. Remove it and add the photo again, or enter the item by hand';
+
+/** Size of the small picture shown in list rows and result cards (they display it at about 58 x 72 px): the long side
+ *  is at most `max` px, never enlarged. The full crop (up to 1,600 px tall) is only for the Verify form and saving. */
+export function smallPictureSize(width,height,max=320){
+  const k=Math.min(1,max/Math.max(1,height,width));
+  return {width:Math.max(1,Math.round(width*k)),height:Math.max(1,Math.round(height*k))};
+}
+
+/** True while saving/syncing the whole armory must wait: a photo is being read, or a bulk scan dialog is open and
+ *  not yet saved. One sync of a 10 MB armory peaks at ~400 MB, which iPhone Safari does not survive next to a photo read. */
+export function heavyWorkBlocked({photoReads=0,bulk=null,modalOpen=false}={}){
+  return photoReads>0||Boolean(bulk&&(bulk.reading||(!bulk.saved&&modalOpen)));
+}
+
+/** 0.73.9: keep up to `limit()` jobs running at once. `pick()` returns the next job or null (it must mark the job taken),
+ *  `work(job)` is async. The limit is asked again before every start, so it can drop to 1 while a rate limit is waited out.
+ *  Resolves when nothing is left to pick and every running job has finished; a job that throws never stops the others. */
+export async function runPool({pick,work,limit=()=>1,keepGoing=()=>true}){
+  const active=new Set();
+  while(keepGoing()){
+    while(active.size<Math.max(1,limit())){
+      const job=pick();if(job==null)break;
+      const task=Promise.resolve().then(()=>work(job)).catch(()=>{}).finally(()=>active.delete(task));
+      active.add(task);
+    }
+    if(!active.size)break;
+    await Promise.race(active);
+  }
+  await Promise.allSettled([...active]);
+}

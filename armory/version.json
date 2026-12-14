@@ -1,85 +1,70 @@
 {
- "version": "0.58.0",
- "date": "2026-12-11",
- "summary": "Charm powers and rerolls: Craft Unique Charm, Reroll Charm Set, Charm affix rerolls",
+ "version": "0.78.1",
+ "date": "2026-12-14",
+ "summary": "Upgrade queue groups (Already own, Craft, Farm, Goals) fold open and shut",
  "entries": [
   {
-   "version": "0.58.0",
-   "date": "2026-12-11",
-   "summary": "Charm powers and rerolls: Craft Unique Charm, Reroll Charm Set, Charm affix rerolls",
+   "version": "0.78.1",
+   "date": "2026-12-14",
+   "summary": "Upgrade queue groups (Already own, Craft, Farm, Goals) fold open and shut",
    "details": [
-    "Nick (2026-12-11): the Talisman missed how Charm powers and rolls really work. A Unique Charm gets its power by converting an Ancestral Unique item in the Horadric Cube, not by swapping in a Codex aspect; Set Charms can be rerolled into another piece of the same set; and Charm affixes/values have their own cube rerolls.",
-    "Talisman tab, \"Horadric Cube for your Charms\": (1) Unique Charm the guide wants and you don't own: if you own the matching Ancestral Unique (item power 900) it says Craft Unique Charm will convert it (and that the item is used up); if yours isn't Ancestral or is under 900 it says so. (2) Reroll Charm Set: a spare second copy of a piece of the guide's set (never the worn one, Ancestral preferred since it stays Ancestral) can become another piece; shows which pieces you're missing and the chance per try (assumes every other piece is equally likely, the game doesn't publish odds). (3) Per Charm in your best combination: Affix Value Reroll with the odds when its rolls are low (same rule as gear), or Horadric Reroll when none of its affixes are ones the guide wants. Set bonuses, Unique powers and Seal affixes never change.",
-    "Farming guide: a Unique Charm target now also mentions Craft Unique Charm.",
-    "Recipes in season-rules.mjs (Season 16): Craft Unique Charm (1 Ancestral Unique + 3 Unique Charms + 1 Enhanced + 50 Raw Primordial Dust + 100 Infused Horadric Resin), Reroll Charm Set (1 Set Charm + 25 Raw + 50 Resin), Horadric Reroll (1 Pure + 100 Raw + 100 Resin); Affix Value Reroll now noted as working on Talisman items. Source: Maxroll's Horadric Cube page, checked 2026-12-11. Mobalytics' page was blocked (403) from here, so the 900 item power for Craft Unique Charm comes from Nick's note (Maxroll lists none), and the \"3 Unique Charms\" input is Maxroll's only; confirm in game.",
-    "Tests: tests/charm-cube.test.mjs. Not screenshotted (no browser in this session)."
+    "Nick (2026-12-14): the Already own, Craft and Farm groups in the left-hand Upgrade queue can be collapsed. Each group heading is now a button (▾ open, ▸ shut) with the count still shown; every group starts open. The choice is remembered on this device with the stash folds (queue:own|craft|farm|goal in sanctuaryArmory.stashCollapsed). Test in tests/stash-sort.test.mjs."
    ]
   },
   {
-   "version": "0.57.1",
-   "date": "2026-12-11",
-   "summary": "Bulk results: Back to items and Save sit side by side",
+   "version": "0.78.0",
+   "date": "2026-12-14",
+   "summary": "Tempers come after the top affixes, whichever ring asks for them",
    "details": [
-    "Nick (2026-12-11): the bottom buttons on the bulk results screen should be side by side, not stacked. The painted Save button doesn't wrap, so with a long label (\"Save · keep 0 · salvage 10\") it was pushed below Back to items. The bar is now one row on phone width: Back to items keeps its size and Save takes the rest at a slightly smaller size. Checked at 390 px wide with 4 and 10 items (no truncation)."
+    "Nick (2026-12-14): the guide's affix list is a priority order and the temper is just the 5th line, so it doesn't matter which ring asks for which temper; go for Restore Primary Resource only once all the top affixes are on the item. The Tempering step now waits until every top-ranked guide affix (#1-4) is on the item (a tempered affix counts, and an affix the Enchant step is about to add counts). While one is missing the temper is listed under \"Held back\" with what's missing, instead of as a step. Rings also go for the other ring's guide temper (pairTempers, set in effectiveBuild), so once the top affixes are there the plan offers whichever guide temper the ring doesn't have. The score and the best-possible score are unchanged (the held temper still counts toward the ceiling). On Nick's ring (Critical Strike Damage Multiplier temper, Physical Damage Multiplier missing) the plan no longer offers Restore Primary Resource. Tests in tests/ring-temper-target.test.mjs and tests/item-scan.test.mjs."
    ]
   },
   {
-   "version": "0.57.0",
-   "date": "2026-12-11",
-   "summary": "Bulk scan skips the Check step when every photo reads cleanly",
+   "version": "0.77.9",
+   "date": "2026-12-14",
+   "summary": "A ring keeps the target whose temper it already has",
    "details": [
-    "Nick (2026-12-11): when the AI read finds no issues or discrepancies, jump straight to See Results; and if checking one item while others are still reading slows them down, remove the per-item check button.",
-    "When the last photo finishes and every one read cleanly, the items are confirmed as read and the scan opens the results. Clean means the Verify form would have nothing to flag: read by Claude (not the on-device fallback), name, slot and rarity read, Unique/Mythic/Set matched to a game item, every affix name valid for the item type and not corrected or marked \"check\", numbers sensible. If any one photo fails or is flagged, the Check list shows as before (Back from results returns to it). Only fires from the check list, not while an item is open or photos are being added.",
-    "Per-item Check while others read: kept. Tested in the browser with a slow fake reader (3 s per photo, 4 photos): with an item's Verify form open the whole time, the reads finished at the same pace as without (5.4 / 8.5 / 11.6 / 14.6 s vs 5.6 / 8.7 / 11.8 / 14.9 s). Reading runs on its own loop and the open form only touches that one item. Not checked on a real iPhone.",
-    "Tests: tests/bulk-clean.test.mjs."
+    "Nick (2026-12-14): still told to temper for Lucky Hit: Restore Primary Resource after tempering Critical Strike Damage Multiplier. Found in his synced data (armory-data): ring 1's target wants the Critical Strike Damage Multiplier temper and the Envenomed aspect, ring 2's wants the Restore temper and the Crushing aspect. His ring has ring 1's temper but Crushing, so ring 2's target scored higher on aspect and the 0.77.7 pick (best score) chose it. A temper can't be undone, so the ring pair and ringTargetSlot (src/ring-pair.mjs) now count tempers the ring already has first, then the score. This ring is now judged against ring 1's target: the plan no longer offers a Tempering step and asks for the Envenomed aspect imprint instead. Test in tests/ring-temper-target.test.mjs."
    ]
   },
   {
-   "version": "0.56.2",
-   "date": "2026-12-11",
-   "summary": "Bulk scan camera: pinch zoom goes past 5x (up to 10x)",
+   "version": "0.77.8",
+   "date": "2026-12-14",
+   "summary": "Affix order follows the guide top to bottom",
    "details": [
-    "Nick (2026-12-11): allow pinch zoom beyond 5×. The 1× / 3× / 5× buttons stay, but a pinch is free up to 10× (or the camera's own limit where the phone zooms the camera itself) instead of settling on the nearest button. It is remembered like before. Past 5× on a phone that can't zoom the camera is a centre crop, so the photo is lower resolution."
+    "Nick (2026-12-14): the guide ranks each item's affixes from top to bottom; the app must follow that. Before, ranks were flattened into bands (#1-2 equal, #3-4 equal), a Maxroll arrow lifted a low rank (Boots: Movement Speed #5 counted as top), and a guide-page arrow set the Greater Affix target but no masterwork focus. Now affixWeight (src/item-grade.mjs) weights a ranked affix by its place (#1-2 best, #3-4 good, rest useful, and strictly less for each rank down) in the score, in which missing affix the plan adds first, and in whether the enchanted affix is swapped. The arrow no longer raises a rank (the Greater Affix part of the score still rewards it). Guide-page imports use the arrow affixes as the masterwork focus. Already imported builds pick this up because the rank, not the saved weight, is used. Tests in tests/guide-order.test.mjs."
    ]
   },
   {
-   "version": "0.56.1",
-   "date": "2026-12-11",
-   "summary": "Bulk scan camera: bigger preview, zoom buttons inside it and spread out, Cancel and Read Items share the bar evenly",
+   "version": "0.77.7",
+   "date": "2026-12-14",
+   "summary": "A ring that isn't worn is judged against the guide ring that fits it",
    "details": [
-    "Nick (2026-12-11): with the tips moved, make the camera bigger; Cancel and Read split the bottom bar evenly; spread 1×/3×/5× out or put them in the camera window, because 3× was very easy to hit when reaching for the shutter.",
-    "The preview now fills the space down to the shutter (it was capped at 46% of the screen height). The 1× / 3× / 5× buttons sit inside the preview along its bottom edge, spread apart, so they are no longer next to the shutter. Cancel and Read Items each take half the bottom bar.",
-    "Preview size shown was simulated with a tall preview in a fake-camera test; not checked on a real iPhone."
+    "Nick (2026-12-14): the plan told a ring already tempered with Critical Strike Damage to temper for \"15% Chance to Restore +12 Primary Resource\". A ring that isn't worn keeps the slot a scan gave it (Ring 1), so its item screen and crafting record were written against ring 1's guide ring (Vehement Brawler's, temper Restore) even though the ring was built for ring 2 (Archdruid's, temper Critical Strike Damage). ringTargetSlot (src/ring-pair.mjs) now picks whichever of the two ring targets fits an unworn ring best (a tie keeps the given slot); worn rings are unchanged, they were already paired by limitRings. Tests in tests/ring-temper-target.test.mjs."
    ]
   },
   {
-   "version": "0.56.0",
-   "date": "2026-12-11",
-   "summary": "Bulk scan camera: 1x/3x/5x zoom only, no Done button, Cancel and Read Items at the bottom, ✕ goes back, tips replace the Camera-app option",
+   "version": "0.77.6",
+   "date": "2026-12-14",
+   "summary": "Charm picks weight the build's skill lines (Werewolf, Shapeshifting) above resistances",
    "details": [
-    "Nick (2026-12-11): tidy the in-app camera: only 1×, 3× and 5× zoom; remove the Done button beside the shutter; only Cancel and Read Items at the bottom; the screen was too dense to see all of it; remove the Camera-app option and use the space for tips; the ✕ at the top right works as back.",
-    "The camera screen now shows only the preview, the three zoom buttons, the shutter with the photo count, and the Cancel / Read Items bar, so all of it fits on an iPhone without scrolling. The photo list, stash tab choice and explanation are on the capture screen, one step back.",
-    "Back: ✕, Esc and Cancel inside the camera close the camera and return to the capture screen with the photos already taken kept. On the capture screen they close the scan as before. Read Items reads from the camera screen directly.",
-    "Zoom: 1× / 3× / 5× buttons (real camera zoom where the phone offers it, a centre crop otherwise). Pinch still works and settles on the nearest step; an older saved 2× or 4× moves to the nearest one.",
-    "Tips (one photo per item, how the camera stays open, 3× / 5× for a TV across the room) replace the \"Use the phone's Camera app\" button. That button still appears where there is no live camera (the portable file), since it is the only way to take a photo there. Choose photos is unchanged."
+    "Nick (2026-12-14): the best-Charms picks ignored the \"+# to skills\" line the build is built around. Charm value only compared a Charm's affixes with the guide's Charm targets, and those often list no affixes (Mobalytics) or no skill line, so a Werewolf / Shapeshifting Skills Charm scored the same as a resist-only one. Now every wanted skill line on a Charm adds 6 points (more than a perfect resist-only Charm's 10 minus its base), where \"wanted\" means the build's affix targets, skill list or name use that skill group (Werewolf and Shapeshifting count together) or the line is All Skills. Set bonuses still rank first, named Charms second. talCharmValue returns skills / skillPts. Tests in tests/charm-plan.test.mjs."
    ]
   },
   {
-   "version": "0.55.1",
-   "date": "2026-12-10",
-   "summary": "Nick (2026-12-10): a new item with the same name and similar stats was reported \"already equipped on NerZhul. Skipped.\" when it wasn't equipped or in the stash. Cause: bulk scan reused the re-scan matcher (built to recognise a saved item after an enchant, temper or masterwork) to detect duplicates, so a different drop with the same name whose rolls were a little higher looked like a masterworked copy of the worn item. Now a bulk scan only treats it as already saved when the photo is identical or isSameItem holds: same name, slot, affixes, values, item power and Greater Affixes, nothing enchanted, tempered or raised. Re-scanning from an item (\"Re-scan after upgrading\") is unchanged.",
+   "version": "0.77.5",
+   "date": "2026-12-13",
+   "summary": "Seals with 5 Charm slots score clearly lower than 6-slot Seals",
    "details": [
-    "Tests: tests/item-match.test.mjs.",
-    "Bulk scan no longer calls a new drop 'already equipped' when it only looks like a saved item"
+    "Nick (2026-12-13): Seals with 5 Charm slots should be valued less than Seals with 6. The Charm slots part of a Seal's grade is now worth 30 points (was 20) and each missing slot below 6 costs 30% of it, so a 5-slot Seal sits about 9 grade points under an otherwise identical 6-slot one (4 slots about 18 under)."
    ]
   },
   {
-   "version": "0.55.0",
-   "date": "2026-12-10",
-   "summary": "Best roll per Codex aspect: scans say what salvaging would learn; salvaging records it",
+   "version": "0.77.4",
+   "date": "2026-12-13",
+   "summary": "Talisman groups lay out cards in the stash grid",
    "details": [
-    "Nick (2026-12-10): track the best stat found per aspect, since the same aspect rolls higher at Ancestral and Horadric quality; only salvaging an item with crossed swords teaches the game's Codex, so saving or equipping a new aspect or better roll does not. The Codex records (one per aspect; Nick: every character in the same realm shares one Codex, so all Seasonal characters share one and all Eternal characters share another) now keep the best *value* (bestValue, unit, range top, which item and quality it came from) as well as the % of range. Scans (single and bulk) show a Codex line by the aspect's proper name (from the game's aspect list, never the effect text): *new aspect*, *better roll*, *already known*, or *can't beat your Codex* when the item's quality tops out below your best. Claude reads the crossed-swords icon (codex_icon) and the game wins over the app's own record. Salvage (bulk) and Mark salvaged (single) record the roll when it teaches; Keep, Equip and Skip never do. Uniques and Mythics have no Codex aspect and are left out. The Codex panel shows the best value. No data is stored outside the app's normal state, which already syncs to the private data repo.",
-    "Tests: tests/aspect-ledger.test.mjs."
+    "Nick (2026-12-13): every item group inside Talisman was stacked in one column. Seals, Charms and the Charm set and Uniques groups now lay their cards out in the same multi-column grid as the rest of the stash. Collapse behaviour and equipped counts are unchanged."
    ]
   }
  ]

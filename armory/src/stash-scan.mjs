@@ -40,6 +40,9 @@ export function ownedCandidates(character,characters,items){
  *   One entry per item (its best slot). Sorted by points gained, biggest first.
  */
 export const UPGRADE_BY=['current','potential'];
+// 0.62.0: by potential, any whole point of higher potential counts (98 vs 96 used to be hidden as "about the same")
+export const POTENTIAL_UPGRADE_AT=1;
+export const upgradeMargin=(by,threshold=UPGRADE_AT)=>by==='potential'?Math.min(threshold,POTENTIAL_UPGRADE_AT):threshold;
 /**
  * by (0.50.0): 'current' (default) = an item is an upgrade when it scores more NOW than the equipped item scores now;
  * 'potential' = when its POTENTIAL (best reachable with crafting) beats the equipped item's potential.
@@ -47,6 +50,7 @@ export const UPGRADE_BY=['current','potential'];
  */
 export function stashScan({character,build,characters=[],items=[],threshold=UPGRADE_AT,ctx={},by='current'}={}){
   const byPotential=by==='potential';
+  threshold=upgradeMargin(by,threshold);
   const b=build&&build.slots?build:effectiveBuild(build);
   const out={upgrades:[],checked:0,scored:0,close:[]};
   if(!character||!b)return out;
@@ -103,7 +107,7 @@ export function bestUses({items=[],characters=[],resolveBuild,ctxFor}={}){
     const r=stashScan({character:c,build:b,characters,items,threshold:-Infinity,ctx:ctxFor?.(c)||{}});
     for(const u of r.upgrades){
       const have=uses.get(u.item.id);
-      if(!have||u.delta>have.delta)uses.set(u.item.id,{character:c,slot:u.slot,score:u.score,potential:u.potential,delta:u.delta,upgrade:u.delta>=UPGRADE_AT});
+      if(!have||u.delta>have.delta)uses.set(u.item.id,{character:c,slot:u.slot,score:u.score,potential:u.potential,delta:u.delta,potentialDelta:u.potentialDelta,currentPotential:u.currentPotential,upgrade:u.delta>=UPGRADE_AT});
     }
   }
   return uses;
