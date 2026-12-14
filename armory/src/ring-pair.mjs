@@ -3,11 +3,19 @@
 // in the best arrangement, so moving a ring from slot 1 to slot 2 never changes its score or the plan.
 // limitRings(build, character, items) returns the build with ring1/ring2 targets handed to the worn rings.
 // Pure functions (browser + Node). Top-level names start with ring/RING: the portable edition concatenates modules.
-import {gradeItem} from './item-grade.mjs';
+import {gradeItem,affixNameMatch} from './item-grade.mjs';
 
 export const RING_SLOTS=['ring1','ring2'];
 
-const ringScore=(item,target)=>{if(!item||!target)return 0;const g=gradeItem(item,target);return g?.score??0};
+// A temper can't be undone, so a ring already tempered with a ring's guide temper belongs to that target before the
+// score is looked at (0.77.9: Nick's ring had the Critical Strike Damage temper of ring 1's target, but ring 2's target
+// scored higher because ring 1's wants an imprinted aspect, so the plan pushed ring 2's Restore Primary Resource temper).
+const ringTemperNames=t=>t?.tempers?.length?t.tempers.map(x=>x.name):t?.temper?String(t.temper).split('/').map(x=>x.trim()).filter(Boolean):[];
+const ringTemperHits=(item,target)=>{
+  const have=(item?.affixes||[]).filter(a=>a.kind==='temper');
+  return have.length?ringTemperNames(target).filter(n=>have.some(a=>affixNameMatch(a.name,n))).length:0;
+};
+const ringScore=(item,target)=>{if(!item||!target)return 0;const g=gradeItem(item,target);return (g?.score??0)+1000*ringTemperHits(item,target)};
 
 /**
  * Hand the build's two ring targets to the worn rings so the pair scores best. Ties and empty slots keep the
