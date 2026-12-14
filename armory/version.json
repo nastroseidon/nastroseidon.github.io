@@ -1,8 +1,16 @@
 {
- "version": "0.77.5",
- "date": "2026-12-13",
- "summary": "Seals with 5 Charm slots score clearly lower than 6-slot Seals",
+ "version": "0.77.6",
+ "date": "2026-12-14",
+ "summary": "Charm picks weight the build's skill lines (Werewolf, Shapeshifting) above resistances",
  "entries": [
+  {
+   "version": "0.77.6",
+   "date": "2026-12-14",
+   "summary": "Charm picks weight the build's skill lines (Werewolf, Shapeshifting) above resistances",
+   "details": [
+    "Nick (2026-12-14): the best-Charms picks ignored the \"+# to skills\" line the build is built around. Charm value only compared a Charm's affixes with the guide's Charm targets, and those often list no affixes (Mobalytics) or no skill line, so a Werewolf / Shapeshifting Skills Charm scored the same as a resist-only one. Now every wanted skill line on a Charm adds 6 points (more than a perfect resist-only Charm's 10 minus its base), where \"wanted\" means the build's affix targets, skill list or name use that skill group (Werewolf and Shapeshifting count together) or the line is All Skills. Set bonuses still rank first, named Charms second. talCharmValue returns skills / skillPts. Tests in tests/charm-plan.test.mjs."
+   ]
+  },
   {
    "version": "0.77.5",
    "date": "2026-12-13",
@@ -57,14 +65,6 @@
    "summary": "Imprinting an Aspect works out the item's new name",
    "details": [
     "Nick (2026-12-13): recording an imprint now fills in the item's new name for you. In game the new Aspect's own name becomes a prefix (\"Juggernaut's Aspect\" gives \"Juggernaut's <base>\") or a suffix (\"Aspect of the Expectant\" gives \"<base> of the Expectant\"). The app takes the old Aspect's words off the item's old name to find the base, then adds the new Aspect's words. \"Item name in game now\" is prefilled with that and stays editable, so a different in-game name can still be typed. It is only worked out for a plain Legendary whose old name really carries the old Aspect's words, and where both Aspects appear once in the game data; otherwise the box keeps the current name as before. imprintedItemName in src/catalog-match.mjs; tests/imprint-name.test.mjs."
-   ]
-  },
-  {
-   "version": "0.75.1",
-   "date": "2026-12-13",
-   "summary": "Stash item types in Nick's order",
-   "details": [
-    "Nick (2026-12-13): stash type sections now run Helm, Chest, Offhand, Two-handed weapons, One-handed weapons, Gloves, Pants, Boots, Amulet, Rings, then Seals and Charms as before. Inside each type the Game order applies (rarity, item power, Greater Affixes, A-Z). A weapon whose hands can't be read counts as one-handed. Weapons split via handsOf; collapsed-section memory for the old single Weapons section resets."
    ]
   }
  ]
