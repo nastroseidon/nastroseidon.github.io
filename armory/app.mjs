@@ -830,7 +830,7 @@ function switcherHtml(c){
 function queueHtml(c,b,tasks,sel){
   const groups=[['own','Already own'],['craft','Craft'],['farm','Farm'],['goal','Goals']];
   const total=groups.reduce((n,[k])=>n+tasks[k].length,0);
-  const body=total?groups.map(([k,l])=>tasks[k].length?'<div class="qgroup q-'+k+'"><div class="qlabel"><span>'+l+'</span><b>'+tasks[k].length+'</b></div>'+tasks[k].map(t=>'<button type="button" class="qtask'+(t.key===sel?.key?' on':'')+'" data-action="arm-select" data-id="'+esc(t.key)+'" aria-pressed="'+(t.key===sel?.key)+'"><strong>'+esc(t.title)+'</strong><small>'+(t.delta!=null?'<span class="gain">+'+t.delta+(t.kind==='own'?' '+gainWord():' fit')+'</span> ':'')+esc(t.sub)+'</small></button>').join('')+'</div>':'').join('')
+  const body=total?groups.map(([k,l])=>tasks[k].length?'<div class="qgroup q-'+k+(stashCollapsed.includes('queue:'+k)?' shut':'')+'"><button type="button" class="qlabel" data-action="queue-toggle" data-id="queue:'+k+'" aria-expanded="'+!stashCollapsed.includes('queue:'+k)+'" aria-label="'+l+', '+tasks[k].length+' item'+(tasks[k].length===1?'':'s')+'. Tap to '+(stashCollapsed.includes('queue:'+k)?'show':'hide')+'"><span><i class="qchev" aria-hidden="true">'+(stashCollapsed.includes('queue:'+k)?'▸':'▾')+'</i> '+l+'</span><b>'+tasks[k].length+'</b></button>'+(stashCollapsed.includes('queue:'+k)?'':tasks[k].map(t=>'<button type="button" class="qtask'+(t.key===sel?.key?' on':'')+'" data-action="arm-select" data-id="'+esc(t.key)+'" aria-pressed="'+(t.key===sel?.key)+'"><strong>'+esc(t.title)+'</strong><small>'+(t.delta!=null?'<span class="gain">+'+t.delta+(t.kind==='own'?' '+gainWord():' fit')+'</span> ':'')+esc(t.sub)+'</small></button>').join(''))+'</div>':'').join('')
     :'<p class="muted small qempty">'+(Object.keys(b?.slots||{}).length?'Nothing queued: every target slot is on target.':'Import a build to see what to upgrade.')+'</p>';
   return '<section class="queue" aria-label="Upgrade queue"><h2 class="queuehead">Upgrade queue</h2>'+body+'</section>';
 }
@@ -3582,7 +3582,7 @@ document.addEventListener('click',async event=>{
     else if(action==='switch-build')switchBuildForm();
     else if(action==='scan-item')scanDialog();
     else if(action==='bulk-scan')bulkDialog();
-    else if(action==='stash-type-toggle')toggleStashType(id);
+    else if(action==='stash-type-toggle'||action==='queue-toggle')toggleStashType(id);
     else if(action==='stash-fold-all')foldAllStash(id,sharedStashItems(state.items,selectedStash()));
     else if(action==='stash-sort-dir'){setStashSort({key:stashSort.key,dir:stashSort.dir==='asc'?'desc':'asc'})}
     else if(action==='stash-tab'){
