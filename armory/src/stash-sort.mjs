@@ -164,7 +164,7 @@ export function groupByType(sorted){
 // can never hide items for good.
 const SS_TYPE_IDS=new Set([...TYPE_FAMILIES.map(f=>f[0]),SS_OTHER[0]]);
 // 0.70.1: the Charm sub-sections (Uniques, a set, a set piece) fold away too; their ids start with 'charm:'
-const ssFoldable=id=>typeof id==='string'&&(SS_TYPE_IDS.has(id)||(id.startsWith('charm:')&&id.length<=200));
+const ssFoldable=id=>typeof id==='string'&&(SS_TYPE_IDS.has(id)||(id.startsWith('charm:')&&id.length<=200)||/^queue:(own|craft|farm|goal)$/.test(id));
 export function normalizeCollapsedTypes(raw){
   return [...new Set((Array.isArray(raw)?raw:[]).filter(ssFoldable))];
 }
@@ -173,6 +173,8 @@ export function toggleCollapsedType(list,id){
   if(!ssFoldable(id))return cur;
   return cur.includes(id)?cur.filter(x=>x!==id):[...cur,id];
 }
+
+// 0.78.1: the Upgrade queue groups on the left rail fold too ('queue:own', 'queue:craft', 'queue:farm', 'queue:goal').
 
 // 0.69.0 (Nick, 2026-12-12): inside the Charms section the stash is split into Uniques, then one section per Charm
 // set (A-Z), and inside each set one section per set piece (Berú, Fer, Linta, Mlor, Phoba; A-Z). Items keep the order
