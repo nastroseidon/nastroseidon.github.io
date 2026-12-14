@@ -452,6 +452,44 @@ export function talTierRelevance(set,tier,{wanted,words}){
   if(TAL_GENERIC_STAT.test(text))return 0.5;
   return 0.25;
 }
+// 0.78.0 (Nick, 2026-12-14): "+# to Werewolf / Shapeshifting Skills" on a Charm outranks resistances when the build wants it.
+// The guide's Charm targets often carry no affixes at all (Mobalytics) or a plain presence check, so a Charm with the skill
+// bonus the build is built around scored the same as one with a resistance. A skill line the build wants is worth more
+// than the best resist-only Charm (10), per line.
+export const TAL_SKILL_BONUS=6;
+const SKILL_LINE=/\bskills?\b|^ranks? (of|to)\b/i;
+const SKILL_NOT=/damage|cost|cooldown|resource|duration|crit|lucky|chance|speed|rating/i;
+// Druid's werewolf and werebear skills are all Shapeshifting skills, so a build for one wants the other's category line too
+const SKILL_FAMILY=[['werewolf','werebear','shapeshifting','shapeshift']];
+export const talIsSkillLine=name=>{const n=String(name||'');return SKILL_LINE.test(n)&&!SKILL_NOT.test(n)};
+const skillWords=name=>String(name||'').toLowerCase().replace(/\b(ranks?|of|to|all|skills?|the|\+|#)\b/g,' ').split(/[^a-z]+/).filter(w=>w.length>2);
+const WANTED_CACHE=new WeakMap();
+/** Words naming the skill groups the build wants (from its affix targets, skill list and name). */
+function talWantedSkillWords(build){
+  if(!build||typeof build!=='object')return new Set();
+  const hit=WANTED_CACHE.get(build);if(hit)return hit;
+  const w=new Set();
+  const addFamily=x=>{w.add(x);for(const f of SKILL_FAMILY)if(f.includes(x))for(const y of f)w.add(y)};
+  const targets=[...Object.values(build.slots||{}),...(build.lockedSlots||[]).map(l=>l?.target)];
+  for(const t of targets){if(!t||typeof t!=='object')continue;for(const a of t.affixes||[])if(talIsSkillLine(a.name))for(const x of skillWords(a.name))addFamily(x)}
+  for(const x of skillWords([build.name,build.title,build.variantName].filter(Boolean).join(' ')))addFamily(x);
+  for(const sk of build.skills?.list||build.skills?.items||build.skills?.entries||[])for(const x of skillWords(sk?.name||sk))addFamily(x);
+  WANTED_CACHE.set(build,w);
+  return w;
+}
+/** Skill lines on a Charm that the build is built around (+# to Werewolf Skills, All Skills, ...). */
+export function talWantedSkillLines(item,build){
+  const wanted=talWantedSkillWords(build);
+  const out=[];
+  for(const a of item?.affixes||[]){
+    if(a.kind==='temper'||!talIsSkillLine(a.name))continue;
+    const words=skillWords(a.name);
+    // "All Skills" helps every build; a named group counts when the build uses it
+    if(!words.length||words.some(x=>wanted.has(x)))out.push(a);
+  }
+  return out;
+}
+
 /** One Charm on its own: affixes against the build's Charm targets (0-10), +3 when the guide names this Charm. */
 export function talCharmValue(item,build){
   const targets=talCharmTargets(build);
@@ -463,7 +501,9 @@ export function talCharmValue(item,build){
   }
   // Every Charm adds some stats, so even one the guide's affixes don't match is worth 1 (better than an empty slot)
   const affix=best==null?3:1+best*0.09;
-  return {value:talRound(affix+(named?3:0)),affix:talRound(affix),named,score:best};
+  const skills=talWantedSkillLines(item,build);
+  const skillPts=skills.length*TAL_SKILL_BONUS;
+  return {value:talRound(affix+skillPts+(named?3:0)),affix:talRound(affix),named,score:best,skills:skills.map(a=>a.name),skillPts};
 }
 
 /** What a set of chosen Charms is worth: per-Charm values, active set tiers, Horadric set aspects switched on. */

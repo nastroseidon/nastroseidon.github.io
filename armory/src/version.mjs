@@ -1,3 +1,3 @@
 // Single source of the app version. Bump with: python3 scripts/bump_version.py <version> "<summary>"
-export const APP_VERSION='0.77.5';
-export const APP_RELEASE_DATE='2026-12-13';
+export const APP_VERSION='0.77.6';
+export const APP_RELEASE_DATE='2026-12-14';
