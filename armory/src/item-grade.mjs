@@ -41,6 +41,17 @@ export function affixNameMatch(a,b){
   const short=x.length<y.length?x:y,long=x.length<y.length?y:x;
   return short.split(' ').length>=2&&long.includes(short);
 }
+/**
+ * How much one guide affix counts (0.77.8, Nick 2026-12-14: "the guide ranks affixes top to bottom, the app must follow
+ * that"). A ranked affix (the guide's 1., 2., 3. ...) is weighted by its place: #1-2 best, #3-4 good, the rest useful,
+ * and a small bonus inside each band so #1 always outweighs #2, #2 outweighs #3 and so on. The arrow (Greater Affix /
+ * masterwork) no longer lifts a low rank. Unranked targets keep their colour-band weight.
+ */
+export function affixWeight(t){
+  const r=Number(t?.priorityRank);
+  if(t&&t.primary!==false&&t.alternative!==true&&Number.isFinite(r)&&r>=1&&r<99)return (r<=2?3:r<=4?2:1)+(10-Math.min(r,10))/40;
+  return Number(t?.weight)||1;
+}
 const ASSUMED_NEW_ROLL=0.75; // quality assumed for an affix added by crafting (average roll)
 const parseNumber=v=>{if(v==null||v==='')return null;const m=String(v).replace(/,/g,'').match(/-?\d+(?:\.\d+)?/);return m?Number(m[0]):null};
 
@@ -120,7 +131,7 @@ export function gradeItem(item,target){
   const used=new Set(),rows=[];
   let earned=0,total=0;
   for(const t of primaryTargets(target)){
-    const w=Number(t.weight)||1;total+=w;
+    const w=affixWeight(t);total+=w;
     const found=itemAffixes.find((a,i)=>!used.has(i)&&affixNameMatch(a.name,t.name)&&(used.add(i),true));
     if(found){const q=affixQuality(found,t);earned+=w*q.q;rows.push({target:t,item:found,status:'present',quality:q})}
     else rows.push({target:t,item:null,status:'missing'});
@@ -128,7 +139,7 @@ export function gradeItem(item,target){
   // An alternative the guide lists can stand in for a missing primary at half credit
   for(const t of alternativeTargets(target)){
     const i=itemAffixes.findIndex((a,ix)=>!used.has(ix)&&affixNameMatch(a.name,t.name));
-    if(i>=0){used.add(i);const missing=rows.find(r=>r.status==='missing'&&!r.substitute);if(missing){earned+=0.5*(Number(missing.target.weight)||1)*affixQuality(itemAffixes[i],t).q;missing.substitute=itemAffixes[i]}rows.push({target:t,item:itemAffixes[i],status:'alternative',quality:affixQuality(itemAffixes[i],t)})}
+    if(i>=0){used.add(i);const missing=rows.find(r=>r.status==='missing'&&!r.substitute);if(missing){earned+=0.5*affixWeight(missing.target)*affixQuality(itemAffixes[i],t).q;missing.substitute=itemAffixes[i]}rows.push({target:t,item:itemAffixes[i],status:'alternative',quality:affixQuality(itemAffixes[i],t)})}
   }
   const extras=itemAffixes.filter((a,i)=>!used.has(i));
   for(const a of extras)rows.push({target:null,item:a,status:'not in guide'});
@@ -276,7 +287,7 @@ export function improvementPlan(item,target,grade,ctx={}){
   const ip=parseNumber(item.itemPower),tip=parseNumber(target.itemPower);
   const lowPower=ip&&tip&&ip<tip-10?'The guide’s value is for item power '+tip+'; at '+ip+' the top roll is lower.':null;
   // 1. Occultist: enchant one affix (an item keeps one enchanted affix; only that one can be changed again)
-  const missing=grade.affixRows.filter(r=>r.status==='missing'&&!r.substitute).sort((a,b)=>(Number(b.target.weight)||1)-(Number(a.target.weight)||1));
+  const missing=grade.affixRows.filter(r=>r.status==='missing'&&!r.substitute).sort((a,b)=>affixWeight(b.target)-affixWeight(a.target));
   const enchanted=(item.affixes||[]).find(a=>a.enchanted);
   const enchantedRow=enchanted?grade.affixRows.find(r=>r.item===enchanted&&(r.status==='present'||r.status==='alternative')):null;
   let enchantedNow=enchanted||null;
@@ -298,8 +309,8 @@ export function improvementPlan(item,target,grade,ctx={}){
   if(!mythic&&missing.length){
     // The enchanted affix is the only one that can change. When it's already a target affix, swap it only for a
     // more important one; otherwise keep it and the missing ones are out of reach.
-    const enchantedWeight=enchantedRow?Number(enchantedRow.target?.weight)||1:0;
-    const swapEnchanted=enchanted&&(!enchantedRow||(Number(missing[0].target.weight)||1)>enchantedWeight);
+    const enchantedWeight=enchantedRow?affixWeight(enchantedRow.target):0;
+    const swapEnchanted=enchanted&&(!enchantedRow||affixWeight(missing[0].target)>enchantedWeight);
     const replace=enchanted?(swapEnchanted?enchanted:null):grade.extras.filter(a=>a.kind!=='temper'&&a.kind!=='implicit').sort((a,b)=>(a.greaterAffix?1:0)-(b.greaterAffix?1:0))[0]||null;
     if(replace){
       const want=missing[0].target,goal=want.idealValue!=null?'+'+fmtNum(want.idealValue)+' '+want.name:want.name+' (a high roll)';

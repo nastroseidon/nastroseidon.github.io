@@ -23,7 +23,7 @@ import {findUpgradeMatches,isSameItem,upgradeConfidence,describeItemChanges,appl
 import {assignEquipSlots,isEquippedOn,wornItems,sameTypeItems,equipTargets} from './src/equip-plan.mjs';
 import {uniqueCharmRoutes,setCharmRerolls} from './src/charm-cube.mjs';
 import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,nextSealHint,SEAL_CHOICES,setAspectStatus,TAL_HORADRIC_RULES,talSetHoradricRule,talGetHoradricRule,talIdentityText,talLabel,talAssignCopyNumbers,talSameName,talIsTalismanSlot,talCharmPlan,talScanAdvice,talPlanSlots,talSameNameWorn,talCharmValue,talSetOf} from './src/talisman.mjs';
-import {limitRings} from './src/ring-pair.mjs';
+import {limitRings,ringTargetSlot} from './src/ring-pair.mjs';
 import {limitSetCount,setCountSuggestions,setCountOf} from './src/set-count.mjs';
 import {handsOf,weaponHands,limitHands,handsSummary,HAND_CHOICES,HAND_SLOT_ART} from './src/weapon-hands.mjs';
 import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
@@ -240,6 +240,8 @@ function selectedStash(){
   return key==='eternal'?{realm:'eternal',season:null}:{realm:'seasonal',season:key.slice(9)};
 }
 function targetSlot(b,slot){return b?.slots?.[slot]?slot:slot?.startsWith('charm')?'charms':slot}
+// A ring that isn't worn is judged against the build's ring target that fits it best (src/ring-pair.mjs), not blindly ring 1
+function itemTargetSlot(b,c,item,slot){const k=targetSlot(b,slot);return item&&!Object.values(c?.equipment||{}).includes(item.id)?ringTargetSlot(b?.slots,item,k):k}
 function itemFor(c,slot){return state.items.find(i=>i.id===c?.equipment?.[slot])||null}
 function activeTargets(b){return Object.entries(b?.slots||{}).filter(([slot])=>slot!=='charms')}
 function completion(c){const b=build(c),q=priorityQueue(b,c.equipment,state.items);return q.length?Math.round(100*q.filter(x=>x.status==='ready').length/q.length):0}
@@ -1526,7 +1528,7 @@ function craftAffixRows(item,{only=null,note=''}={}){
 /** The dialog for one ticked plan step: what it became, the roll and its range. */
 function craftRecordDialog(itemId,index){
   const item=state.items.find(i=>i.id===itemId);if(!item)return;
-  const c=char(),b=build(c),target=b?.slots?.[targetSlot(b,item.slot)];
+  const c=char(),b=build(c),target=b?.slots?.[itemTargetSlot(b,c,item,item.slot)];
   const fit=target?gradeItem(item,target):null,plan=fit?.score!=null?improvementPlan(item,target,fit,planCtx(c)):null;
   const st=plan?.steps?.[Number(index)];if(!st){toast('That step is no longer in the plan.');itemDetail(itemId);return}
   const names=craftAffixChoices(item,target);
@@ -1611,7 +1613,7 @@ function itemDetail(id,slot){
   if(!itemCatalog)loadCatalog().then(()=>{if(itemCatalog&&$('modal').open&&$('modal').dataset.detail===(id||'')+'|'+(slot||''))itemDetail(id,slot)});
   const c=char(),b=build(c),item=state.items.find(i=>i.id===id)||itemFor(c,slot);
   slot=slot||item?.slot;
-  const target=b?.slots?.[targetSlot(b,slot)];
+  const target=b?.slots?.[itemTargetSlot(b,c,item,slot)];
   const img=item?.images?.find(x=>x.startsWith?.('data:'));
   const sourceImg=item?.source||item?.images?.find(x=>typeof x==='string'&&!x.startsWith('img:'));
   const fit=item&&target?gradeItem(item,target):null;

@@ -447,9 +447,8 @@ export function applyPlannerAffixWeights(target){
     const alternative=a.alternative===true||a.sourceAffix?.hidden===true||a.primary===false;
     if(!alternative)rank++;
     if(a.weight!=null)continue;
-    const marked=a.greaterAffix===true||a.masterworkTarget===true||Number(a.plannerUpgrade)>0;
-    const weight=alternative?1:marked||rank<=2?3:rank<=4?2:1;
-    Object.assign(a,{weight,tier:alternative?'alternative':({3:'best',2:'good',1:'useful'})[weight],priorityRank:alternative?null:rank,weightSource:'Maxroll stat priority'+(alternative?' (alternative)':' #'+rank)+(marked&&rank>2?'; Greater Affix / masterwork target':'')});
+    const weight=alternative?1:rank<=2?3:rank<=4?2:1;
+    Object.assign(a,{weight,tier:alternative?'alternative':({3:'best',2:'good',1:'useful'})[weight],priorityRank:alternative?null:rank,weightSource:'Maxroll stat priority'+(alternative?' (alternative)':' #'+rank)});
   }
   target.affixes=ordered;
   return true;

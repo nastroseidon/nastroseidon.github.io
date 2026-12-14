@@ -1,8 +1,24 @@
 {
- "version": "0.77.6",
+ "version": "0.77.8",
  "date": "2026-12-14",
- "summary": "Charm picks weight the build's skill lines (Werewolf, Shapeshifting) above resistances",
+ "summary": "Affix order follows the guide top to bottom",
  "entries": [
+  {
+   "version": "0.77.8",
+   "date": "2026-12-14",
+   "summary": "Affix order follows the guide top to bottom",
+   "details": [
+    "Nick (2026-12-14): the guide ranks each item's affixes from top to bottom; the app must follow that. Before, ranks were flattened into bands (#1-2 equal, #3-4 equal), a Maxroll arrow lifted a low rank (Boots: Movement Speed #5 counted as top), and a guide-page arrow set the Greater Affix target but no masterwork focus. Now affixWeight (src/item-grade.mjs) weights a ranked affix by its place (#1-2 best, #3-4 good, rest useful, and strictly less for each rank down) in the score, in which missing affix the plan adds first, and in whether the enchanted affix is swapped. The arrow no longer raises a rank (the Greater Affix part of the score still rewards it). Guide-page imports use the arrow affixes as the masterwork focus. Already imported builds pick this up because the rank, not the saved weight, is used. Tests in tests/guide-order.test.mjs."
+   ]
+  },
+  {
+   "version": "0.77.7",
+   "date": "2026-12-14",
+   "summary": "A ring that isn't worn is judged against the guide ring that fits it",
+   "details": [
+    "Nick (2026-12-14): the plan told a ring already tempered with Critical Strike Damage to temper for \"15% Chance to Restore +12 Primary Resource\". A ring that isn't worn keeps the slot a scan gave it (Ring 1), so its item screen and crafting record were written against ring 1's guide ring (Vehement Brawler's, temper Restore) even though the ring was built for ring 2 (Archdruid's, temper Critical Strike Damage). ringTargetSlot (src/ring-pair.mjs) now picks whichever of the two ring targets fits an unworn ring best (a tie keeps the given slot); worn rings are unchanged, they were already paired by limitRings. Tests in tests/ring-temper-target.test.mjs."
+   ]
+  },
   {
    "version": "0.77.6",
    "date": "2026-12-14",
@@ -49,22 +65,6 @@
    "summary": "Stash equipped rows only for worn gear",
    "details": [
     "Nick (2026-12-13): the stash Charms section showed \"+10 EQUIPPED\" when a character has only 6 Charm slots. The 0.74.0 equipped rows listed every saved item flagged location 'equipped' for the character, and replaced Charms keep that stale flag. They now come only from what the character's equipment slots point at (wornItems in src/equip-plan.mjs), so the count can never pass the slots worn. Test in tests/equip-plan.test.mjs."
-   ]
-  },
-  {
-   "version": "0.77.0",
-   "date": "2026-12-13",
-   "summary": "A kept scan names the stash item it makes scrap",
-   "details": [
-    "Nick (2026-12-13): when a scanned item is kept or equipped and that makes a stash item redundant, the scan card now says which one. A short line under the card reads \"Replaces: <name> in stash (will scrap)\" (two names, then \"+N more\"). It only appears for items kept, not Salvage or Skip, and only for stash items that were not already scrap without it. replaces from triageItems in src/stash-triage.mjs; replacesHtml in app.mjs; test in tests/scan-stash-agree.test.mjs."
-   ]
-  },
-  {
-   "version": "0.76.0",
-   "date": "2026-12-13",
-   "summary": "Imprinting an Aspect works out the item's new name",
-   "details": [
-    "Nick (2026-12-13): recording an imprint now fills in the item's new name for you. In game the new Aspect's own name becomes a prefix (\"Juggernaut's Aspect\" gives \"Juggernaut's <base>\") or a suffix (\"Aspect of the Expectant\" gives \"<base> of the Expectant\"). The app takes the old Aspect's words off the item's old name to find the base, then adds the new Aspect's words. \"Item name in game now\" is prefilled with that and stays editable, so a different in-game name can still be typed. It is only worked out for a plain Legendary whose old name really carries the old Aspect's words, and where both Aspects appear once in the game data; otherwise the box keeps the current name as before. imprintedItemName in src/catalog-match.mjs; tests/imprint-name.test.mjs."
    ]
   }
  ]
