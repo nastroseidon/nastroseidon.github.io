@@ -88,7 +88,7 @@ function applyPriority(target,row,source){
     });
   }
   target.affixes=affixes;
-  if(ga.length){target.greaterAffixTargets=ga;target.greaterAffixPriority=[...ga]}
+  if(ga.length){target.greaterAffixTargets=ga;target.greaterAffixPriority=[...ga];if(!target.masterworkPriority?.length)target.masterworkPriority=[...ga]}   // the guide's arrow marks the Greater Affix / masterwork focus
   if(row.tempers.length){target.tempers=row.tempers.map(t=>({name:t.name,category:t.category}));target.temper=row.tempers.map(t=>t.name).join(' / ')}
 }
 

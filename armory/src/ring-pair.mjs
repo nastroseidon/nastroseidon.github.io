@@ -23,3 +23,15 @@ export function limitRings(build,character,items=[]){
   if(swap<=keep+1e-9)return build;
   return {...build,slots:{...slots,ring1:{...t2,fromSlot:'ring2'},ring2:{...t1,fromSlot:'ring1'}}};
 }
+
+/**
+ * Which ring target an item is judged against (0.77.7). A ring that isn't worn keeps the slot a scan gave it (ring1),
+ * so its plan was written against ring 1's guide ring even when it is built for ring 2: a ring already tempered
+ * with the Archdruid's Critical Strike Damage was told to temper for Restore Primary Resource (Vehement Brawler's).
+ * Pick whichever of the build's two ring targets fits it best; a tie keeps the given slot.
+ */
+export function ringTargetSlot(slots,item,slot){
+  if(!/^ring[12]$/.test(slot||'')||!slots?.ring1||!slots?.ring2||!item)return slot;
+  const other=slot==='ring1'?'ring2':'ring1';
+  return ringScore(item,slots[other])>ringScore(item,slots[slot])+1e-9?other:slot;
+}
