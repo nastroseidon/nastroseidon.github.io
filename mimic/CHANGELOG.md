@@ -2,6 +2,11 @@
 
 Newest first. Add an entry with every change to `index.html` or to the vault conventions it depends on.
 
+## v1.6.1, 2026-12-15
+- The vault folder is now named `Doppelganger` (it was `SecondBrain`). Start-up text says Doppelganger.
+- Fix: if the saved vault folder can no longer be opened (renamed or moved), the app now shows the "Choose vault folder" screen instead of a blank page.
+- `sw.js` cache `mimic-v5`. `AGENTS.md` updated to use the new vault name.
+
 ## v1.6, 2026-12-15
 - Release that includes the music player add-on (`mimic-player.js` v1.0, YouTube embed, loaded after the main script). Deployed to GitHub Pages and verified live.
 - `sw.js` cache `mimic-v4`.
@@ -29,4 +34,6 @@ Newest first. Add an entry with every change to `index.html` or to the vault con
 - Baseline version before maintenance docs were added.
 
 ## Vault changes that affect the app
+- 2026-12-15: vault folder renamed from `SecondBrain` to `Doppelganger`. The saved folder link breaks; choose the folder again once. No folder constants changed.
 - 2026-12-15: `60 Machine` renamed `80 Machine`; added `AGENTS.md` for `00 Inbox`, `60 Knowledge`, `70 Attachments`; added `Style Guides` folder.
+- 2026-12-15: added `80 Machine/AI` (AI project workspaces). The app ignores `80 Machine`.

@@ -1,5 +1,5 @@
 // The Mimic service worker: network-first (so updates arrive on their own), cache fallback (so it opens offline).
-const V = 'mimic-v4';
+const V = 'mimic-v5';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon-512.png', 'mimic-hero.png', 'mimic-side.png', 'mimic-player.js'];
 
 self.addEventListener('install', e => {

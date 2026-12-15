@@ -1,9 +1,9 @@
-# AGENTS.md: The Mimic (web app for the SecondBrain vault)
+# AGENTS.md: The Mimic (web app for the Doppelganger vault)
 
 Read this file first. Then read `CHANGELOG.md`. Keep both current (see "Maintenance rules").
 
 ## What this is
-"The Mimic" is a single-file web app (`index.html`) that sits on top of Nick's Obsidian vault (`SecondBrain`, PARA layout). It reads and writes the same markdown files Obsidian does, directly in the browser. It is a command center: home feed, tasks, projects, daily notes, library, quick capture, upload and ingestion of documents, and small local "workflows."
+"The Mimic" is a single-file web app (`index.html`) that sits on top of Nick's Obsidian vault (called `Doppelganger`, PARA layout). It reads and writes the same markdown files Obsidian does, directly in the browser. It is a command center: home feed, tasks, projects, daily notes, library, quick capture, upload and ingestion of documents, and small local "workflows."
 
 This repo is public (GitHub Pages). Keep it generic: no vault content, names, or personal or workplace details in any file here, including docs and examples. Nothing in the app makes network calls with vault content.
 
@@ -11,7 +11,7 @@ This repo is public (GitHub Pages). Keep it generic: no vault content, names, or
 | Repo | What it holds | Where an LLM sees it |
 |---|---|---|
 | `nastroseidon/nastroseidon.github.io`, folder `mimic/` | This app (`index.html` and friends). Served at `https://nastroseidon.github.io/mimic/`. Other folders in the repo are unrelated; do not touch them. | The session working on the app |
-| `nastroseidon/doppelganger` | The Obsidian vault (`SecondBrain`): the data the app reads and writes. Has its own root `AGENTS.md` that defines folders, note types and rules. | The session working on the vault |
+| `nastroseidon/doppelganger` | The Obsidian vault (`Doppelganger`): the data the app reads and writes. Has its own root `AGENTS.md` that defines folders, note types and rules. | The session working on the vault |
 
 The app never lives in the vault repo and the vault never lives here. They are linked only by the contract below, which both repos document. If you change the contract from either side, update the `AGENTS.md` in **both** repos (or tell Nick which one still needs the update).
 
@@ -27,7 +27,7 @@ The app never lives in the vault repo and the vault never lives here. They are l
 | `AGENTS.md`, `CHANGELOG.md`, `CLAUDE.md` | LLM instructions and history. |
 
 ## How it works
-- **No server.** The user picks the vault folder once (File System Access API, Edge or Chrome only). The handle is stored in IndexedDB. Everything runs locally.
+- **No server.** The user picks the vault folder once (File System Access API, Edge or Chrome only). The handle is stored in IndexedDB. Everything runs locally. If the vault folder is renamed or moved, the saved handle breaks and the user must choose the folder again (the boot code shows the "Choose vault folder" screen in that case).
 - **State** is one object `S`. `render()` rebuilds the whole UI from `S`; view functions are `vHome`, `vTasks`, `vLibrary`, etc., registered in `VIEWS`.
 - **Vault I/O:** `loadVault()` walks the folder tree (skipping dot-folders), parses every `.md` with `parseNote()` (simple `key: value` frontmatter regex; list values are ignored), and also collects non-markdown source files (`pdf, docx, xlsx, pptx, csv, txt`) into `S.srcs`. Writes go through file handles (`putFile`, `writeLines`).
 - **Clicks and forms** are handled by delegated listeners at the bottom of the script. Anything with `data-act` is routed in the `switch`. Forms that need native submit handling must also be listed in the skip list in the click handler.
@@ -35,7 +35,7 @@ The app never lives in the vault repo and the vault never lives here. They are l
 
 ## Contract with the vault (do not break these)
 The app finds things by name and heading, so changing the vault changes the app.
-- **Folders** (constants at the top of the script): `00 Inbox`, `10 Projects`, `20 Areas`, `30 Resources`, `50 Daily`, `70 Attachments`, `80 Machine`. Also `40 Archive`, `60 Knowledge`, `Templates` by name. If a folder is renamed, change the constants and this file.
+- **Folders** (constants at the top of the script): `00 Inbox`, `10 Projects`, `20 Areas`, `30 Resources`, `50 Daily`, `70 Attachments`, `80 Machine`. Also `40 Archive`, `60 Knowledge`, `Templates` by name. If a folder is renamed, change the constants and this file. The name of the vault's top folder (`Doppelganger`) does not matter to the app.
 - **Daily notes** are `50 Daily/YYYY-MM-DD.md`, `type: daily`. Sections are found by heading text: Top 3 priorities, Schedule / meetings, Open tasks across my projects, Carried over from yesterday, Notes & captures, Tasks that came up, End of day. `ensureDaily()` must stay identical to `Templates/Daily Note.md` in the vault.
 - **Query blocks:** notes may contain an Obsidian ```query block. The app renders only `path:"Folder"` (open tasks under that folder). Other operators are ignored.
 - **Projects:** `type: project`, `status`, `area`, `target`; tasks are `- [ ]` lines; empty checkboxes are ignored.
