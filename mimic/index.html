@@ -165,8 +165,9 @@ const LS={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{re
 const S={root:null,notes:new Map(),dirs:[],srcs:[],upl:null,view:'home',open:null,edit:false,q:'',tf:'all',modal:null,feed:0,runTab:'all',libTab:'captures',sel:null,later:LS.get('sbq-later',[]),dismiss:LS.get('sbq-dismiss',[]),
   runs:LS.get('sbq-runs',[]),pins:LS.get('sbq-pins',[]),hidden:LS.get('sbq-hidden',[]),
   auto:LS.get('sbq-auto',[{id:'a1',key:'plan',time:'08:15',days:'weekdays',on:true,last:''}])};
-const DAILY='50 Daily',PROJ='10 Projects',AREA='20 Areas',RES='30 Resources';
+const INBOX='00 Inbox',PROJ='10 Projects',AREA='20 Areas',RES='30 Resources',DAILY='50 Daily',ATT='70 Attachments',MACH='80 Machine';
 const SRC_EXT=/\.(pdf|docx|xlsx|pptx|csv|txt)$/i,UP_EXT=/\.(pdf|docx|xlsx|pptx|csv|txt|md)$/i;
+const isMeta=n=>n.fm.type==='agents'||/^About /.test(n.name);
 
 /* ===== folder handle persistence ===== */
 const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('sb-hub',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
@@ -192,6 +193,9 @@ async function loadVault(){const list=[],dirs=[],srcs=[];await walk(S.root,'',li
   S.dirs=dirs.sort();S.srcs=await Promise.all(srcs.map(async({path,handle})=>{const f=await handle.getFile();return{path,name:path.split('/').pop(),size:f.size,mtime:f.lastModified}}))}
 async function reloadNote(path){const n=S.notes.get(path);const f=await n.handle.getFile();S.notes.set(path,parseNote(path,n.handle,await f.text(),f.lastModified));return S.notes.get(path)}
 async function writeLines(n,lines){const w=await n.handle.createWritable();await w.write(lines.join(n.eol));await w.close();await reloadNote(n.path)}
+async function dirHandle(path){let h=S.root;for(const seg of path.split('/').filter(Boolean))h=await h.getDirectoryHandle(seg,{create:true});return h}
+async function fileExists(dir,name){try{await dir.getFileHandle(name);return true}catch{return false}}
+async function putFile(dir,name,data){const fh=await dir.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(data);await w.close();return fh}
 
 /* ===== dates / daily ===== */
 const pad=n=>String(n).padStart(2,'0');
@@ -205,10 +209,10 @@ async function ensureDaily(){
   const prev=all().filter(n=>n.folder===DAILY&&n.fm.type==='daily'&&n.name<todayStr()).sort((a,b)=>b.name.localeCompare(a.name))[0];
   const carry=prev?[...new Set(prev.tasks.filter(t=>!t.done&&/top 3|came up|carried/i.test(t.sec)).map(t=>t.text))]:[];
   const carried=carry.length?carry.map(x=>`- [ ] ${x}`).join('\n'):'- [ ] ';
-  const text=`---\ntype: daily\ndate: ${todayStr()}\n---\n# ${longDate(new Date())}\n\n## Top 3 priorities\n- [ ] \n- [ ] \n- [ ] \n\n## Schedule / meetings\n- \n\n## Open tasks across my projects\n\`\`\`query\npath:"10 Projects" line:("- [ ]")\n\`\`\`\n\n## Carried over from yesterday\n${carried}\n\n## Notes & captures\n- \n\n## Tasks that came up\n- [ ] \n\n## End of day\n- What got done:\n- What carries over:\n- One thing I learned:\n`;
+  /* same layout as Templates/Daily Note.md so Obsidian and the app produce identical notes */
+  const text=`---\ntype: daily\ndate: ${todayStr()}\n---\n# ${longDate(new Date())}\n\n## Top 3 priorities\n- [ ] \n- [ ] \n- [ ] \n\n## Schedule / meetings\n- \n\n## Open tasks across my projects\n\`\`\`query\npath:"10 Projects" /- \\[ \\] \\S/\n\`\`\`\n\n## Carried over from yesterday\n${carried}\n\n## Notes & captures\n- \n\n## Tasks that came up\n- [ ] \n\n## End of day\n- What got done:\n- What carries over:\n- One thing I learned:\n`;
   const dir=await S.root.getDirectoryHandle(DAILY,{create:true});
-  const fh=await dir.getFileHandle(`${todayStr()}.md`,{create:true});
-  const w=await fh.createWritable();await w.write(text);await w.close();
+  const fh=await putFile(dir,`${todayStr()}.md`,text);
   const f=await fh.getFile();S.notes.set(p,parseNote(p,fh,text,f.lastModified));return S.notes.get(p);
 }
 function addToSection(lines,heading,newLine){
@@ -218,8 +222,15 @@ function addToSection(lines,heading,newLine){
   for(let i=s+1;i<e;i++)if(/^- (\[ \])?\s*$/.test(lines[i])){lines[i]=newLine;return lines}
   let last=e-1;while(last>s&&!lines[last].trim())last--;lines.splice(last+1,0,newLine);return lines;
 }
+async function captureInbox(text){
+  const d=new Date(),stamp=`${todayStr()} ${pad(d.getHours())}${pad(d.getMinutes())}`,dir=await dirHandle(INBOX);
+  let nm=stamp,i=2;while(await fileExists(dir,nm+'.md'))nm=`${stamp} (${i++})`;
+  await putFile(dir,nm+'.md',`---\ntype: capture\ncreated: ${todayStr()}\n---\n${text}\n`);
+  await loadVault();toast('Dropped in 00 Inbox. Sort it at your weekly review');
+}
 async function capture(kind,text){
   text=text.trim();if(!text)return;
+  if(kind==='inbox')return captureInbox(text);
   const n=await ensureDaily();const f=await reloadNote(n.path);
   const map={task:['Tasks that came up',`- [ ] ${text}`],note:['Notes & captures',`- ${text}`],priority:['Top 3 priorities',`- [ ] ${text}`],sched:['Schedule',`- ${text}`]};
   const[h,line]=map[kind];await writeLines(f,addToSection([...f.lines],h,line));toast("Chest fed. Added to today's daily note");
@@ -264,6 +275,7 @@ const daily=()=>S.notes.get(dailyPath());
 const activeProjects=()=>byType('project').filter(p=>(p.fm.status||'active')==='active');
 const priorities=()=>(daily()?.tasks||[]).filter(t=>!t.done&&t.sec.toLowerCase().includes('top 3'));
 const openTasks=()=>all().filter(n=>n.folder===PROJ||n.folder===AREA||n.path===dailyPath()).flatMap(n=>n.tasks).filter(t=>!t.done);
+const inboxNotes=()=>all().filter(n=>n.folder===INBOX&&!isMeta(n)).sort((a,b)=>a.mtime-b.mtime);
 const taskRow=t=>`<label class="task ${t.done?'done':''}"><input type="checkbox" ${t.done?'checked':''} data-act="toggle" data-path="${esc(t.path)}" data-line="${t.line}" data-text="${esc(t.text)}"><span>${inline(t.text)}</span></label>`;
 const noteLink=n=>`<a class="wl" data-act="open" data-path="${esc(n.path)}">${esc(n.name)}</a>`;
 const stat=n=>{const t=n.tasks,d=t.filter(x=>x.done).length;return{d,t:t.length,pct:t.length?Math.round(d/t.length*100):0}};
@@ -271,6 +283,7 @@ function needs(){
   const it=[];const p=priorities();
   if(!daily()||(!p.length&&!(daily().tasks.some(t=>t.sec.toLowerCase().includes('top 3')&&t.done))))it.push({kind:'Priority',text:"Set today's top priorities",path:dailyPath()});
   p.forEach(t=>it.push({kind:'Priority',text:t.text,path:t.path}));
+  const ib=inboxNotes();if(ib.length)it.push({kind:'Inbox',text:`Sort ${ib.length} capture${ib.length===1?'':'s'} in ${INBOX}`,path:ib[0].path});
   activeProjects().forEach(pr=>{
     if(!pr.fm.target)it.push({kind:'Decision',text:`Set a target date for ${pr.name}`,path:pr.path});
     if(!pr.tasks.some(t=>!t.done))it.push({kind:'Next action',text:`Define a next action for ${pr.name}`,path:pr.path})});
@@ -351,7 +364,7 @@ const ACTIONS={
    const done=days.flatMap(d=>d.tasks.filter(t=>t.done)),got=days.flatMap(d=>d.lines.filter(l=>/^- What got done:/i.test(l)).map(l=>l.replace(/^- What got done:\s*/i,'')).filter(Boolean));
    const doneProj=all().filter(n=>n.folder===PROJ).flatMap(n=>n.tasks.filter(t=>t.done));
    const stale=activeProjects().filter(p=>p.mtime<cut);
-   let h=sec('Momentum',`<p>${days.length} daily note(s) this week · ${done.length} daily task(s) done · ${doneProj.length} project task(s) done overall.</p>`);
+   let h=sec('Momentum',`<p>${days.length} daily note(s) this week · ${done.length} daily task(s) done · ${doneProj.length} project task(s) done overall · ${inboxNotes().length} capture(s) still in the Inbox.</p>`);
    h+=sec('Logged as done',got.length?'<ul>'+got.map(g=>`<li>${inline(g)}</li>`).join('')+'</ul>':'<p class="empty">Nothing logged in “End of day”.</p>');
    h+=sec('Stalled (no edits in 7 days)',stale.length?'<ul>'+stale.map(p=>`<li>${noteLink(p)}</li>`).join('')+'</ul>':'<p>None — every active project moved this week.</p>');
    h+=sec('Needs a decision',needs().filter(n=>n.kind!=='Priority').map(n=>`<p>• ${esc(n.text)}</p>`).join('')||'<p>Nothing pending.</p>');
@@ -366,11 +379,12 @@ const ACTIONS={
  vault:{name:'Check workspace sources',desc:'Vault links, empty notes, missing metadata.',fn(){
    const notes=all().filter(n=>n.folder!=='Templates'),names=new Set(all().map(n=>n.name.toLowerCase())),broken={};
    notes.forEach(n=>{for(const m of n.text.matchAll(/\[\[([^\]|#]+)/g)){const t=m[1].trim();if(S.srcs.some(s=>s.name.toLowerCase()===t.toLowerCase()))continue;if(!names.has(t.toLowerCase()))(broken[t]??=new Set()).add(n.name)}});
-   const noType=notes.filter(n=>!n.fm.type&&!/^About /.test(n.name));
+   const noType=notes.filter(n=>!n.fm.type&&n.folder!==''&&!/^About /.test(n.name));
    const byF={};all().forEach(n=>byF[n.folder||'(root)']=(byF[n.folder||'(root)']||0)+1);
    let h=sec('Connected',`<p>${all().length} notes: ${Object.entries(byF).map(([k,v])=>`${esc(k)} (${v})`).join(' · ')}</p>`);
    h+=sec('Broken links',Object.keys(broken).length?'<ul>'+Object.entries(broken).map(([k,v])=>`<li><b>${esc(k)}</b> — linked from ${[...v].map(esc).join(', ')}</li>`).join('')+'</ul>':'<p>None.</p>');
    h+=sec('Notes without a type property',noType.length?'<ul>'+noType.map(n=>`<li>${noteLink(n)}</li>`).join('')+'</ul>':'<p>None.</p>');
+   h+=sec('Files without a note',`<p>${pendingFiles().length} file(s) pending. Open “Files pending” in the top bar.</p>`);
    return{title:'Check workspace sources',html:h}}}
 };
 function runAction(key,opt={}){
@@ -397,47 +411,55 @@ function tick(){
   if(ran){LS.set('sbq-auto',S.auto);if(S.view==='workflows')render()}
 }
 
-/* ===== resource ingestion: upload + pending ===== */
-const companion=p=>p.replace(/\.[^.\/]+$/,'.md');
+/* ===== resource ingestion: upload + pending =====
+   Originals live in 70 Attachments/<topic>/, the companion note in 30 Resources/<topic>/ (same file name, .md). */
+const stemOf=n=>n.replace(/\.[^.]+$/,'');
 const safeSeg=s=>s.split(/[\\/]/).map(x=>x.replace(/[:*?"<>|]/g,'').trim()).filter(Boolean).join('/');
-const destDirs=()=>[...new Set([RES,...(S.dirs||[]).filter(d=>!/^(Templates|50 Daily)(\/|$)/.test(d))])].sort();
+const mirrorPath=s=>(s.path.startsWith(ATT+'/')?RES+s.path.slice(ATT.length):s.path).replace(/\.[^.\/]+$/,'.md');
+function findCompanion(s){
+  const dir=s.path.includes('/')?s.path.slice(0,s.path.lastIndexOf('/')+1):'',stem=stemOf(s.name).toLowerCase();
+  let c=S.notes.get(dir+stemOf(s.name)+'.md');if(c)return c;
+  c=all().find(n=>(n.fm.source_file||'').toLowerCase()===s.name.toLowerCase());if(c)return c;
+  c=S.notes.get(mirrorPath(s));if(c)return c;
+  return all().find(n=>n.folder===RES&&!isMeta(n)&&n.name.toLowerCase()===stem)||null}
 function pendingFiles(){
-  return(S.srcs||[]).filter(s=>s.path.includes('/')&&!['Templates',DAILY].includes(s.path.split('/')[0])).map(s=>{
-    const md=companion(s.path),c=S.notes.get(md);
-    if(!c)return{...s,md,why:'No note yet'};
-    if(c.fm.status==='pending')return{...s,md,why:'Summary pending'};
+  return(S.srcs||[]).filter(s=>s.path.includes('/')&&!['Templates',DAILY,MACH].includes(s.path.split('/')[0])).map(s=>{
+    const c=findCompanion(s);
+    if(!c)return{...s,md:mirrorPath(s),why:'No note yet'};
+    if(c.fm.status==='pending')return{...s,md:c.path,why:'Summary pending'};
     return null}).filter(Boolean)}
 const pendChip=()=>{const n=pendingFiles().length;return`<div class="chip" data-act="pending">${ic('notes','s')}<div><b>Files pending${n?'<span style="color:var(--sand)"> •</span>':''}</b>${n} file${n===1?'':'s'}</div></div>`};
-function suggestDest(name){
-  const toks=name.toLowerCase().replace(/\.[^.]+$/,'').split(/[^a-z0-9]+/).filter(t=>t.length>2);
-  let best=RES,top=0;
-  destDirs().forEach(d=>{const words=d.toLowerCase().split(/[^a-z0-9]+/),s=toks.filter(t=>words.includes(t)).length;
-    if(s>top||(s&&s===top&&d.length>best.length)){top=s;best=d}});
+const topics=()=>[...new Set(['',...(S.dirs||[]).filter(d=>d.startsWith(RES+'/')||d.startsWith(ATT+'/')).map(d=>d.slice(d.indexOf('/')+1))])].sort();
+function suggestTopic(name){
+  const toks=stemOf(name).toLowerCase().split(/[^a-z0-9]+/).filter(t=>t.length>2);
+  let best='',top=0;
+  topics().filter(Boolean).forEach(t=>{const words=t.toLowerCase().split(/[^a-z0-9]+/),s=toks.filter(x=>words.includes(x)).length;
+    if(s>top||(s&&s===top&&t.length>best.length)){top=s;best=t}});
   return best}
-async function dirHandle(path){let h=S.root;for(const seg of path.split('/').filter(Boolean))h=await h.getDirectoryHandle(seg,{create:true});return h}
-async function fileExists(dir,name){try{await dir.getFileHandle(name);return true}catch{return false}}
-async function uploadFile(f,dest){
-  const dir=await dirHandle(dest),stem=f.name.replace(/\.[^.]+$/,''),ext=(f.name.match(/\.[^.]+$/)||[''])[0];let nm=stem,i=2;
-  while(await fileExists(dir,nm+ext)||await fileExists(dir,nm+'.md'))nm=`${stem} (${i++})`;
-  const fh=await dir.getFileHandle(nm+ext,{create:true});let w=await fh.createWritable();await w.write(f);await w.close();
-  if(/^\.md$/i.test(ext))return;
+async function uploadFile(f,topic){
+  const ext=(f.name.match(/\.[^.]+$/)||[''])[0],stem=stemOf(f.name),sub=topic?'/'+topic:'';
+  const noteDir=await dirHandle(RES+sub);let nm=stem,i=2;
+  if(/^\.md$/i.test(ext)){while(await fileExists(noteDir,nm+'.md'))nm=`${stem} (${i++})`;await putFile(noteDir,nm+'.md',f);return}
+  const attDir=await dirHandle(ATT+sub);
+  while(await fileExists(attDir,nm+ext)||await fileExists(noteDir,nm+'.md'))nm=`${stem} (${i++})`;
+  const fh=await putFile(attDir,nm+ext,f);
   const mod=new Date((await fh.getFile()).lastModified).toISOString(),title=nm.replace(/"/g,"'");
-  const stub=`---\ntype: resource\ntitle: "${title}"\nsource_file: "${nm+ext}"\nsource_type: "${ext.slice(1).toLowerCase()}"\nsource_modified: "${mod}"\nuploaded: ${todayStr()}\nstatus: pending\ntags:\n  - resource\n---\n# ${nm}\n\n> Summary pending. Original: [[${nm+ext}]]\n\n## Summary\n\n_Pending. Open "Files pending" in the app to run the ingestion workflow._\n`;
-  const mh=await dir.getFileHandle(nm+'.md',{create:true});w=await mh.createWritable();await w.write(stub);await w.close();
+  const stub=`---\ntype: resource\ntitle: "${title}"\nsource_file: "${nm+ext}"\nsource_path: "${ATT+sub}/${nm+ext}"\nsource_type: "${ext.slice(1).toLowerCase()}"\nsource_modified: "${mod}"\nuploaded: ${todayStr()}\nstatus: pending\ntags:\n  - resource\n---\n# ${nm}\n\n> Summary pending. Original: [[${nm+ext}]]\n\n## Summary\n\n_Pending. Open "Files pending" in the app to run the ingestion workflow._\n`;
+  await putFile(noteDir,nm+'.md',stub);
 }
-function uplModal(){S.upl=null;S.modal={kicker:'Resource ingestion',title:'Upload files',html:`<p style="color:var(--mute)">Choose PDF, Word, Excel, PowerPoint, CSV or text files. Next you pick where each one is saved. A companion note is created and marked pending.</p><form data-act="uplpick"><input type="file" name="files" multiple accept=".pdf,.docx,.xlsx,.pptx,.csv,.txt,.md" class="in" style="width:100%"><br><br><button class="btn pri">Next</button></form>`};render()}
-function uplStep2(){const dirs=destDirs();
-  S.modal={kicker:'Resource ingestion',title:`Save ${S.upl.length} file(s)`,html:`<form data-act="uplgo">${S.upl.map((f,i)=>{const sg=suggestDest(f.name);
-    return`<div class="mv"><div style="flex:1;min-width:0;word-break:break-word"><b>${esc(f.name)}</b><small>${Math.max(1,Math.round(f.size/1024))} KB · suggested: ${esc(sg)}</small></div><div style="display:flex;flex-direction:column;gap:6px;width:240px"><select class="in" name="d${i}">${dirs.map(d=>`<option ${d===sg?'selected':''}>${esc(d)}</option>`).join('')}</select><input class="in" name="s${i}" placeholder="New subfolder (optional)"></div></div>`}).join('')}<button class="btn pri">Upload</button></form>`};render()}
+function uplModal(){S.upl=null;S.modal={kicker:'Resource ingestion',title:'Upload files',html:`<p style="color:var(--mute)">Choose PDF, Word, Excel, PowerPoint, CSV or text files. Next you pick a topic folder for each. The original is saved in ${ATT} and a companion note, marked pending, in ${RES}.</p><form data-act="uplpick"><input type="file" name="files" multiple accept=".pdf,.docx,.xlsx,.pptx,.csv,.txt,.md" class="in" style="width:100%"><br><br><button class="btn pri">Next</button></form>`};render()}
+function uplStep2(){const ts=topics();
+  S.modal={kicker:'Resource ingestion',title:`Save ${S.upl.length} file(s)`,html:`<form data-act="uplgo">${S.upl.map((f,i)=>{const sg=suggestTopic(f.name);
+    return`<div class="mv"><div style="flex:1;min-width:0;word-break:break-word"><b>${esc(f.name)}</b><small>${Math.max(1,Math.round(f.size/1024))} KB · suggested topic: ${esc(sg||'(none)')}</small></div><div style="display:flex;flex-direction:column;gap:6px;width:240px"><select class="in" name="d${i}">${ts.map(t=>`<option value="${esc(t)}" ${t===sg?'selected':''}>${esc(t||'(top level)')}</option>`).join('')}</select><input class="in" name="s${i}" placeholder="New subfolder (optional)"></div></div>`}).join('')}<p style="color:var(--mute);font-size:12px">Topic folders are shared: the same name is used under ${esc(ATT)} (original) and ${esc(RES)} (note).</p><button class="btn pri">Upload</button></form>`};render()}
 const TPL=['---','title: "Document Title"','source_file: "<exact original file name>"','source_type: "<pdf|docx|xlsx|pptx|csv|txt>"','document_date: "YYYY-MM-DD"','processed_date: "<today>"','topics:','  - Topic','people:','  - Person Name','tags:','  - resource','---','# Document Title','## Summary','## Key Information','## People and Organizations','## Important Dates','## Decisions and Conclusions','## Processes / Procedures / Requirements','## Action Items   (use - [ ] checkboxes)','## Deadlines / Suspense Dates','## Important Details for Recall','## Related Topics   (use [[wikilinks]])','## Related Resources','## Source'].join('\n');
 function ingestPrompt(items){
-  const names=all().filter(n=>!['Templates',DAILY].includes(n.folder)&&!/^About /.test(n.name)&&n.fm.status!=='pending').map(n=>n.name).slice(0,60);
-  return`You are helping build my Second Brain (an Obsidian vault). For each file listed below, read the COMPLETE document and write ONE recall-oriented Markdown companion note. The note is a structured knowledge representation of the document, not just a short summary. Optimize for: "What might I need to know from this document six months from now?" Preserve retrieval-worthy details (deadlines, who/what/when/how many, requirements, definitions, procedures) even when they are not summary-worthy. Do not copy the whole document. The original file stays the authoritative source.
+  const names=all().filter(n=>!['Templates',DAILY,MACH,INBOX].includes(n.folder)&&!isMeta(n)&&!['agents','guidance'].includes(n.fm.type)&&n.fm.status!=='pending').map(n=>n.name).slice(0,60);
+  return`You are helping build my Second Brain (an Obsidian vault). For each file listed below, read the COMPLETE document and write ONE recall-oriented Markdown companion note. The note is a structured knowledge representation of the document, not just a short summary. Optimize for: "What might I need to know from this document six months from now?" Preserve retrieval-worthy details (deadlines, who/what/when/how many, requirements, definitions, procedures) even when they are not summary-worthy. Do not copy the whole document. The original file stays the authoritative source and must not be modified.
 
 FILES TO PROCESS (paths relative to my vault root; today is ${todayStr()}):
-${items.map(i=>`- ${i.path}   (save the note as: ${i.md.split('/').pop()})`).join('\n')}
+${items.map(i=>`- ${i.path}   (save the note as: ${i.md})`).join('\n')}
 
-OUTPUT: one note per file. Put the file name to save as on its own line, then the note inside a single fenced markdown code block. Do NOT include "status: pending". Omit sections that do not apply. Use exactly this structure:
+OUTPUT: one note per file. Put the note's save path on its own line, then the note inside a single fenced markdown code block. In the frontmatter, set source_file to the exact original file name. Do NOT include "status: pending". Omit sections that do not apply. Use exactly this structure:
 
 ${TPL}
 
@@ -453,19 +475,19 @@ function pendingModal(){const items=pendingFiles();
   <p style="color:var(--mute);font-size:12px;margin:0 0 6px">Run it where Copilot can reach these files in OneDrive. It asks for one note per file.</p>
   <textarea class="in" id="pr" readonly style="min-height:140px">${esc(ingestPrompt(items))}</textarea><br><br><button class="btn pri" data-act="copyprompt">Copy prompt</button>
   <div class="sm" style="margin:20px 0 6px">2 · Paste each finished note back</div>
-  <form data-act="savemd"><select class="in" name="p" style="width:100%;margin-bottom:8px">${items.map(i=>`<option value="${esc(i.md)}">${esc(i.name)}</option>`).join('')}</select><textarea class="in" name="t" placeholder="Paste the Markdown Copilot wrote for the selected file…" style="min-height:160px"></textarea><br><br><button class="btn pri">Save note</button></form>
-  <p style="color:var(--mute);font-size:12px">Or download Copilot's .md files and drop them in the same folder as the original, then press Refresh.</p>`:'<p>Nothing pending. Every file has a note.</p>'};render()}
+  <form data-act="savemd"><select class="in" name="p" style="width:100%;margin-bottom:8px">${items.map(i=>`<option value="${esc(i.md)}">${esc(i.name)}  →  ${esc(i.md)}</option>`).join('')}</select><textarea class="in" name="t" placeholder="Paste the Markdown Copilot wrote for the selected file…" style="min-height:160px"></textarea><br><br><button class="btn pri">Save note</button></form>
+  <p style="color:var(--mute);font-size:12px">Or download Copilot's .md files, drop them in the note folder shown above, then press Refresh.</p>`:'<p>Nothing pending. Every file has a note.</p>'};render()}
 async function saveMd(path,text){
   let t=text.trim().replace(/^```(?:markdown|md)?\s*\r?\n/,'').replace(/\r?\n```\s*$/,'');
   if(!t)throw new Error('Nothing pasted');
   if(!/^---/.test(t))t='---\ntype: resource\n---\n'+t;
   else if(!/^type:/m.test(t.split(/\r?\n---/)[0]))t=t.replace(/^---\r?\n/,'---\ntype: resource\n');
-  const parts=path.split('/'),name=parts.pop(),dir=await dirHandle(parts.join('/'));
-  const fh=await dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(t+'\n');await w.close();
+  const parts=path.split('/'),name=parts.pop();await putFile(await dirHandle(parts.join('/')),name,t+'\n');
 }
 
 /* ===== widgets ===== */
-function wCapture(){return`<div class="w c12"><h3>Quick capture → today's daily note</h3><form class="cap" data-act="capture"><select name="k"><option value="task">Task</option><option value="note">Note</option><option value="priority">Priority</option><option value="sched">Schedule item</option></select><input name="t" placeholder="Type and press Enter…" autocomplete="off"><button class="btn pri">Add</button></form></div>`}
+const CAPOPTS='<option value="task">Task</option><option value="note">Note</option><option value="priority">Priority</option><option value="sched">Schedule item</option><option value="inbox">Inbox (sort later)</option>';
+function wCapture(){return`<div class="w c12"><h3>Quick capture → daily note or Inbox</h3><form class="cap" data-act="capture"><select name="k">${CAPOPTS}</select><input name="t" placeholder="Type and press Enter…" autocomplete="off"><button class="btn pri">Add</button></form></div>`}
 function wPriorities(){const d=daily(),ts=d?d.tasks.filter(t=>t.sec.toLowerCase().includes('top 3')):[];
   return`<div class="w c6"><h3>Top 3 priorities <span>${d?'':'no daily note yet'}</span></h3>${ts.length?ts.map(taskRow).join(''):'<div class="empty">None set for today.</div>'}</div>`}
 function wSchedule(){const ls=sectionLines(daily(),'Schedule');return`<div class="w c6"><h3>Today's schedule</h3>${ls.length?ls.map(l=>`<div class="row"><span>${inline(l.replace(/^[-*]\s*/,''))}</span></div>`).join(''):'<div class="empty">Nothing scheduled.</div>'}</div>`}
@@ -473,7 +495,7 @@ function wNext(){const ts=openTasks().filter(t=>t.folder===PROJ).slice(0,10);ret
 function projCard(n){const s=stat(n),next=n.tasks.find(t=>!t.done);
   return`<div class="proj"><a class="t" data-act="open" data-path="${esc(n.path)}">${esc(n.name)}</a><div class="m"><span class="pill ${esc((n.fm.status||'').replace(/\s+/g,'-'))}">${esc(n.fm.status||'—')}</span>${n.fm.area?`<span>${inline(n.fm.area)}</span>`:''}${n.fm.target?`<span>Target ${esc(n.fm.target)}</span>`:''}<span>${s.d}/${s.t} done</span></div><div class="bar2"><i style="width:${s.pct}%"></i></div>${next?`<div class="m">Next: ${inline(next.text)}</div>`:''}</div>`}
 function wProjects(){return`<div class="w c6"><h3>Active projects <span class="lnk" data-act="nav" data-v="projects">View all</span></h3>${activeProjects().map(projCard).join('')||'<div class="empty">No active projects.</div>'}</div>`}
-function wRecent(){const r=all().filter(n=>n.folder!=='Templates').sort((a,b)=>b.mtime-a.mtime).slice(0,7);return`<div class="w c6"><h3>Recently edited</h3>${r.map(n=>`<div class="row"><span>${noteLink(n)}</span><small>${new Date(n.mtime).toLocaleDateString()}</small></div>`).join('')}</div>`}
+function wRecent(){const r=all().filter(n=>n.folder!=='Templates'&&!isMeta(n)).sort((a,b)=>b.mtime-a.mtime).slice(0,7);return`<div class="w c6"><h3>Recently edited</h3>${r.map(n=>`<div class="row"><span>${noteLink(n)}</span><small>${new Date(n.mtime).toLocaleDateString()}</small></div>`).join('')}</div>`}
 
 /* ===== views ===== */
 function feedItems(){
@@ -530,19 +552,21 @@ function vWorkflows(){
 }
 /* ===== Library: tabbed card browser with "For later" panel ===== */
 function libAll(){
-  const noteItem=(n,meta)=>({id:n.path,title:n.name,source:n.fm.type||n.folder||'note',date:ymd(new Date(n.mtime)),path:n.path,meta,desc:(n.lines.slice(n.bodyStart).find(l=>l.trim()&&!/^#|^- \[|^```/.test(l))||'').replace(/^[-*]\s*/,'')});
+  const noteItem=(n,meta)=>({id:n.path,title:n.name,source:n.fm.type||n.folder||'note',date:ymd(new Date(n.mtime)),path:n.path,meta,desc:(n.lines.slice(n.bodyStart).find(l=>l.trim()&&!/^#|^- \[|^```|^>/.test(l))||'').replace(/^[-*]\s*/,'')});
   const caps=[];
-  all().filter(n=>n.folder===DAILY).forEach(n=>[...sectionLines(n,'Notes & captures'),...sectionLines(n,'Tasks that came up')].forEach(l=>{
+  all().filter(n=>n.folder===DAILY&&n.fm.type==='daily').forEach(n=>[...sectionLines(n,'Notes & captures'),...sectionLines(n,'Tasks that came up')].forEach(l=>{
     const x=clean(l.replace(/^[-*]\s*(\[[ xX]\]\s*)?/,'')).trim();if(x)caps.push({id:n.path+'#'+x,title:x,source:'Daily',date:n.name,path:n.path,meta:/\[[ xX]\]/.test(l)?'Task':'Note',desc:`Captured in daily note ${n.name}.`})}));
   caps.sort((a,b)=>b.date.localeCompare(a.date));
-  const people=all().filter(n=>n.fm.type==='person'||/people|person/i.test(n.folder)).map(n=>noteItem(n,n.fm.org||n.fm.role||'Person'));
+  const inbox=inboxNotes().reverse().map(n=>{const first=(n.lines.slice(n.bodyStart).find(l=>l.trim())||n.name).replace(/^[-*#\s]+/,'');
+    return{id:n.path,title:first.length>70?first.slice(0,70)+'…':first,source:'Inbox',date:ymd(new Date(n.mtime)),path:n.path,meta:'Unsorted',desc:'Sort at your weekly review: move to a project, area, resource, knowledge, or archive.'}});
+  const people=all().filter(n=>n.fm.type==='person'||/people|person/i.test(n.folder)).filter(n=>!isMeta(n)).map(n=>noteItem(n,n.fm.org||n.fm.role||'Person'));
   const work=[...byType('project').map(n=>noteItem(n,`${n.fm.status||'project'} · ${stat(n).d}/${stat(n).t} done`)),...byType('area').map(n=>noteItem(n,'Area'))];
-  const res=all().filter(n=>(n.fm.type==='resource'||/resource/i.test(n.folder))&&!/^About /.test(n.name)).map(n=>noteItem(n,n.fm.status==='pending'?'Pending summary':(n.fm.source||'Resource')));
+  const res=all().filter(n=>(n.fm.type==='resource'||n.fm.type==='knowledge'||n.folder===RES||/^60 Knowledge/.test(n.folder))&&!isMeta(n)&&n.fm.type!=='person').map(n=>noteItem(n,n.fm.status==='pending'?'Pending summary':(n.fm.type==='knowledge'||/^60/.test(n.folder)?'Knowledge':(n.fm.source||'Resource'))));
   const f=a=>a.filter(i=>!S.dismiss.includes(i.id));
-  return{captures:f(caps),people:f(people),work:f(work),resources:f(res)};
+  return{captures:f(caps),inbox:f(inbox),people:f(people),work:f(work),resources:f(res)};
 }
 function vLibrary(){
-  const L=libAll(),tabs=[['captures','Captures','notes'],['people','People','areas'],['work','My work','projects'],['resources','Resources','lib']];
+  const L=libAll(),tabs=[['captures','Captures','notes'],['inbox','Inbox','mail'],['people','People','areas'],['work','My work','projects'],['resources','Resources','lib']];
   const q=S.q.toLowerCase().trim();
   const items=L[S.libTab].filter(i=>!q||(i.title+' '+i.source+' '+i.meta).toLowerCase().includes(q));
   const all_=Object.values(L).flat(),sel=all_.find(i=>i.id===S.sel)||S.later.map(id=>all_.find(i=>i.id===id)).find(Boolean)||items[0];
@@ -550,13 +574,14 @@ function vLibrary(){
   const card=i=>`<div class="lc ${sel&&sel.id===i.id?'on':''}" data-act="libsel" data-id="${esc(i.id)}"><div class="lt">${art(i.id)}<span class="bdg">${esc(i.meta)}</span></div><div class="lm"><span>${esc(i.source)}</span><span>${esc(i.date)}</span></div><div class="ltl">${esc(i.title)}</div><button class="btn sq" data-act="keep" data-id="${esc(i.id)}" title="${kept(i.id)?'Remove from later':'Keep for later'}">${kept(i.id)?'✓':'+'}</button></div>`;
   const keptItems=S.later.map(id=>all_.find(i=>i.id===id)).filter(Boolean);
   const side=`<div class="w side"><h3>For later · ${keptItems.length}</h3>${sel?`<div class="lt big">${art(sel.id)}<span class="bdg">${esc(sel.meta)}</span></div><div class="ltl" style="font-size:18px;margin:12px 0 4px">${esc(sel.title)}</div><p style="color:var(--mute);margin:0 0 12px">${esc(sel.desc||'')||'Open the record to see the full note.'}</p><div class="mv" style="margin:0 0 12px"><div><b>${esc(sel.source)}</b><small>Updated ${esc(sel.date)} · ${esc(sel.path)}</small></div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn pri" data-act="keep" data-id="${esc(sel.id)}">${kept(sel.id)?'Kept ✓':'Keep for later'}</button><button class="btn" data-act="dismiss" data-id="${esc(sel.id)}">Dismiss</button><a class="lnk" data-act="open" data-path="${esc(sel.path)}">Open original ↗</a></div>`:'<div class="empty">Nothing selected.</div>'}${keptItems.length?`<div class="grp" style="margin-top:20px">Kept</div>${keptItems.map(i=>`<div class="kr" data-act="libsel" data-id="${esc(i.id)}"><div class="lt mini">${art(i.id)}</div><div style="flex:1"><b>${esc(i.title)}</b><div style="font-size:12px;color:var(--mute)">${esc(i.source)}</div></div><button class="btn sq" data-act="keep" data-id="${esc(i.id)}">${ic('x','s')}</button></div>`).join('')}`:''}</div>`;
+  const emptyMsg={people:'No person notes yet — create one from the Person template and set type: person.',resources:'No resources yet — use Upload or add notes to 30 Resources.',inbox:'The Inbox is empty. Use Capture → Inbox to drop something in.'}[S.libTab]||'Nothing here yet.';
   return`<div class="vh">${tabs.map(([k,l,icn])=>`<button class="btn ${S.libTab===k?'pri':''}" data-act="libtab" data-v="${k}">${ic(icn,'s')} ${l} <b style="opacity:.7">${L[k].length}</b></button>`).join('')}<span class="sp"></span><button class="btn" data-act="refresh">${ic('refresh','s')} Refresh</button><button class="btn" data-act="uplmodal">Upload</button><button class="btn pri" data-act="capmodal">+ Capture</button></div>
   <div class="vh"><input class="in" id="q" placeholder="Search a topic, person, title or source…  ( / )" value="${esc(S.q)}" style="flex:1;min-width:240px"><span style="color:var(--mute);font-size:12px">${items.length} shown</span></div>
-  <div class="libw"><div><h2 style="margin:0 0 12px;font-size:20px">${tabs.find(t=>t[0]===S.libTab)[1]} worth keeping</h2>${items.length?`<div class="lgrid">${items.map(card).join('')}</div>`:`<div class="empty">${S.libTab==='people'?'No person notes yet — create one from the Person template and set type: person.':S.libTab==='resources'?'No resources yet — use Upload or add notes to 30 Resources.':'Nothing here yet.'}</div>`}</div>${side}</div>`;
+  <div class="libw"><div><h2 style="margin:0 12px 12px 0;font-size:20px">${tabs.find(t=>t[0]===S.libTab)[1]} worth keeping</h2>${items.length?`<div class="lgrid">${items.map(card).join('')}</div>`:`<div class="empty">${emptyMsg}</div>`}</div>${side}</div>`;
 }
 const VIEWS={home:['Home',vHome],overview:['Overview',vOverview],tasks:['Tasks',vTasks],projects:['Projects',vProjects],notes:['Notes',vNotes],daily:['Daily',vDaily],areas:['Areas',vAreas],workflows:['Workflows',vWorkflows],library:['Library',vLibrary]};
 function dock(){
-  const cnt={tasks:openTasks().length,workflows:S.auto.filter(a=>a.on).length,projects:activeProjects().length,home:feedItems().length};
+  const cnt={tasks:openTasks().length,workflows:S.auto.filter(a=>a.on).length,projects:activeProjects().length,home:feedItems().length,library:inboxNotes().length};
   const b=(k,label,icon)=>`<button class="dk ${S.view===k?'on':''}" data-label="${label}" data-act="nav" data-v="${k}">${ic(icon)}${cnt[k]?`<span class="n">${cnt[k]}</span>`:''}</button>`;
   return`<div class="dockwrap"><div class="dock">${b('overview','Overview','grid')}<span class="dsep"></span>${b('home','Home','home')}${b('tasks','Tasks','tasks')}${b('projects','Projects','projects')}${b('notes','Notes','notes')}${b('library','Library','lib')}${b('daily','Daily','daily')}${b('areas','Areas','areas')}${b('workflows','Workflows','workflows')}<span class="dsep"></span><button class="dk" data-label="Plan the day" data-act="planmodal">${ic('spark')}</button></div></div>`}
 function topbar(){const n=needs().length,auto=S.auto.filter(a=>a.on).length;
@@ -575,13 +600,13 @@ function render(){
 }
 function clock(){const c=$('#clock');if(!c)return;const d=new Date();c.textContent=`${d.getHours()}:${pad(d.getMinutes())}`;$('#date').textContent=d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}
 function splash(msg,btn,act){$('#root').innerHTML=`<div class="splash">${mimic('hero')}<h1 style="font-size:40px;margin:6px 0 2px">The Mimic</h1><div class="tag2">Looks like a notes folder. Isn't.</div><p>${msg}</p><button class="btn pri" data-act="${act}">${btn}</button><p style="font-size:12px;margin-top:30px">Works in Edge or Chrome. Your notes stay on this computer — nothing is uploaded.</p></div>`}
-function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2400)}
+function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2800)}
 const planModal=()=>{S.modal={kicker:'Run once · Workflows',title:'Plan the day',html:`<p style="color:var(--mute)">Turn today's priorities, schedule and project next actions into a planning draft.</p><div class="sm" style="margin:14px 0 6px">Focus (optional)</div><textarea class="in" id="focus" placeholder="What should this plan concentrate on?"></textarea><p style="color:var(--mute);font-size:12px">Runs locally against your vault. It reads only; notes change only when you press “Add to plan”.</p><button class="btn pri" data-act="runplan">Run</button>`};render()};
 
 /* ===== version marker ===== */
-const APP_VERSION='1.4.2';
+const APP_VERSION='1.6';
 function verTag(){
-  let d=new Date(document.lastModified);if(isNaN(d))d=new Date('2026-12-14');
+  let d=new Date(document.lastModified);if(isNaN(d))d=new Date('2026-12-15');
   const when=d.toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'});
   return`<div class="ver" title="The Mimic v${APP_VERSION}. Time this page was last published or modified.">v${APP_VERSION} · Updated ${when}</div>`}
 
@@ -611,7 +636,7 @@ document.addEventListener('click',async e=>{
     case'hideitem':S.hidden.push(d.id);LS.set('sbq-hidden',S.hidden);render();break;
     case'unhide':S.hidden=[];LS.set('sbq-hidden',[]);render();toast('Hidden items restored');break;
     case'mclose':S.modal=null;render();break;case'veil':S.modal=null;render();break;
-    case'capmodal':S.modal={kicker:'Quick capture',title:"Add to today's daily note",html:`<form class="cap" data-act="capture"><select name="k"><option value="task">Task</option><option value="note">Note</option><option value="priority">Priority</option><option value="sched">Schedule item</option></select><input name="t" placeholder="Type and press Enter…" autocomplete="off" autofocus><button class="btn pri">Add</button></form>`};render();setTimeout(()=>document.querySelector('.modal input')?.focus(),30);break;
+    case'capmodal':S.modal={kicker:'Quick capture',title:"Add to today's daily note or the Inbox",html:`<form class="cap" data-act="capture"><select name="k">${CAPOPTS}</select><input name="t" placeholder="Type and press Enter…" autocomplete="off" autofocus><button class="btn pri">Add</button></form>`};render();setTimeout(()=>document.querySelector('.modal input')?.focus(),30);break;
     case'needs':S.modal={kicker:'Needs you',title:`${needs().length} item(s)`,html:needs().map(n=>`<div class="mv"><span class="tag">${esc(n.kind.toUpperCase())}</span><div><b>${esc(n.text)}</b></div><button class="btn add" data-act="open" data-path="${esc(n.path)}">Open</button></div>`).join('')||'<p>All clear.</p>'};render();break;
     case'planmodal':planModal();break;
     case'uplmodal':uplModal();break;
@@ -638,7 +663,7 @@ document.addEventListener('change',async e=>{const el=e.target,d=el.dataset;
   else if(d.act==='adays'){S.auto.find(z=>z.id===d.id).days=el.value;LS.set('sbq-auto',S.auto);render()}}catch(err){toast('Error: '+err.message)}});
 document.addEventListener('submit',async e=>{const f=e.target,a=f.dataset.act;if(!a)return;e.preventDefault();
   try{if(a==='uplpick'){const fs=[...f.elements.files.files].filter(x=>UP_EXT.test(x.name));if(!fs.length){toast('Choose at least one supported file');return}S.upl=fs;uplStep2()}
-  else if(a==='uplgo'){const fs=S.upl||[];for(let i=0;i<fs.length;i++){const sub=safeSeg(f.elements['s'+i].value);await uploadFile(fs[i],f.elements['d'+i].value+(sub?'/'+sub:''))}
+  else if(a==='uplgo'){const fs=S.upl||[];for(let i=0;i<fs.length;i++){const sub=safeSeg(f.elements['s'+i].value),base=f.elements['d'+i].value;await uploadFile(fs[i],[base,sub].filter(Boolean).join('/'))}
     S.upl=null;S.modal=null;await refresh();toast(`${fs.length} file(s) saved · ${pendingFiles().length} pending`)}
   else if(a==='savemd'){await saveMd(f.elements.p.value,f.elements.t.value);await loadVault();toast('Note saved');if(pendingFiles().length)pendingModal();else{S.modal=null;render()}}
   else if(a==='capture'){await capture(f.k.value,f.t.value);S.modal=null;render()}
