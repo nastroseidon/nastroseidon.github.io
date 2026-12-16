@@ -1,3 +1,4 @@
+import {reconcileEquipment} from './core.mjs';
 // Sync with a private GitHub repository the user owns: armory/state.json plus armory/images/*.
 // Each sync is one commit made with GitHub's Git Data API and a fast-forward ref update, so two
 // devices syncing at once can't overwrite each other: the loser re-reads, merges and tries again.
@@ -45,7 +46,10 @@ export function mergeStates(base,local,remote,{prefer='local'}={}){
     const v=KEYS[k]&&(Array.isArray(l)||Array.isArray(r))?mergeList(k,b,l,r,prefer,conflicts):pick(b,l,r,prefer,()=>conflicts.push({key:k}));
     if(v!==undefined)out[k]=v;
   }
-  return {state:out,conflicts};
+  // 0.80.0: characters and items merge one record at a time, so a merge can leave an item saved as stash that a
+  // character wears. The equipment map is the authority.
+  const fixed=reconcileEquipment(out);
+  return {state:fixed.state,conflicts,equipmentFixed:fixed.fixed};
 }
 
 // ----- Images: synced state refers to images by content hash; the bytes live in armory/images/.

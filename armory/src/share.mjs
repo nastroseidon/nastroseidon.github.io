@@ -4,6 +4,8 @@
 // (the app re-imports it live); other builds travel compressed inside the link, trimmed to what the app
 // uses. Personal records never go into a build link.
 
+import {equipmentConflicts} from './core.mjs';
+
 export const CHARACTER_FORMAT='sanctuary-armory/character';
 export const BUILD_FORMAT='sanctuary-armory/build';
 export const GEAR_STASH_FORMAT='sanctuary-armory/gear-and-stash';
@@ -25,27 +27,52 @@ export function exportCharacter(state,characterId,{appVersion=null,now=new Date(
   return clone({format:CHARACTER_FORMAT,formatVersion:1,appVersion,exportedAt:now.toISOString(),character,builds,items,codex});
 }
 
-const gearExportNoPhotos=item=>{
+// Keys dropped from every nested level of a compact report: photos and bulky scan/audit data.
+const COMPACT_DROP=new Set(['images','rawText','ocr','cropData','history','versions','craftLog']);
+const stripDeep=(v,drop)=>Array.isArray(v)?v.map(x=>stripDeep(x,drop)):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k])=>!drop.has(k)).map(([k,x])=>[k,stripDeep(x,drop)])):v;
+const asTime=t=>{const n=Date.parse(t);return Number.isFinite(n)?n:null};
+
+/** Cached grade/triage are stamped when a scan is saved. Say when one is older than the item's last change, and never
+ * let a salvage verdict stand on gear that is worn. */
+function derivedNotes(item,worn=false){
+  const out={},gradeAt=asTime(item.grade?.at),triageAt=asTime(item.triage?.at),changed=Math.max(asTime(item.manualEditedAt)||0,asTime(item.updatedAt)||0);
+  if(gradeAt!=null&&changed>gradeAt)out.gradeStale=true;
+  if(triageAt!=null&&changed>triageAt)out.triageStale=true;
+  if(item.triage?.tier==='salvage'&&(worn||item.location!=='stash'))out.triageIgnored='A salvage verdict from an earlier scan; this item is not in the stash.';
+  return out;
+}
+const gearExportNoPhotos=(item,{compact=false,worn=false}={})=>{
   if(!item||typeof item!=='object')return item;
   const {images,...rest}=item;
-  const out={...rest,imageCount:Array.isArray(images)?images.length:0};
-  if(Array.isArray(item.versions))out.versions=item.versions.map(v=>{if(!v||typeof v!=='object')return v;const {images:_i,...r}=v;return r});
+  let out={...rest,imageCount:Array.isArray(images)?images.length:0,...derivedNotes(item,worn)};
+  if(compact)out=stripDeep(out,COMPACT_DROP);
+  else if(Array.isArray(item.versions))out.versions=item.versions.map(v=>{if(!v||typeof v!=='object')return v;const {images:_i,...r}=v;return r});
   return out;
 };
 
 /** A readable JSON report (photos left out) of every character with its equipped gear, plus every item
- * in the stash. Meant for reading or pasting elsewhere, not for importing back (use the backup for that). */
-export function exportGearAndStash(state,{appVersion=null,now=new Date()}={}){
+ * in the stash. Meant for reading or pasting elsewhere, not for importing back (use the backup for that).
+ * Each physical item appears once: a worn item is never also listed in the stash, and records that disagree
+ * (saved as stash but worn, worn by two characters, a slot pointing at a missing item) are listed under `warnings`
+ * rather than silently fixed. options.season limits characters and stash to one season (shared Eternal items stay);
+ * options.compact also drops audit data (history, craft log, raw text) at every nesting level. */
+export function exportGearAndStash(state,{appVersion=null,now=new Date(),season=null,compact=false}={}){
   const items=state?.items||[],byId=new Map(items.map(i=>[i.id,i]));
-  const characters=(state?.characters||[]).map(c=>{
+  const {worn,conflicts}=equipmentConflicts(state);
+  const wornIds=new Set(worn.map(w=>w.itemId));
+  for(const c of conflicts)if(c.type==='multiple-owners')wornIds.add(c.itemId);
+  const inSeason=r=>season==null||r?.season==null||String(r.season)===String(season);
+  const characters=(state?.characters||[]).filter(inSeason).map(c=>{
     const equipped={};
-    for(const [slot,id] of Object.entries(c.equipment||{})){const it=byId.get(id);if(it)equipped[slot]=gearExportNoPhotos(it)}
+    for(const [slot,id] of Object.entries(c.equipment||{})){const it=byId.get(id);if(it)equipped[slot]=gearExportNoPhotos(it,{compact,worn:true})}
     const {equipment:_e,...info}=c;
     const build=(state.builds||[]).find(b=>b.id===c.activeBuildId);
     return {...info,activeBuildName:build?.name||null,equipped};
   });
-  const stash=items.filter(i=>i.location==='stash').map(gearExportNoPhotos);
-  return clone({format:GEAR_STASH_FORMAT,formatVersion:1,appVersion,exportedAt:now.toISOString(),characters,stash});
+  const stash=items.filter(i=>i.location==='stash'&&!wornIds.has(i.id)&&inSeason(i)).map(i=>gearExportNoPhotos(i,{compact}));
+  const warnings=conflicts.map(c=>({...c,itemName:byId.get(c.itemId)?.name||null}));
+  const counts={characters:characters.length,equipped:characters.reduce((n,c)=>n+Object.keys(c.equipped).length,0),stash:stash.length,warnings:warnings.length};
+  return clone({format:GEAR_STASH_FORMAT,formatVersion:1,appVersion,exportedAt:now.toISOString(),scope:{season:season==null?'all':String(season),compact:Boolean(compact)},counts,warnings,characters,stash});
 }
 
 /** What kind of file this is: 'backup' (whole armory), 'character', 'build' or null. */

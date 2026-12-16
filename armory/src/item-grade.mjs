@@ -41,6 +41,24 @@ export function affixNameMatch(a,b){
   const short=x.length<y.length?x:y,long=x.length<y.length?y:x;
   return short.split(' ').length>=2&&long.includes(short);
 }
+/** 0.80.0 (handoff SA-04): additive vs multiplicative. The name key folds "[x]" and "Multiplier" away, so the two kinds of
+ * "Critical Strike Damage" matched each other. Operation comes from what the line itself says: a "[x]" / "Multiplier" tag
+ * or the unit ('%[x]' multiplies; a plain '%' on a scanned item adds). null = the line doesn't say (guide labels often don't). */
+export function affixOperation(a){
+  const name=String(a?.name||'');
+  if(/\[\s*[x×]\s*\]|multiplier/i.test(name))return 'x';
+  if(/\[\s*\+\s*\]/.test(name))return '+';
+  const u=String(a?.unit||'');
+  if(/\[\s*[x×]\s*\]/i.test(u))return 'x';
+  if(/\[\s*\+\s*\]/.test(u)||u==='%')return '+';
+  return null;
+}
+/** Same stat AND no known operation clash. Use for crafting legality and grading; the plain name match stays for OCR fuzziness. */
+export function affixSameStat(a,b){
+  if(!affixNameMatch(a?.name,b?.name))return false;
+  const x=affixOperation(a),y=affixOperation(b);
+  return !(x&&y&&x!==y);
+}
 /**
  * How much one guide affix counts (0.77.8, Nick 2026-12-14: "the guide ranks affixes top to bottom, the app must follow
  * that"). A ranked affix (the guide's 1., 2., 3. ...) is weighted by its place: #1-2 best, #3-4 good, the rest useful,
@@ -55,6 +73,16 @@ export function affixWeight(t){
 const ASSUMED_NEW_ROLL=0.75; // quality assumed for an affix added by crafting (average roll)
 const parseNumber=v=>{if(v==null||v==='')return null;const m=String(v).replace(/,/g,'').match(/-?\d+(?:\.\d+)?/);return m?Number(m[0]):null};
 
+/** The value an affix first showed in the item's crafting record while it was inside its own range (null when unknown). */
+export function originalAffixValue(item,affix){
+  const key=affixKey(affix?.name);if(!key)return null;
+  for(const e of [...(item?.craftLog||[])].reverse()){
+    const b=(e.before?.affixes||[]).find(x=>affixKey(x.name)===key);
+    const v=parseNumber(b?.value),lo=parseNumber(b?.min),hi=parseNumber(b?.max);
+    if(v!=null&&lo!=null&&hi!=null&&v>=lo&&v<=hi)return v;
+  }
+  return null;
+}
 /** Quality (0-1) of an affix roll: own [min-max] range when known, else vs the guide's value. */
 export function affixQuality(affix,targetAffix){
   if(affix?.assumed==='best')return {q:1,basis:'best roll reachable by crafting'};
@@ -63,7 +91,17 @@ export function affixQuality(affix,targetAffix){
   if(v==null)return {q:0.8,basis:'value not read'};
   const min=parseNumber(affix.min),max=parseNumber(affix.max);
   if(min!=null&&max!=null&&max===min&&v===min)return {q:1,basis:'fixed value (always rolls '+v+')'};
-  if(min!=null&&max!=null&&max>min){const r=Math.max(0,Math.min(1,(v-min)/(max-min)));return {q:0.6+0.4*r,basis:Math.round(r*100)+'% of its roll range',roll:r}}
+  if(min!=null&&max!=null&&max>min){
+    if(affix.rangeVerified===false)return {q:0.8,basis:'its roll range isn’t verified, so the roll can’t be rated',roll:null,unknown:true};
+    // 0.80.0 (handoff SA-05): a value outside the item's own base range was changed after it rolled (masterwork, Greater
+    // Affix, enchant). Rate the original roll when the crafting record has it; otherwise say it's unknown, not "perfect".
+    if(v<min||v>max){
+      const o=parseNumber(affix.originalValue);
+      if(o!=null&&o>=min&&o<=max){const r=(o-min)/(max-min);return {q:0.6+0.4*r,basis:Math.round(r*100)+'% of its roll range when it was rolled ('+o+')',roll:r,original:o}}
+      return {q:0.8,basis:'now '+v+', outside its base range ['+min+' - '+max+'] after crafting: original roll unknown',roll:null,unknown:true,outOfRange:true};
+    }
+    const r=(v-min)/(max-min);return {q:0.6+0.4*r,basis:Math.round(r*100)+'% of its roll range',roll:r};
+  }
   const ideal=parseNumber(targetAffix?.idealValue);
   if(ideal){const r=Math.max(0,Math.min(1,v/ideal));return {q:Math.max(0.3,r),basis:Math.round(r*100)+'% of the guide value ('+targetAffix.idealValue+')'}}
   return {q:0.8,basis:'no range or guide value to compare'};
@@ -132,13 +170,13 @@ export function gradeItem(item,target){
   let earned=0,total=0;
   for(const t of primaryTargets(target)){
     const w=affixWeight(t);total+=w;
-    const found=itemAffixes.find((a,i)=>!used.has(i)&&affixNameMatch(a.name,t.name)&&(used.add(i),true));
-    if(found){const q=affixQuality(found,t);earned+=w*q.q;rows.push({target:t,item:found,status:'present',quality:q})}
+    const found=itemAffixes.find((a,i)=>!used.has(i)&&affixSameStat(a,t)&&(used.add(i),true));
+    if(found){const q=affixQuality(found.originalValue!=null?found:{...found,originalValue:originalAffixValue(item,found)},t);earned+=w*q.q;rows.push({target:t,item:found,status:'present',quality:q})}
     else rows.push({target:t,item:null,status:'missing'});
   }
   // An alternative the guide lists can stand in for a missing primary at half credit
   for(const t of alternativeTargets(target)){
-    const i=itemAffixes.findIndex((a,ix)=>!used.has(ix)&&affixNameMatch(a.name,t.name));
+    const i=itemAffixes.findIndex((a,ix)=>!used.has(ix)&&affixSameStat(a,t));
     if(i>=0){used.add(i);const missing=rows.find(r=>r.status==='missing'&&!r.substitute);if(missing){earned+=0.5*affixWeight(missing.target)*affixQuality(itemAffixes[i],t).q;missing.substitute=itemAffixes[i]}rows.push({target:t,item:itemAffixes[i],status:'alternative',quality:affixQuality(itemAffixes[i],t)})}
   }
   const extras=itemAffixes.filter((a,i)=>!used.has(i));

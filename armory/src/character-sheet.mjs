@@ -59,6 +59,13 @@ export const SHEET_STATS=[
   S('damageWithCore','Damage with Core','Offensive',['Damage with Core','Damage with Core Skills'],{pct:true,optional:true}),
   S('damageVsElites','Damage vs Elites','Offensive',['Damage vs Elites','Damage vs. Elites','Damage to Elites'],{pct:true}),
   S('attackSpeed','Attack Speed','Offensive',['Attack Speed','Attack Speed Bonus'],{core:true,pct:true,optional:true}),
+  // 0.80.0 (handoff SA-08): Druid form / proximity rows and the Lucky Hit slow, each its own stat. Optional: not on every
+  // class's sheet, so never reported missing; the row labels below are the ones the game and its guides use.
+  S('damageWithShapeshifting','Damage with Shapeshifting','Offensive',['Damage with Shapeshifting','Damage with Shapeshifting Skills'],{pct:true,optional:true}),
+  S('damageWithWerewolf','Damage with Werewolf','Offensive',['Damage with Werewolf','Damage with Werewolf Skills','Werewolf Skill Damage'],{pct:true,optional:true}),
+  S('damageWhileWerewolf','Damage while Werewolf','Offensive',['Damage while Werewolf','Damage while in Werewolf Form'],{pct:true,optional:true}),
+  S('damageVsClose','Damage vs Close','Offensive',['Damage vs Close','Damage vs. Close','Damage to Close Enemies','Damage vs Close Enemies'],{pct:true,optional:true}),
+  S('luckyHitSlow','Lucky Hit Slow','Utility',['Lucky Hit Slow','Lucky Hit: Slow Chance'],{pct:true,optional:true}),
   S('thorns','Thorns','Offensive',['Thorns']),
   S('maxLife','Maximum Life','Defensive',['Maximum Life'],{core:true}),
   S('potionCapacity','Potion Capacity','Defensive',['Potion Capacity']),
@@ -331,6 +338,14 @@ export function applySheet(character,sheet,keys,{now=new Date().toISOString(),ke
   const extra=keepOther?(sheet.other||[]).map(o=>({...o})):(character.sheetStats?.stats||[]).filter(o=>!o.key&&o.section!=='Currency');
   if(detail.length||extra.length)c.sheetStats={capturedAt:now,stats:[...detail,...extra]};
   if(setClass&&sheet.classId)c.classId=sheet.classId;
+  // 0.80.0: when each stat was last read. The snapshot time above is the last scan of anything; a scan of only some rows
+  // must not make the rest look fresh, so freshness is per stat (statCapturedAt[key]).
+  const stamped={...(character.statCapturedAt||{})};
+  for(const key of keys){
+    if(key==='resistances'){for(const r of RESISTANCES){const k=r.toLowerCase()+'Resistance';if(sheet.values[k]!=null)stamped[k]=now}}
+    else if(sheet.values[key]!=null)stamped[key]=now;
+  }
+  c.statCapturedAt=stamped;
   c.statsSnapshot=now;c.updatedAt=now;
   return c;
 }

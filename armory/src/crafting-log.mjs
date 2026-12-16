@@ -5,7 +5,7 @@
 // again, and the plan works from it (an item keeps one enchanted affix, and only that one can be enchanted
 // again). A later re-scan that disagrees with an entry is shown for confirmation, never applied silently.
 // Pure functions (browser + Node).
-import {affixNameMatch} from './item-grade.mjs';
+import {affixNameMatch,affixSameStat} from './item-grade.mjs';
 import {noteFormerName} from './item-match.mjs';
 
 export const CRAFT_KINDS={
@@ -34,7 +34,9 @@ function clManualAffix(base,{name,value,min,max,unit},at){
   delete out.assumed;delete out.sourceText;
   return out;
 }
-const clSnapshot=item=>({affixes:structuredClone(item.affixes||[]),power:item.power?structuredClone(item.power):null,crafted:item.crafted?structuredClone(item.crafted):null,name:item.name??null,formerNames:item.formerNames?structuredClone(item.formerNames):null,rarity:item.rarity??null});
+// 0.80.0: also the item's own masterwork rank and socket contents (null = not recorded), so an undo restores what was
+// really there instead of keeping the newer value. Logs written before 0.80.0 lack these keys.
+const clSnapshot=item=>({affixes:structuredClone(item.affixes||[]),power:item.power?structuredClone(item.power):null,crafted:item.crafted?structuredClone(item.crafted):null,name:item.name??null,formerNames:item.formerNames?structuredClone(item.formerNames):null,rarity:item.rarity??null,masterwork:item.masterwork??null,sockets:item.sockets?structuredClone(item.sockets):null});
 
 /**
  * Record one crafting step on an item. Returns a new item; throws on a change the game doesn't allow.
@@ -48,6 +50,8 @@ const clSnapshot=item=>({affixes:structuredClone(item.affixes||[]),power:item.po
  */
 export function recordCraft(item,entry){
   if(!item)throw new Error('Item not found');
+  // Saving the same entry twice (a double tap, a retried sync) must not apply it twice
+  if(entry.id&&(item.craftLog||[]).some(e=>e.id===entry.id))return item;
   const at=entry.at||clNow(),next=structuredClone(item),before=clSnapshot(item),changes=[];
   next.affixes=[...(next.affixes||[])];
   const kind=entry.kind;
@@ -60,7 +64,7 @@ export function recordCraft(item,entry){
     const was=enchantedAffix(next);
     if(was&&was.i!==from)throw new Error(was.a.name+' is already the enchanted affix: only it can be enchanted again');
     if(!clClean(entry.to?.name))throw new Error('Pick the affix it became');
-    const dup=next.affixes.findIndex((a,i)=>i!==from&&!clIsTemper(a)&&affixNameMatch(a.name,entry.to.name));
+    const dup=next.affixes.findIndex((a,i)=>i!==from&&!clIsTemper(a)&&affixSameStat(a,entry.to));
     if(dup>=0)throw new Error('The item already has '+next.affixes[dup].name+': an enchant can’t roll an affix twice');
     const keepFlags=affixNameMatch(old.name,entry.to.name)?old:{};
     next.affixes[from]=clManualAffix({kind:'base',greaterAffix:Boolean(keepFlags.greaterAffix)},entry.to,at);
@@ -75,6 +79,9 @@ export function recordCraft(item,entry){
       changes.push('Tempered '+old.name+' → '+next.affixes[r].name+' '+clFmt(next.affixes[r]));
     }else{
       if(next.affixes.filter(clIsTemper).length>=MAX_TEMPERS)throw new Error('This item already has '+MAX_TEMPERS+' tempered affixes: pick the one you re-tempered');
+      // The same tempered affix twice is a re-temper of the first, not a second slot (0.80.0): ask which one
+      const same=next.affixes.findIndex(a=>clIsTemper(a)&&affixSameStat(a,entry.to));
+      if(same>=0)throw new Error(next.affixes[same].name+' is already tempered on this item: pick the tempered affix you re-tempered');
       const a={...clManualAffix({kind:'temper'},entry.to,at),kind:'temper'};next.affixes.push(a);
       changes.push('Tempered '+a.name+' '+clFmt(a));
     }
@@ -104,7 +111,13 @@ export function recordCraft(item,entry){
     next.crafted.masterwork={rank,at};next.masterwork=rank;
     changes.unshift('Masterwork rank '+rank+' of '+MAX_MASTERWORK);
   }
-  if(kind==='socket'){next.crafted.sockets={at};changes.push('Sockets done')}
+  if(kind==='socket'){
+    // Only record what was actually seen: no contents given means unknown, never "empty"
+    const known=Array.isArray(entry.sockets);
+    next.crafted.sockets={at,contentsKnown:known};
+    if(known)next.sockets=structuredClone(entry.sockets);
+    changes.push('Sockets done');
+  }
   if(kind==='reroll'||kind==='cube')next.crafted[kind]={at};
   if(!changes.length)changes.push('Marked done, nothing changed');
   next.craftLog=[{id:entry.id||'c-'+Date.parse(at)+'-'+Math.random().toString(36).slice(2,7),at,kind,stepKey:entry.stepKey||kind,label:entry.label||CRAFT_KINDS[kind],changes,before},...(next.craftLog||[])].slice(0,MAX_CRAFT_LOG);
@@ -123,7 +136,10 @@ export function undoLastCraft(item){
   if(last.before.rarity)next.rarity=last.before.rarity;
   if(last.before.name)next.name=last.before.name;
   if(last.before.formerNames)next.formerNames=structuredClone(last.before.formerNames);else delete next.formerNames;
-  next.masterwork=next.crafted?.masterwork?.rank??next.masterwork;
+  const b=last.before;
+  if('masterwork' in b){if(b.masterwork==null)delete next.masterwork;else next.masterwork=b.masterwork}
+  else if(last.kind==='masterwork'){const r=b.crafted?.masterwork?.rank;if(r!=null)next.masterwork=r;else delete next.masterwork} // log from before 0.80.0
+  if('sockets' in b){if(b.sockets==null)delete next.sockets;else next.sockets=structuredClone(b.sockets)}
   next.craftLog=rest;next.updatedAt=clNow();
   next.manualEditedAt=rest[0]?.at||null;
   return next;
@@ -144,7 +160,8 @@ function clSetSlot(t,slot,from){
   else if(slot==='power'){if(from.power)t.power=structuredClone(from.power);else t.power=null}
   else if(slot==='rarity'){if(from.rarity)t.rarity=from.rarity}
   else if(slot==='name'){if(from.name)t.name=from.name;if(from.formerNames)t.formerNames=structuredClone(from.formerNames);else delete t.formerNames}
-  else{const k=slot.slice(2);t.crafted={...(t.crafted||{})};if(from.crafted?.[k]!==undefined)t.crafted[k]=structuredClone(from.crafted[k]);else delete t.crafted[k]}
+  else{const k=slot.slice(2);t.crafted={...(t.crafted||{})};if(from.crafted?.[k]!==undefined)t.crafted[k]=structuredClone(from.crafted[k]);else delete t.crafted[k]
+    if(k==='sockets'){if(from.sockets!=null)t.sockets=structuredClone(from.sockets);else delete t.sockets}}
 }
 /**
  * Untick any entry in the crafting record (0.59.0): that step's changes (the roll/range it recorded, the affix
