@@ -26,7 +26,7 @@ import {talismanLimits,limitTalisman,sealSetTier,charmSlotsFor,talismanSummary,n
 import {limitRings,ringTargetSlot} from './src/ring-pair.mjs';
 import {limitSetCount,setCountSuggestions,setCountOf} from './src/set-count.mjs';
 import {handsOf,weaponHands,limitHands,handsSummary,HAND_CHOICES,HAND_SLOT_ART} from './src/weapon-hands.mjs';
-import {exportCharacter,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
+import {exportCharacter,exportGearAndStash,importCharacter,detectFile,encodeBuildLink,decodeBuildLink,buildToDraft,shareableBuild} from './src/share.mjs';
 import {compareVersions,updateInfo} from './src/updates.mjs';
 import {importSavedGuide} from './src/importers/guide-pages.mjs';
 import {isExtensionExport,readExtensionExport} from './src/importers/extension-export.mjs';
@@ -395,8 +395,9 @@ async function exportArmoryBackup(){
 function backupDialog(){
   const last=lastBackup(),c=char();
   openModal('Backup & share','YOUR DATA','<section class="sectionbox"><h3>Whole armory</h3><p>Every character, build, item and history entry in one file. Keep it somewhere safe (Files, iCloud Drive, email to yourself).</p><p class="muted small">Last backup on this device: '+(last?esc(ago(last)):'never')+'.'+(syncConfig()?.token?' Sync to GitHub is on, which keeps a copy too.':'')+'</p><div class="toolbar"><button class="primary" id="bkAll">Save backup file</button><button class="secondary" id="bkImport">Import a file…</button></div><p class="muted small">Import takes a full backup, a character file or a shared build file. You choose what happens before anything is replaced.</p></section>'
+    +'<section class="sectionbox"><h3>Gear &amp; stash as JSON</h3><p>Every character’s stats and equipped gear, plus every item in the stash, with all affixes and rolls. Photos are left out. For reading or sharing, not for importing back.</p><div class="toolbar"><button class="secondary" id="bkGearJson">Save gear &amp; stash JSON</button></div></section>'
     +(c?'<section class="sectionbox"><h3>'+esc(c.name)+'</h3><p>Share the build as a link, or save just this character with its builds and items.</p><div class="toolbar">'+button('Share '+c.name+'’s build','share-character',c.id,'secondary')+'</div></section>':''));
-  $('bkAll').onclick=exportArmoryBackup;$('bkImport').onclick=()=>$('restoreFile').click();
+  $('bkAll').onclick=exportArmoryBackup;$('bkGearJson').onclick=async()=>{if(await saveJsonFile('sanctuary-armory-gear-stash-'+new Date().toISOString().slice(0,10)+'.json',exportGearAndStash(state,{appVersion:APP_VERSION}),{share:ON_WEB}))toast('Gear & stash JSON saved.')};$('bkImport').onclick=()=>$('restoreFile').click();
 }
 async function shareDialog(id){
   const c=state.characters.find(x=>x.id===id)||char();if(!c)return;
