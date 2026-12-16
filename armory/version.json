@@ -1,8 +1,16 @@
 {
- "version": "0.80.1",
+ "version": "0.80.2",
  "date": "2026-12-16",
- "summary": "A Mythic tooltip stays Mythic when the game-data list only has the Unique tier",
+ "summary": "Release smoke test (scripts/smoke_test.mjs) for version, build files, seed data and published copy",
  "entries": [
+  {
+   "version": "0.80.2",
+   "date": "2026-12-16",
+   "summary": "Release smoke test (scripts/smoke_test.mjs) for version, build files, seed data and published copy",
+   "details": [
+    "From the handoff (SA-11). node scripts/smoke_test.mjs [publishedFolder] builds the web edition in a temporary folder and checks: the version agrees everywhere, the service worker is named for it, every cached file exists, app code matches the source, the web seed has no personal records, the seed data exports cleanly, and (with a folder given) that the published copy matches the fresh build. It also runs in npm test. App behaviour is unchanged."
+   ]
+  },
   {
    "version": "0.80.1",
    "date": "2026-12-16",
@@ -65,14 +73,6 @@
    "summary": "Affix order follows the guide top to bottom",
    "details": [
     "Nick (2026-12-14): the guide ranks each item's affixes from top to bottom; the app must follow that. Before, ranks were flattened into bands (#1-2 equal, #3-4 equal), a Maxroll arrow lifted a low rank (Boots: Movement Speed #5 counted as top), and a guide-page arrow set the Greater Affix target but no masterwork focus. Now affixWeight (src/item-grade.mjs) weights a ranked affix by its place (#1-2 best, #3-4 good, rest useful, and strictly less for each rank down) in the score, in which missing affix the plan adds first, and in whether the enchanted affix is swapped. The arrow no longer raises a rank (the Greater Affix part of the score still rewards it). Guide-page imports use the arrow affixes as the masterwork focus. Already imported builds pick this up because the rank, not the saved weight, is used. Tests in tests/guide-order.test.mjs."
-   ]
-  },
-  {
-   "version": "0.77.7",
-   "date": "2026-12-14",
-   "summary": "A ring that isn't worn is judged against the guide ring that fits it",
-   "details": [
-    "Nick (2026-12-14): the plan told a ring already tempered with Critical Strike Damage to temper for \"15% Chance to Restore +12 Primary Resource\". A ring that isn't worn keeps the slot a scan gave it (Ring 1), so its item screen and crafting record were written against ring 1's guide ring (Vehement Brawler's, temper Restore) even though the ring was built for ring 2 (Archdruid's, temper Critical Strike Damage). ringTargetSlot (src/ring-pair.mjs) now picks whichever of the two ring targets fits an unworn ring best (a tie keeps the given slot); worn rings are unchanged, they were already paired by limitRings. Tests in tests/ring-temper-target.test.mjs."
    ]
   }
  ]
