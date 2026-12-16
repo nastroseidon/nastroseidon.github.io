@@ -1,8 +1,24 @@
 {
- "version": "0.79.0",
+ "version": "0.80.0",
  "date": "2026-12-16",
- "summary": "JSON export of equipped gear and stash",
+ "summary": "Handoff fixes: one owner per item, re-temper and undo, additive vs multiplier, roll quality, per-stat freshness, compact export",
  "entries": [
+  {
+   "version": "0.80.0",
+   "date": "2026-12-16",
+   "summary": "Handoff fixes: one owner per item, re-temper and undo, additive vs multiplier, roll quality, per-stat freshness, compact export",
+   "details": [
+    "From the 2026-12-15 engineering handoff (SA-01 to SA-11), each checked against the code first. The report and the handoff's own notes list what was *not* changed.",
+    "SA-01: the gear & stash export lists every physical item once (a worn item is never also in the stash) and has warnings and counts; it can be limited to one season. A merge from sync and app start now make an item a character wears say \"equipped\" (location and owner only; history keeps what it said). Items worn by two characters, saved as equipped but unworn, or missing are reported, never moved or deleted.",
+    "SA-02: saving the same temper twice no longer adds a second line; a tempered affix of the same stat with no slot picked asks which one you re-tempered. Base + temper of the same stat (boots) is still fine.",
+    "SA-03: undo restores the item's earlier masterwork rank (or none) and earlier socket contents. A socket step with no contents entered is recorded as \"contents not known\", not as empty.",
+    "SA-04: an additive \"Critical Strike Damage\" and a \"Critical Strike Damage Multiplier\" (or a [x] line) no longer count as the same affix when grading or checking a craft; labels that don't say stay matched as before.",
+    "SA-05: a value above its base range (masterwork, Greater Affix) is no longer rated as a perfect roll: the original roll from the crafting record is used when there is one, otherwise the roll is shown as unknown. An unverified range is unknown too.",
+    "SA-07: exported scans say when a saved grade or triage is older than the item's last change, and a \"salvage\" verdict on worn gear is marked ignored.",
+    "SA-08: Damage with Shapeshifting / Werewolf, Damage while Werewolf, Damage vs Close and Lucky Hit Slow are their own character-sheet stats, and each stat remembers when it was last read, so a scan of one stat doesn't make the others look fresh.",
+    "SA-10: Backup & share has \"Save compact JSON\" (selected character's season, no photos, history, craft log or raw text at any level)."
+   ]
+  },
   {
    "version": "0.79.0",
    "date": "2026-12-16",
@@ -57,14 +73,6 @@
    "summary": "Charm picks weight the build's skill lines (Werewolf, Shapeshifting) above resistances",
    "details": [
     "Nick (2026-12-14): the best-Charms picks ignored the \"+# to skills\" line the build is built around. Charm value only compared a Charm's affixes with the guide's Charm targets, and those often list no affixes (Mobalytics) or no skill line, so a Werewolf / Shapeshifting Skills Charm scored the same as a resist-only one. Now every wanted skill line on a Charm adds 6 points (more than a perfect resist-only Charm's 10 minus its base), where \"wanted\" means the build's affix targets, skill list or name use that skill group (Werewolf and Shapeshifting count together) or the line is All Skills. Set bonuses still rank first, named Charms second. talCharmValue returns skills / skillPts. Tests in tests/charm-plan.test.mjs."
-   ]
-  },
-  {
-   "version": "0.77.5",
-   "date": "2026-12-13",
-   "summary": "Seals with 5 Charm slots score clearly lower than 6-slot Seals",
-   "details": [
-    "Nick (2026-12-13): Seals with 5 Charm slots should be valued less than Seals with 6. The Charm slots part of a Seal's grade is now worth 30 points (was 20) and each missing slot below 6 costs 30% of it, so a 5-slot Seal sits about 9 grade points under an otherwise identical 6-slot one (4 slots about 18 under)."
    ]
   }
  ]

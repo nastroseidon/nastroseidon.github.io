@@ -139,6 +139,43 @@ export function unequipItem(state,characterId,itemId,options={}){
   next.history.push({id:id(),at:now(),type:'item_unequipped',characterId,itemId,slot});
   return next;
 }
+/**
+ * Where the equipment records and the item records disagree (0.80.0, handoff SA-01). A character's equipment map is the
+ * authority for who wears what; an item's location/ownerCharacterId must follow it. Sync merges characters and items one
+ * record at a time, so one device's character can say "worn" while another's item still says "stash".
+ * @returns {{worn:{itemId,characterId,slot}[], conflicts:{type,itemId,characterId?,slot?,characters?,detail}[]}}
+ */
+export function equipmentConflicts(state){
+  const items=new Map((state?.items||[]).map(i=>[i.id,i])),owners=new Map(),conflicts=[],worn=[];
+  for(const c of state?.characters||[]){
+    for(const [slot,itemId] of Object.entries(c.equipment||{})){
+      if(!itemId)continue;
+      const item=items.get(itemId);
+      if(!item){conflicts.push({type:'dangling',itemId,characterId:c.id,slot,detail:'Equipment slot points at an item that is not saved.'});continue}
+      (owners.get(itemId)||owners.set(itemId,[]).get(itemId)).push({characterId:c.id,slot});
+    }
+  }
+  for(const [itemId,list] of owners){
+    const item=items.get(itemId);
+    if(list.length>1){conflicts.push({type:'multiple-owners',itemId,characters:list.map(x=>x.characterId),detail:'Worn by more than one character.'});continue}
+    const {characterId,slot}=list[0];worn.push({itemId,characterId,slot});
+    if(item.location!=='equipped')conflicts.push({type:'location',itemId,characterId,slot,detail:'Worn by a character but saved as '+(item.location||'no location')+'.'});
+    else if(item.ownerCharacterId!==characterId)conflicts.push({type:'owner',itemId,characterId,slot,detail:'Worn by a character but owned by '+(item.ownerCharacterId||'nobody')+'.'});
+  }
+  for(const i of state?.items||[])if(i.location==='equipped'&&!owners.has(i.id))conflicts.push({type:'orphan-equipped',itemId:i.id,detail:'Saved as equipped but no character wears it.'});
+  return {worn,conflicts};
+}
+/** Make item location/owner follow the equipment map for items worn by exactly one character. Never removes or moves anything
+ * else; ambiguous cases (several wearers, saved-as-equipped but unworn, dangling ids) are only reported. */
+export function reconcileEquipment(state){
+  const {conflicts}=equipmentConflicts(state),fixable=conflicts.filter(c=>c.type==='location'||c.type==='owner');
+  if(!fixable.length)return {state,fixed:[],conflicts};
+  const next=copy(state),fixed=[];
+  for(const c of fixable){const item=next.items.find(i=>i.id===c.itemId);if(!item)continue;
+    fixed.push({itemId:c.itemId,characterId:c.characterId,was:item.location||null,wasOwner:item.ownerCharacterId??null});
+    item.location='equipped';item.ownerCharacterId=c.characterId}
+  return {state:next,fixed,conflicts:conflicts.filter(c=>!fixable.includes(c))};
+}
 export function switchBuild(state,characterId,buildId){
   const next=copy(state),c=next.characters.find(x=>x.id===characterId),b=next.builds.find(x=>x.id===buildId&&x.characterId===characterId);
   if(!c||!b)throw new Error('Build not found for character');
