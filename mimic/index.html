@@ -454,7 +454,7 @@ function uplStep2(){const ts=topics();
 const TPL=['---','title: "Document Title"','source_file: "<exact original file name>"','source_type: "<pdf|docx|xlsx|pptx|csv|txt>"','document_date: "YYYY-MM-DD"','processed_date: "<today>"','topics:','  - Topic','people:','  - Person Name','tags:','  - resource','---','# Document Title','## Summary','## Key Information','## People and Organizations','## Important Dates','## Decisions and Conclusions','## Processes / Procedures / Requirements','## Action Items   (use - [ ] checkboxes)','## Deadlines / Suspense Dates','## Important Details for Recall','## Related Topics   (use [[wikilinks]])','## Related Resources','## Source'].join('\n');
 function ingestPrompt(items){
   const names=all().filter(n=>!['Templates',DAILY,MACH,INBOX].includes(n.folder)&&!isMeta(n)&&!['agents','guidance'].includes(n.fm.type)&&n.fm.status!=='pending').map(n=>n.name).slice(0,60);
-  return`You are helping build my Second Brain (an Obsidian vault). For each file listed below, read the COMPLETE document and write ONE recall-oriented Markdown companion note. The note is a structured knowledge representation of the document, not just a short summary. Optimize for: "What might I need to know from this document six months from now?" Preserve retrieval-worthy details (deadlines, who/what/when/how many, requirements, definitions, procedures) even when they are not summary-worthy. Do not copy the whole document. The original file stays the authoritative source and must not be modified.
+  return`You are helping build my Doppelganger (an Obsidian vault). For each file listed below, read the COMPLETE document and write ONE recall-oriented Markdown companion note. The note is a structured knowledge representation of the document, not just a short summary. Optimize for: "What might I need to know from this document six months from now?" Preserve retrieval-worthy details (deadlines, who/what/when/how many, requirements, definitions, procedures) even when they are not summary-worthy. Do not copy the whole document. The original file stays the authoritative source and must not be modified.
 
 FILES TO PROCESS (paths relative to my vault root; today is ${todayStr()}):
 ${items.map(i=>`- ${i.path}   (save the note as: ${i.md})`).join('\n')}
@@ -698,8 +698,16 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
 (async()=>{
   if(!window.showDirectoryPicker){$('#root').innerHTML='<div class="splash"><h1>Browser not supported</h1><p>Open this file in Microsoft Edge or Google Chrome.</p></div>';return}
   const h=await kvGet('root').catch(()=>null);
-  if(h){if((await h.queryPermission({mode:'readwrite'}))==='granted'){S.root=h;await boot2()}else splash(`Welcome back. Reconnect to <b>${esc(h.name)}</b> to continue.`,'Reconnect to vault','reconnect')}
-  else splash('Connect your SecondBrain vault folder to get started.','Choose vault folder','pick');
+  if(h){
+    try{
+      if((await h.queryPermission({mode:'readwrite'}))==='granted'){S.root=h;await boot2()}
+      else splash(`Welcome back. Reconnect to <b>${esc(h.name)}</b> to continue.`,'Reconnect to vault','reconnect');
+    }catch(err){
+      S.root=null;
+      splash('Could not open the saved folder (it may have been renamed or moved). Choose your Doppelganger vault folder again.','Choose vault folder','pick');
+    }
+  }
+  else splash('Connect your Doppelganger vault folder to get started.','Choose vault folder','pick');
 })();
 </script>
 <script src="mimic-player.js"></script>
