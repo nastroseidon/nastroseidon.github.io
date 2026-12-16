@@ -1,8 +1,16 @@
 {
- "version": "0.78.1",
- "date": "2026-12-14",
- "summary": "Upgrade queue groups (Already own, Craft, Farm, Goals) fold open and shut",
+ "version": "0.79.0",
+ "date": "2026-12-16",
+ "summary": "JSON export of equipped gear and stash",
  "entries": [
+  {
+   "version": "0.79.0",
+   "date": "2026-12-16",
+   "summary": "JSON export of equipped gear and stash",
+   "details": [
+    "Nick (2026-12-16): wanted a JSON of his characters' equipped gear/info plus all the info on every stash item. Backup & share has a new \"Gear & stash as JSON\" section with Save gear & stash JSON (share sheet on iPhone, download on desktop). The file (sanctuary-armory/gear-and-stash) holds every character (stats, class, level, active build name) with an equipped map of slot to full item record, plus a stash list of every stash item. Photos are left out (imageCount instead). It is a reading/sharing report, not importable; the whole-armory backup is still the restore file. exportGearAndStash in src/share.mjs; test in tests/gear-stash-export.test.mjs."
+   ]
+  },
   {
    "version": "0.78.1",
    "date": "2026-12-14",
@@ -57,14 +65,6 @@
    "summary": "Seals with 5 Charm slots score clearly lower than 6-slot Seals",
    "details": [
     "Nick (2026-12-13): Seals with 5 Charm slots should be valued less than Seals with 6. The Charm slots part of a Seal's grade is now worth 30 points (was 20) and each missing slot below 6 costs 30% of it, so a 5-slot Seal sits about 9 grade points under an otherwise identical 6-slot one (4 slots about 18 under)."
-   ]
-  },
-  {
-   "version": "0.77.4",
-   "date": "2026-12-13",
-   "summary": "Talisman groups lay out cards in the stash grid",
-   "details": [
-    "Nick (2026-12-13): every item group inside Talisman was stacked in one column. Seals, Charms and the Charm set and Uniques groups now lay their cards out in the same multi-column grid as the rest of the stash. Collapse behaviour and equipped counts are unchanged."
    ]
   }
  ]

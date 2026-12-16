@@ -6,6 +6,7 @@
 
 export const CHARACTER_FORMAT='sanctuary-armory/character';
 export const BUILD_FORMAT='sanctuary-armory/build';
+export const GEAR_STASH_FORMAT='sanctuary-armory/gear-and-stash';
 export const SHARE_WEB_URL='https://nicksmith.app/armory/';
 // Above this many characters a link gets unwieldy in messages; the app offers a file instead.
 export const MAX_LINK_CHARS=24000;
@@ -22,6 +23,29 @@ export function exportCharacter(state,characterId,{appVersion=null,now=new Date(
   const items=(state.items||[]).filter(i=>worn.has(i.id)||i.ownerCharacterId===characterId);
   const codex=(state.codex||[]).filter(a=>!a.characterId||a.characterId===characterId);
   return clone({format:CHARACTER_FORMAT,formatVersion:1,appVersion,exportedAt:now.toISOString(),character,builds,items,codex});
+}
+
+const gearExportNoPhotos=item=>{
+  if(!item||typeof item!=='object')return item;
+  const {images,...rest}=item;
+  const out={...rest,imageCount:Array.isArray(images)?images.length:0};
+  if(Array.isArray(item.versions))out.versions=item.versions.map(v=>{if(!v||typeof v!=='object')return v;const {images:_i,...r}=v;return r});
+  return out;
+};
+
+/** A readable JSON report (photos left out) of every character with its equipped gear, plus every item
+ * in the stash. Meant for reading or pasting elsewhere, not for importing back (use the backup for that). */
+export function exportGearAndStash(state,{appVersion=null,now=new Date()}={}){
+  const items=state?.items||[],byId=new Map(items.map(i=>[i.id,i]));
+  const characters=(state?.characters||[]).map(c=>{
+    const equipped={};
+    for(const [slot,id] of Object.entries(c.equipment||{})){const it=byId.get(id);if(it)equipped[slot]=gearExportNoPhotos(it)}
+    const {equipment:_e,...info}=c;
+    const build=(state.builds||[]).find(b=>b.id===c.activeBuildId);
+    return {...info,activeBuildName:build?.name||null,equipped};
+  });
+  const stash=items.filter(i=>i.location==='stash').map(gearExportNoPhotos);
+  return clone({format:GEAR_STASH_FORMAT,formatVersion:1,appVersion,exportedAt:now.toISOString(),characters,stash});
 }
 
 /** What kind of file this is: 'backup' (whole armory), 'character', 'build' or null. */
