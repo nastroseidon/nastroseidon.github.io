@@ -1,8 +1,16 @@
 {
- "version": "0.80.0",
+ "version": "0.80.1",
  "date": "2026-12-16",
- "summary": "Handoff fixes: one owner per item, re-temper and undo, additive vs multiplier, roll quality, per-stat freshness, compact export",
+ "summary": "A Mythic tooltip stays Mythic when the game-data list only has the Unique tier",
  "entries": [
+  {
+   "version": "0.80.1",
+   "date": "2026-12-16",
+   "summary": "A Mythic tooltip stays Mythic when the game-data list only has the Unique tier",
+   "details": [
+    "Nick (2026-12-16): his Ancestral Mythic Malefic Crescent amulet was saved as Unique. Cause: the game-data list holds that item only as Unique, and matching it replaced the tooltip's rarity (and a scanned Mythic could fail to match it at all). A scanned Mythic now matches a Unique-only entry and keeps Mythic; a plain Unique scan stays Unique. Items already saved as Unique are not changed; re-scan or set the rarity to Mythic in Edit item."
+   ]
+  },
   {
    "version": "0.80.0",
    "date": "2026-12-16",
@@ -65,14 +73,6 @@
    "summary": "A ring that isn't worn is judged against the guide ring that fits it",
    "details": [
     "Nick (2026-12-14): the plan told a ring already tempered with Critical Strike Damage to temper for \"15% Chance to Restore +12 Primary Resource\". A ring that isn't worn keeps the slot a scan gave it (Ring 1), so its item screen and crafting record were written against ring 1's guide ring (Vehement Brawler's, temper Restore) even though the ring was built for ring 2 (Archdruid's, temper Critical Strike Damage). ringTargetSlot (src/ring-pair.mjs) now picks whichever of the two ring targets fits an unworn ring best (a tie keeps the given slot); worn rings are unchanged, they were already paired by limitRings. Tests in tests/ring-temper-target.test.mjs."
-   ]
-  },
-  {
-   "version": "0.77.6",
-   "date": "2026-12-14",
-   "summary": "Charm picks weight the build's skill lines (Werewolf, Shapeshifting) above resistances",
-   "details": [
-    "Nick (2026-12-14): the best-Charms picks ignored the \"+# to skills\" line the build is built around. Charm value only compared a Charm's affixes with the guide's Charm targets, and those often list no affixes (Mobalytics) or no skill line, so a Werewolf / Shapeshifting Skills Charm scored the same as a resist-only one. Now every wanted skill line on a Charm adds 6 points (more than a perfect resist-only Charm's 10 minus its base), where \"wanted\" means the build's affix targets, skill list or name use that skill group (Werewolf and Shapeshifting count together) or the line is All Skills. Set bonuses still rank first, named Charms second. talCharmValue returns skills / skillPts. Tests in tests/charm-plan.test.mjs."
    ]
   }
  ]

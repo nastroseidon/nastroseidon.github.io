@@ -348,7 +348,7 @@ export function identifyItem(catalog,{name,rarity,itemType,slot,classIndex=null,
   if(!known&&!unknown)return null;
   if(/^unidentified item$/i.test(name||''))name='';
   const fam=slotFamily(slot),typeName=resolveTypeName(catalog,itemType);
-  const pool=(catalog.items||[]).filter(i=>/unique|mythic/i.test(i.rarity)&&(!known||i.rarity.toLowerCase()===String(rarity).toLowerCase())&&usable(i.cls,classIndex)&&(typeName?norm(i.typeName)===norm(typeName):!fam||slotFamily(i.slot)===fam));
+  const pool=(catalog.items||[]).filter(i=>/unique|mythic/i.test(i.rarity)&&usable(i.cls,classIndex)&&(typeName?norm(i.typeName)===norm(typeName):!fam||slotFamily(i.slot)===fam));
   // This class's uniques first; another class's only when none of its own fits (a cache can drop any class's gear)
   const other=()=>classIndex==null?null:identifyItem(catalog,{name,rarity,itemType,slot,classIndex:null,affixes,power});
   if(!pool.length)return other();
@@ -364,7 +364,9 @@ export function identifyItem(catalog,{name,rarity,itemType,slot,classIndex=null,
   const powerPrint=i=>i.power&&powerText&&powerText.split(' ').length>=6?textSimilarity(powerText,i.power):0;
   const ranked=pool.map(i=>{
     const n=known?Math.max(score(i),name?nameScore(name,i.name):0):0,f=prints(i)*0.9,p=powerPrint(i)>=0.7?Math.min(0.95,powerPrint(i)):0;
-    const s=Math.max(n,f,p);return {i,s,by:s===n?'type line':s===f?'fixed affixes':'unique power'};
+    // 0.80.1: Unique and Mythic are tiers of the same unique (the list marks some Mythics as plain Unique, e.g. Malefic Crescent), so a tier difference only costs a little
+    const tier=known&&i.rarity.toLowerCase()!==String(rarity).toLowerCase()?0.03:0;
+    const s=Math.max(n,f,p)-(Math.max(n,f,p)>0?tier:0);return {i,s,by:Math.max(n,f,p)===n?'type line':Math.max(n,f,p)===f?'fixed affixes':'unique power'};
   }).sort((a,b)=>b.s-a.s);
   const [best,second]=ranked;
   if(best.s>=0.6&&(!second||norm(titleOnly(second.i.name))===norm(titleOnly(best.i.name))||best.s-second.s>=0.15))return {...best.i,matchScore:Math.round(best.s*100)/100,matchedBy:best.by};
@@ -377,7 +379,9 @@ export function identifyItem(catalog,{name,rarity,itemType,slot,classIndex=null,
  */
 export function applyCatalogItem(item,entry,catalog,{classIndex=null}={}){
   const out=structuredClone(item||{});
-  out.name=entry.name;out.rarity=entry.rarity;out.itemType=entry.typeName;out.catalogKey=entry.key;
+  out.name=entry.name;
+  // The tooltip's Mythic stays when the list only has the plain Unique tier of this item (0.80.1)
+  out.rarity=/^mythic$/i.test(item?.rarity||'')&&/^unique$/i.test(entry.rarity||'')?'Mythic':entry.rarity;out.itemType=entry.typeName;out.catalogKey=entry.key;
   if(!out.slot||slotFamily(out.slot)!==slotFamily(entry.slot))out.slot=entry.slot;
   const fixedLabels=(entry.fixed||[]).map(k=>catalog.affixes[k]?.label).filter(Boolean);
   const implicitLabels=(entry.implicits||[]).map(k=>catalog.affixes[k]?.label).filter(Boolean);
